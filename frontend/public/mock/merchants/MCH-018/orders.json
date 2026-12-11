@@ -1,0 +1,57 @@
+[
+  {
+    "order_id": "ORD-00047",
+    "channel_code": "WEB",
+    "order_time": "2026-09-02T09:15:00+07:00",
+    "customer_payable_vnd": 436000,
+    "root_cause_code": "FEE_OVERCHARGE",
+    "priority": "P2",
+    "open_exposure_vnd": 8000,
+    "approval_level": 1,
+    "approval_status": "PENDING_APPROVAL"
+  },
+  {
+    "order_id": "ORD-02186",
+    "channel_code": "WEB",
+    "order_time": "2026-11-21T14:30:00+07:00",
+    "customer_payable_vnd": 134000,
+    "root_cause_code": "IN_TRANSIT",
+    "priority": "NONE",
+    "open_exposure_vnd": 0,
+    "approval_level": 0,
+    "approval_status": "NONE"
+  },
+  {
+    "order_id": "ORD-00112",
+    "channel_code": "POS",
+    "order_time": "2026-09-18T11:20:00+07:00",
+    "customer_payable_vnd": 620000,
+    "root_cause_code": "MISSING_SETTLEMENT",
+    "priority": "P1",
+    "open_exposure_vnd": 611320,
+    "approval_level": 1,
+    "approval_status": "PROPOSED"
+  },
+  {
+    "order_id": "ORD-00289",
+    "channel_code": "WEB",
+    "order_time": "2026-10-05T16:45:00+07:00",
+    "customer_payable_vnd": 285000,
+    "root_cause_code": "SHIPPING_MISMATCH",
+    "priority": "P3",
+    "open_exposure_vnd": 15000,
+    "approval_level": 1,
+    "approval_status": "APPROVED"
+  },
+  {
+    "order_id": "ORD-00415",
+    "channel_code": "POS",
+    "order_time": "2026-10-22T18:05:00+07:00",
+    "customer_payable_vnd": 510000,
+    "root_cause_code": "DUPLICATE_DEBIT",
+    "priority": "P2",
+    "open_exposure_vnd": 510000,
+    "approval_level": 2,
+    "approval_status": "REJECTED"
+  }
+]

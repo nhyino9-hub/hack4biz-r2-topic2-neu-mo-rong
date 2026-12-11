@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react'
-import { getMerchants, type BusinessType, type Merchant } from './apiClient.ts'
+import { getMerchants, type Merchant } from './apiClient.ts'
+import { Dashboard } from './screens/Dashboard.tsx'
+import { Orders } from './screens/Orders.tsx'
+import { AuditConsent } from './screens/AuditConsent.tsx'
 
 const PINNED_MERCHANT_IDS = ['MCH-018', 'MCH-011'] as const
 
-const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = {
-  company: 'Doanh nghiệp',
-  household: 'Hộ kinh doanh',
-}
+type TabId = 'overview' | 'orders' | 'audit'
+
+const TABS: readonly { id: TabId; label: string }[] = [
+  { id: 'overview', label: 'Tổng quan' },
+  { id: 'orders', label: 'Đơn hàng' },
+  { id: 'audit', label: 'Nhật ký & đồng ý' },
+]
 
 function App() {
   const [merchants, setMerchants] = useState<Merchant[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
+  const [activeTab, setActiveTab] = useState<TabId>('overview')
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState<number>(0)
@@ -56,7 +63,7 @@ function App() {
       <header className="app-header">
         <h1>Cổng đối soát cửa hàng</h1>
         <p className="subtitle">
-          Chọn cửa hàng để xem thông tin định danh và các kênh bán hàng.
+          Chọn cửa hàng để xem thông tin định danh và theo dõi kết quả đối soát.
         </p>
       </header>
 
@@ -136,32 +143,60 @@ function App() {
             </div>
           </section>
 
-          {selectedMerchant && (
-            <section className="detail-card" aria-label="Thông tin cửa hàng đã chọn">
-              <div className="detail-top">
-                <div>
-                  <p className="merchant-id">{selectedMerchant.merchant_id}</p>
-                  <h2 className="merchant-name">{selectedMerchant.trade_name}</h2>
-                </div>
-                <span
-                  className={`badge badge-${selectedMerchant.business_type}`}
-                >
-                  {BUSINESS_TYPE_LABEL[selectedMerchant.business_type] ??
-                    selectedMerchant.business_type}
-                </span>
-              </div>
+          <nav className="tab-bar" role="tablist" aria-label="Màn hình đối soát">
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                id={`tab-${tab.id}`}
+                type="button"
+                role="tab"
+                className="tab-button"
+                aria-selected={activeTab === tab.id}
+                aria-controls={`panel-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
 
-              <div className="channels-block">
-                <p className="field-label">Kênh bán hàng</p>
-                <ul className="channel-list" aria-label="Danh sách mã kênh">
-                  {selectedMerchant.channels.map((channel) => (
-                    <li key={channel} className="channel-chip">
-                      {channel}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </section>
+          {selectedMerchant && activeTab === 'overview' && (
+            <div
+              id="panel-overview"
+              role="tabpanel"
+              aria-labelledby="tab-overview"
+            >
+              <Dashboard
+                key={selectedMerchant.merchant_id}
+                merchant={selectedMerchant}
+              />
+            </div>
+          )}
+
+          {selectedMerchant && activeTab === 'orders' && (
+            <div
+              id="panel-orders"
+              role="tabpanel"
+              aria-labelledby="tab-orders"
+            >
+              <Orders
+                key={selectedMerchant.merchant_id}
+                merchant={selectedMerchant}
+              />
+            </div>
+          )}
+
+          {selectedMerchant && activeTab === 'audit' && (
+            <div
+              id="panel-audit"
+              role="tabpanel"
+              aria-labelledby="tab-audit"
+            >
+              <AuditConsent
+                key={selectedMerchant.merchant_id}
+                merchant={selectedMerchant}
+              />
+            </div>
           )}
         </>
       )}

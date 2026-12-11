@@ -1,0 +1,44 @@
+{
+  "order_id": "ORD-02186",
+  "merchant_id": "MCH-018",
+  "channel_code": "WEB",
+  "order_time": "2026-11-21T14:30:00+07:00",
+  "gmv_vnd": 140000,
+  "seller_basis_vnd": 134000,
+  "customer_payable_vnd": 134000,
+  "fees": {
+    "processing_fee_vnd": 2680,
+    "commission_vnd": 0,
+    "withholding_vnd": 0,
+    "shipping_merchant_vnd": 10000
+  },
+  "contractual_net_vnd": 121320,
+  "expected_payout_date": "2026-11-24",
+  "root_cause_code": "IN_TRANSIT",
+  "open_exposure_vnd": 0,
+  "approval_level": 0,
+  "changes_books": false,
+  "owner_team": "Theo dõi tự động",
+  "evidence": [
+    {
+      "source": "OMS",
+      "record_id": "OMS-20261121-02186",
+      "summary": "Đơn WEB đã xác nhận và đang trong quá trình giao hàng; khách phải trả 134.000 ₫."
+    },
+    {
+      "source": "Payment",
+      "record_id": "PAY-1121-51860",
+      "summary": "Cổng thanh toán đã thu 134.000 ₫, đang trong chu kỳ đối soát tiêu chuẩn T+3."
+    },
+    {
+      "source": "COD",
+      "record_id": "COD-NA-02186",
+      "summary": "Không áp dụng thu hộ COD; phí vận chuyển người bán chịu dự kiến 10.000 ₫."
+    },
+    {
+      "source": "Settlement",
+      "record_id": "STL-PENDING-02186",
+      "summary": "Chưa đến kỳ chốt bảng kê; dự kiến chi trả 121.320 ₫ vào ngày 2026-11-24."
+    }
+  ]
+}

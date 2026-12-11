@@ -1,0 +1,43 @@
+[
+  {
+    "at": "2026-09-06T09:10:00+07:00",
+    "actor": "Nguyễn Văn A (mock)",
+    "action": "Tạo đề xuất tra soát chênh lệch phí xử lý 8.000 ₫ (cấp 1)",
+    "order_id": "ORD-00047",
+    "source_record_ids": [
+      "OMS-20260902-00047",
+      "STL-WEB-20260905-18",
+      "TKT-2026-1094"
+    ]
+  },
+  {
+    "at": "2026-09-21T14:25:00+07:00",
+    "actor": "Trần Thị B (mock)",
+    "action": "Đề xuất đối soát bổ sung giao dịch thiếu bảng kê thanh toán",
+    "order_id": "ORD-00112",
+    "source_record_ids": [
+      "OMS-20260918-00112",
+      "PAY-918-55102"
+    ]
+  },
+  {
+    "at": "2026-10-08T11:05:00+07:00",
+    "actor": "Lê Văn C (mock)",
+    "action": "Phê duyệt cấp 1 điều chỉnh chênh lệch phí vận chuyển 15.000 ₫",
+    "order_id": "ORD-00289",
+    "source_record_ids": [
+      "OMS-20261005-00289",
+      "STL-WEB-20261007-18"
+    ]
+  },
+  {
+    "at": "2026-10-25T16:40:00+07:00",
+    "actor": "Trần Thị B (mock)",
+    "action": "Từ chối đề xuất hoàn ghi nợ trùng — yêu cầu bổ sung sao kê ngân hàng",
+    "order_id": "ORD-00415",
+    "source_record_ids": [
+      "OMS-20261022-00415",
+      "BNK-20261024-7712"
+    ]
+  }
+]
