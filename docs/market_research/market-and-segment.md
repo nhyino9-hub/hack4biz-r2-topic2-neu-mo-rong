@@ -2,13 +2,30 @@
 
 Đầu vào bàn giao cho BRD, slide và demo Hack4Biz Vòng 2. Phạm vi dưới đây là phương án làm việc để nhóm tiếp tục triển khai và xác nhận tại pilot.
 
-## Phân khúc và vấn đề
+## Căn cứ thị trường và định vị
+
+- **Bán lẻ trực tuyến đã có quy mô đáng kể.** Báo cáo thị trường nội địa của Bộ Công Thương ước khoảng **32 tỷ USD năm 2025**, tương đương **12% tổng mức bán lẻ**. [Nguồn dẫn báo cáo Bộ Công Thương](https://daibieunhandan.vn/thuong-mai-dien-tu-tru-cot-tang-truong-cua-thi-truong-ban-le-10402507.html)
+- **QR tăng nhanh và cần được nối với đơn hàng.** Giá trị giao dịch QR năm 2025 tăng **124,06% so với 2024**, theo số liệu NHNN được báo chí dẫn. Với merchant vừa thu QR vừa bán qua COD hoặc sàn, mỗi nguồn có tham chiếu và lịch tiền về riêng. [Nguồn dẫn số liệu NHNN](https://vneconomy.vn/gia-tri-thanh-toan-khong-dung-tien-mat-nam-2025-gap-khoang-28-lan-gdp.htm)
+- **Định vị sản phẩm:** phần mềm bán hàng, cổng thanh toán và ngân hàng đã hỗ trợ xác nhận giao dịch hoặc báo cáo theo kênh. MVP tập trung vào bước kế tiếp, nối bằng chứng từ nhiều nguồn để giải thích chênh lệch từng đơn và đưa việc cần xử lý cho đúng người duyệt. [Hồ sơ nghiên cứu thị trường và giải pháp](01_raw_market_and_vpbank_research.md)
+
+## So sánh và chốt khách hàng mục tiêu
+
+| Phân khúc | Nhu cầu và khả năng triển khai | Quyết định |
+| --- | --- | --- |
+| SME bán lẻ đa kênh, có online và COD/sàn | Nhiều nguồn quyết toán, có thể truy chênh lệch theo đơn và bố trí người xử lý, người duyệt. | **Ưu tiên pilot.** Tuyển theo độ phức tạp dòng tiền và khả năng cung cấp dữ liệu. |
+| Hộ kinh doanh đa kênh | Cùng nỗi đau nhưng thường ít người vận hành, cần làm rõ cơ chế duyệt thứ hai. | Mở rộng sau pilot, giữ một ca kiểm thử. |
+| Cửa hàng chỉ bán tại quầy | Nhu cầu tập trung vào xác nhận QR/POS, ít nguồn quyết toán hơn. | Ngoài trọng tâm pilot. |
+| F&B qua app giao đồ ăn | Có phí và khấu trừ nhưng cần dữ liệu, hợp đồng và quy tắc riêng. | Nghiên cứu ở giai đoạn mở rộng. |
+
+**Người dùng chính** là kế toán hoặc nhân viên vận hành đang ghép đơn, bảng kê và sao kê. Họ cần biết khoản nào phải hoàn cho khách, khoản nào cần tra soát và khoản nào còn trong hạn. **Người quyết định** là chủ doanh nghiệp hoặc quản lý phụ trách dòng tiền. Họ cần thấy số tiền, bằng chứng và hành động đề xuất trước khi duyệt.
+
+**Giới hạn bằng chứng.** Hai số liệu thị trường mô tả quy mô bán lẻ online và tăng trưởng QR. Tệp SME đáp ứng tiêu chí pilot, mức thất thoát và mức sẵn sàng chi trả cần đo qua phỏng vấn và pilot. [Căn cứ chọn SME-first](04_decision_methodology_and_final_proposal.md)
+
+## Phạm vi pilot
 
 - **Pilot:** SME bán lẻ hàng hóa đa kênh, có kênh online tự vận hành và ít nhất một hãng COD hoặc sàn quyết toán theo đợt. Ưu tiên doanh nghiệp còn phải đối soát thủ công xuyên kênh và có thể bố trí hai người duyệt định danh.
-- **Người dùng chính:** kế toán hoặc vận hành cần biết đơn nào đã thu đúng, khoản nào quá hạn, khoản nào bị khấu trừ sai và khoản nào còn trong hạn. Chủ hoặc quản lý xem bằng chứng và duyệt hành động.
-- **Mở rộng:** hộ kinh doanh sau khi xác nhận được cơ chế người duyệt thứ hai. Giữ một ca hộ kinh doanh trong demo để kiểm tra luồng này. F&B thuộc lộ trình sau pilot.
 
-COD và sàn thường gom nhiều đơn vào một lần quyết toán. Phí, hoàn tiền và bù trừ làm số tiền nhận khác số bán. Vì vậy MVP cần nối từng đơn với thanh toán, bảng kê quyết toán và sao kê. Chưa có phép đo trực tiếp về mức thất thoát hoặc số merchant đủ điều kiện pilot. [Hồ sơ nghiên cứu thị trường](01_raw_market_and_vpbank_research.md) · [Căn cứ chọn SME-first](04_decision_methodology_and_final_proposal.md)
+COD và sàn thường gom nhiều đơn vào một lần quyết toán. Phí, hoàn tiền và bù trừ làm số tiền nhận khác số bán. Vì vậy MVP cần nối từng đơn với thanh toán, bảng kê quyết toán và sao kê.
 
 ## Phạm vi bàn giao cho demo
 
