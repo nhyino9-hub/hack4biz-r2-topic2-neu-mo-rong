@@ -1,2 +1,5 @@
-# hack4biz-r2-topic2-neu-mo-rong
-Hack4Biz 2026 Season 1 - Round 2 Topic 2: AI Merchant Revenue Assurance Agent (Team NEU mở rộng)
+# AI Merchant Revenue Assurance Agent
+
+Hack4Biz 2026 · Vòng 2 · Đề tài 2 · Team NEU mở rộng
+
+[Bản chốt nghiên cứu thị trường và phân khúc](docs/market_research/market-and-segment.md) là đầu vào cho BRD, slide và demo. Đề xuất thí điểm với SME bán lẻ hàng hóa đa kênh, ưu tiên đối soát đơn hàng, giao dịch và tiền về tài khoản.
