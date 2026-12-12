@@ -2,14 +2,14 @@
 
 AI Merchant Revenue Assurance Agent · Hack4Biz 2026 Vòng 2 · Hạn nộp 23:59 23/12/2026
 
-**Chỉ cần đọc 2 file:** [THI_TRUONG.md](../docs/THI_TRUONG.md) (thị trường, đối thủ, VPBank Alternative, số liệu tài chính cho slide) và [KHACH_HANG_MUC_TIEU.md](../docs/KHACH_HANG_MUC_TIEU.md) (khách hàng mục tiêu, persona, ca demo). Các file còn lại là hồ sơ tra cứu.
+**Chỉ cần đọc 2 file:** [THI_TRUONG.md](../THI_TRUONG.md) (thị trường, đối thủ, VPBank Alternative, số liệu tài chính cho slide) và [KHACH_HANG_MUC_TIEU.md](../KHACH_HANG_MUC_TIEU.md) (khách hàng mục tiêu, persona, ca demo). Các file còn lại là hồ sơ tra cứu.
 
 **Khách hàng mục tiêu:** SME nhỏ và vừa bán lẻ hàng hóa, có kênh online tự vận hành, có COD hoặc sàn trả tiền theo đợt, chưa có ERP bao phủ đối soát xuyên kênh. Hộ kinh doanh để lộ trình, giữ một ca kiểm thử. F&B và cửa hàng chỉ bán tại quầy ngoài phạm vi pilot.
 
 | File | Nội dung |
 |---|---|
-| [THI_TRUONG.md](../docs/THI_TRUONG.md) | Bản chốt thị trường |
-| [KHACH_HANG_MUC_TIEU.md](../docs/KHACH_HANG_MUC_TIEU.md) | Bản chốt khách hàng mục tiêu |
+| [THI_TRUONG.md](../THI_TRUONG.md) | Bản chốt thị trường |
+| [KHACH_HANG_MUC_TIEU.md](../KHACH_HANG_MUC_TIEU.md) | Bản chốt khách hàng mục tiêu |
 | [01_thi_truong_phap_ly.md](01_thi_truong_phap_ly.md) | Quy mô thị trường, pháp lý |
 | [02_noi_dau_doi_soat.md](02_noi_dau_doi_soat.md) | Nỗi đau đối soát theo kênh |
 | [03_doi_thu_vpbank.md](03_doi_thu_vpbank.md) | Đối thủ, VPBank, biểu phí |

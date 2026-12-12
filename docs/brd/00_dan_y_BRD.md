@@ -29,12 +29,12 @@
 - Thanh toán QR năm 2025 tăng 50,94% về số lượng và 124,06% về giá trị so với 2024. Khi báo có thiếu mã đơn, kế toán phải tìm giao dịch tương ứng. [THỊ TRƯỜNG: NHNN qua VnEconomy, 02/02/2026] [ĐỀ BÀI mục Phụ lục C bước 3]
 - COD vẫn phổ biến và đang giảm dần. Các nguồn ước từ khoảng 1/3 đến 2/3 tùy cách đo. Bằng chứng được xác nhận một phần, chưa đủ để chốt tỷ lệ chung. [THỊ TRƯỜNG: tổng hợp kiểm chứng #15–17, 12/12/2026]
 - Với hộ kinh doanh thuộc lộ trình mở rộng, việc bỏ thuế khoán từ 01/01/2026 làm tăng nhu cầu tách khoản thu bán hàng khỏi tiền chủ tự nạp. [THỊ TRƯỜNG: bảng 1.1, 12/12/2026] [SUY LUẬN]
-- Nguồn số liệu và phạm vi đo nằm ở [Thị trường, bảng 1.1](../docs/THI_TRUONG.md).
+- Nguồn số liệu và phạm vi đo nằm ở [Thị trường, bảng 1.1](../THI_TRUONG.md).
 
 ### 2.2 Quy mô thị trường (TAM/SAM)
 
 - Đơn vị tính là doanh nghiệp. Việt Nam có 859.048 doanh nghiệp hoạt động có kết quả sản xuất kinh doanh cuối 2025. DNNVV chiếm khoảng 97% ở kỳ cuối 2024. VPBank có khoảng 200.000 khách SME cuối 2025. [THỊ TRƯỜNG: Cục Thống kê, kỳ 2024–2025 và báo cáo thường niên VPBank 2025]
-- Kịch bản toàn quốc dùng nền xấp xỉ 833.000 DNNVV theo bảng ước tính. Đây là giả định do hai số gốc khác kỳ. Với mỗi cột, áp lần lượt bốn tỷ lệ lên số doanh nghiệp còn lại. [GIẢ ĐỊNH] [Khách hàng mục tiêu, mục 2.2](../docs/KHACH_HANG_MUC_TIEU.md)
+- Kịch bản toàn quốc dùng nền xấp xỉ 833.000 DNNVV theo bảng ước tính. Đây là giả định do hai số gốc khác kỳ. Với mỗi cột, áp lần lượt bốn tỷ lệ lên số doanh nghiệp còn lại. [GIẢ ĐỊNH] [Khách hàng mục tiêu, mục 2.2](../KHACH_HANG_MUC_TIEU.md)
 
 | Bước lọc hoặc kết quả làm tròn | Thấp | Cơ sở | Cao |
 |---|---:|---:|---:|
@@ -73,7 +73,7 @@
 ### 3.1 Định nghĩa phân khúc
 
 - Tuyển doanh nghiệp nhỏ và vừa bán lẻ hàng hóa, có ít nhất một kênh online tự vận hành và có hãng COD hoặc sàn trả tiền theo đợt.
-- ERP hiện có chưa bao phủ đối soát xuyên kênh hoặc doanh nghiệp chưa dùng ERP. Doanh nghiệp cung cấp được dữ liệu đơn, quyết toán, sao kê và bố trí được người lập, người duyệt. Ưu tiên nơi có hai người duyệt định danh. [Khách hàng mục tiêu, mục 2.1](../docs/KHACH_HANG_MUC_TIEU.md)
+- ERP hiện có chưa bao phủ đối soát xuyên kênh hoặc doanh nghiệp chưa dùng ERP. Doanh nghiệp cung cấp được dữ liệu đơn, quyết toán, sao kê và bố trí được người lập, người duyệt. Ưu tiên nơi có hai người duyệt định danh. [Khách hàng mục tiêu, mục 2.1](../KHACH_HANG_MUC_TIEU.md)
 
 ### 3.2 Các nhóm ngoài thí điểm
 
@@ -93,7 +93,7 @@
 ### 3.4 Lý do chọn
 
 - Ba nghiên cứu nền khuyến nghị bán đa kênh. Thí điểm thu hẹp vào bán lẻ có COD/sàn vì có thể lần từ đơn đã giao đến bên giữ tiền, hạn trả và khoản thực nhận.
-- Nhóm F&B ưu tiên trong nghiên cứu ban đầu cần hợp đồng và dữ liệu riêng. SME bán hàng hóa phù hợp với hai cửa hàng bắt buộc trong kịch bản trình diễn và có thể phân vai lập, duyệt. [Khách hàng mục tiêu, mục 2.1](../docs/KHACH_HANG_MUC_TIEU.md) · [ĐỀ BÀI mục 7]
+- Nhóm F&B ưu tiên trong nghiên cứu ban đầu cần hợp đồng và dữ liệu riêng. SME bán hàng hóa phù hợp với hai cửa hàng bắt buộc trong kịch bản trình diễn và có thể phân vai lập, duyệt. [Khách hàng mục tiêu, mục 2.1](../KHACH_HANG_MUC_TIEU.md) · [ĐỀ BÀI mục 7]
 
 ### 3.5 Persona (nhân vật giả định)
 
@@ -269,7 +269,7 @@
 
 - **Nối sang slide tài chính 8.2:**
   - Tham số Phụ lục B: 3 năm, chiết khấu 12%, 1.760 giờ/năm
-  - Tỷ lệ sử dụng 20% / 50% / 80% lần lượt ở năm 1 / 2 / 3 theo Phụ lục B. Ba kịch bản thấp, cơ sở và cao thay đổi giả định lợi ích. [Bảng ROI tính lại](../docs/THI_TRUONG.md#3-số-liệu-tài-chính-chuyển-sang-slide)
+  - Tỷ lệ sử dụng 20% / 50% / 80% lần lượt ở năm 1 / 2 / 3 theo Phụ lục B. Ba kịch bản thấp, cơ sở và cao thay đổi giả định lợi ích. [Bảng ROI tính lại](../THI_TRUONG.md#3-số-liệu-tài-chính-chuyển-sang-slide)
 
 ## 14. Ma trận truy vết
 | Nỗi đau | Yêu cầu | Tính năng / Màn hình | User story | Tình huống demo / test | KPI |

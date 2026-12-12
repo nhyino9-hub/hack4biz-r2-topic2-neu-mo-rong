@@ -2,7 +2,7 @@
 
 Ngày 12/12/2026 · Hack4Biz Vòng 2 · AI Merchant Revenue Assurance Agent
 
-Bản chốt về thị trường. Mỗi số liệu có một giá trị duy nhất kèm định nghĩa, lấy từ các nhận định đã xác nhận ở [04_kiem_chung.md](../research/04_kiem_chung.md) (#n là dòng trong file đó). Khách hàng mục tiêu: xem [KHACH_HANG_MUC_TIEU.md](KHACH_HANG_MUC_TIEU.md).
+Bản chốt về thị trường. Mỗi số liệu có một giá trị duy nhất kèm định nghĩa, lấy từ các nhận định đã xác nhận ở [04_kiem_chung.md](research/04_kiem_chung.md) (#n là dòng trong file đó). Khách hàng mục tiêu: xem [KHACH_HANG_MUC_TIEU.md](KHACH_HANG_MUC_TIEU.md).
 
 ## 1. Số liệu và bối cảnh
 
@@ -30,7 +30,7 @@ Bản chốt về thị trường. Mỗi số liệu có một giá trị duy nh
 | Tiền đang về bị coi là tiền mất | Kế toán và vận hành | Đòi tiền sớm, tăng công xử lý | Hiển thị “Chờ”, ngày kiểm tra lại và lý do. |
 | Một khoản báo có gộp nhiều đơn, tiền phi doanh thu lẫn tiền bán | Kế toán | Khớp nhầm hoặc ghi nhận thiếu | Đối chiếu theo nhiều khóa và truy từ tổng về dòng gốc. |
 
-Tài liệu nỗi đau có bằng chứng thị trường theo kênh. Các mã nguyên nhân và ca demo lấy từ bộ dữ liệu BTC. Mức độ phổ biến và tổn thất bình quân của từng vấn đề cần đo qua phỏng vấn hoặc pilot. [Nghiên cứu nỗi đau](../research/02_noi_dau_doi_soat.md) · [Quan sát dataset](../research/00_quan_sat_dataset.md)
+Tài liệu nỗi đau có bằng chứng thị trường theo kênh. Các mã nguyên nhân và ca demo lấy từ bộ dữ liệu BTC. Mức độ phổ biến và tổn thất bình quân của từng vấn đề cần đo qua phỏng vấn hoặc pilot. [Nghiên cứu nỗi đau](research/02_noi_dau_doi_soat.md) · [Quan sát dataset](research/00_quan_sat_dataset.md)
 
 **Quy trình As-Is tham chiếu** — Xuất đơn hàng và báo cáo từng cổng/sàn/hãng → tải sao kê → ghép trên bảng tính → kiểm phí và ngày tiền về → hỏi bên giữ tiền → đề xuất hoàn/đòi/sửa sổ → cập nhật kết quả. Mốc khoảng 6 giờ/shop/tuần dùng theo Phụ lục B của đề bài. Đây là baseline mô hình, cần đo lại ở từng merchant.
 
@@ -48,7 +48,7 @@ Bảng này tóm tắt phạm vi đã được mô tả trong tài liệu nhà c
 | Ngân hàng — VPBank, Techcombank, MB, ACB và các bên khác | Có QR/POS/SoftPOS, công cụ merchant, báo cáo giao dịch và quản lý thu chi theo sản phẩm. | Giá trị thêm cần thể hiện ở dữ liệu xuyên cổng, sàn, COD và sổ. |
 | Ví/cổng — VNPAY, MoMo, ZaloPay | Có dữ liệu thanh toán và quyết toán của chính kênh đó. | Cần hợp nhất thêm sao kê, đơn, hợp đồng và công nợ để điều tra xuyên nguồn. |
 
-**Khoảng trống sản phẩm chọn theo đuổi** — Một luồng theo đơn từ dự kiến → tiền thực nhận → nguyên nhân → bằng chứng → hành động → duyệt → kết quả, có ưu tiên tiền của khách và trạng thái chờ đúng hạn. Đây là định vị đề xuất dựa trên tài liệu đã khảo sát. Năng lực thực tế của đối thủ cần demo sản phẩm để đối chiếu đầy đủ. [Ma trận đối thủ và URL nhà cung cấp](../research/03_doi_thu_vpbank.md)
+**Khoảng trống sản phẩm chọn theo đuổi** — Một luồng theo đơn từ dự kiến → tiền thực nhận → nguyên nhân → bằng chứng → hành động → duyệt → kết quả, có ưu tiên tiền của khách và trạng thái chờ đúng hạn. Đây là định vị đề xuất dựa trên tài liệu đã khảo sát. Năng lực thực tế của đối thủ cần demo sản phẩm để đối chiếu đầy đủ. [Ma trận đối thủ và URL nhà cung cấp](research/03_doi_thu_vpbank.md)
 
 ### 1.4 Kết luận thị trường
 
@@ -58,7 +58,7 @@ Bảng này tóm tắt phạm vi đã được mô tả trong tài liệu nhà c
 
 ## 2. VPBank Alternative cho hai màn hình
 
-VPBank công bố biểu phí cho POS/SoftPOS, MerchantQR và EcomPay, hiệu lực từ 01/08/2026 đến thông báo mới. Các mức dưới đây trước VAT. Ghi riêng “Cần VPBank xác nhận” cho thời gian tiền về, phí ví/QR qua cổng EcomPay, cấu hình cổng và số MID thực tế. [Thông báo VPBank](https://www.vpbank.com.vn/tin-tuc/tin-vpbank/2026/vpbank-thong-bao-cap-nhat-bieu-phi-dich-vu-chap-nhan-thanh-toan) · [Biểu phí VPBank](https://www.vpbank.com.vn/-/media/tin-tuc/2026/BIEU-PHI-CAC-DICH-VU-THANH-TOAN-CHAP-NHAN-THE.pdf) · [Đối chiếu từng mức phí](../research/debate/R2_judge.md#2-biểu-phí-vpbank-đã-kiểm-lại-pdf-đọc-12122026-mọi-mức-chưa-vat)
+VPBank công bố biểu phí cho POS/SoftPOS, MerchantQR và EcomPay, hiệu lực từ 01/08/2026 đến thông báo mới. Các mức dưới đây trước VAT. Ghi riêng “Cần VPBank xác nhận” cho thời gian tiền về, phí ví/QR qua cổng EcomPay, cấu hình cổng và số MID thực tế. [Thông báo VPBank](https://www.vpbank.com.vn/tin-tuc/tin-vpbank/2026/vpbank-thong-bao-cap-nhat-bieu-phi-dich-vu-chap-nhan-thanh-toan) · [Biểu phí VPBank](https://www.vpbank.com.vn/-/media/tin-tuc/2026/BIEU-PHI-CAC-DICH-VU-THANH-TOAN-CHAP-NHAN-THE.pdf) · [Đối chiếu từng mức phí](research/debate/R2_judge.md#2-biểu-phí-vpbank-đã-kiểm-lại-pdf-đọc-12122026-mọi-mức-chưa-vat)
 
 | Merchant và kênh | Nội dung đề xuất hiển thị |
 |---|---|
@@ -69,7 +69,7 @@ VPBank công bố biểu phí cho POS/SoftPOS, MerchantQR và EcomPay, hiệu l�
 
 ## 3. Số liệu tài chính chuyển sang slide
 
-**Mô hình triển khai minh họa trong 3 năm**, tính lại theo Phụ lục B. Tệp 10.000 merchants là giả định. Tỷ lệ sử dụng năm 1/2/3 là **20% / 50% / 80%** tương ứng **2.000 / 5.000 / 8.000** merchant hoạt động. Chiết khấu **12%/năm**, baseline **6 giờ/shop/tuần**, **1.760 giờ/FTE-năm**. Giữ CapEx năm 0 **7,5 tỷ** từ bản nháp để minh họa triển khai thương mại, OpEx cố định **3 tỷ/năm** và biến đổi **200.000đ/merchant hoạt động/năm**. OpEx 3 năm **12 tỷ**, tổng chi phí danh nghĩa **19,5 tỷ**. Phạm vi rollout và dự toán tích hợp cần xác nhận lại với PO. Phụ lục B · [Mô hình ROI chi tiết](../research/06_mo_hinh_roi.md)
+**Mô hình triển khai minh họa trong 3 năm**, tính lại theo Phụ lục B. Tệp 10.000 merchants là giả định. Tỷ lệ sử dụng năm 1/2/3 là **20% / 50% / 80%** tương ứng **2.000 / 5.000 / 8.000** merchant hoạt động. Chiết khấu **12%/năm**, baseline **6 giờ/shop/tuần**, **1.760 giờ/FTE-năm**. Giữ CapEx năm 0 **7,5 tỷ** từ bản nháp để minh họa triển khai thương mại, OpEx cố định **3 tỷ/năm** và biến đổi **200.000đ/merchant hoạt động/năm**. OpEx 3 năm **12 tỷ**, tổng chi phí danh nghĩa **19,5 tỷ**. Phạm vi rollout và dự toán tích hợp cần xác nhận lại với PO. Phụ lục B · [Mô hình ROI chi tiết](research/06_mo_hinh_roi.md)
 
 | Giả định và kết quả | Thấp | Cơ sở | Cao |
 |---|---:|---:|---:|

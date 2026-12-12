@@ -14,7 +14,7 @@ Bản chốt về khách hàng mục tiêu, persona, ca demo và việc còn m�
 | Kênh ưu tiên | Đơn hàng, thanh toán và sao kê là nền đối chiếu. Ưu tiên COD và sàn để truy khoản tiền chưa về, QR/cổng web để phát hiện thu trùng và hoàn tiền. POS/SoftPOS phục vụ merchant có quầy. F&B và tích hợp production nằm trong lộ trình. |
 | Giá trị VPBank | Đối soát xuyên kênh, đề xuất dịch vụ thanh toán phù hợp, cơ hội tăng số dư giao dịch. Giả định CASA và bán chéo tín dụng cần kiểm chứng. Ghi nhận đồng ý trước khi dùng doanh thu đã xác minh cho mục đích khác. Tích hợp NEOBiz và chính sách giá là giả thuyết triển khai cần VPBank xác nhận. |
 
-Căn cứ quyết định gồm [phán quyết research](../research/debate/R2_judge.md), [phương pháp chọn phân khúc](../research/07_phuong_phap_chon_phan_khuc.md#3-kết-luận-đề-xuất-cuối-cùng-trên-4-trụ-cột-chiến-lược) và đề bài mục 6–8.
+Căn cứ quyết định gồm [phán quyết research](research/debate/R2_judge.md), [phương pháp chọn phân khúc](research/07_phuong_phap_chon_phan_khuc.md#3-kết-luận-đề-xuất-cuối-cùng-trên-4-trụ-cột-chiến-lược) và đề bài mục 6–8.
 
 ## 2. Phân khúc và quy mô
 
@@ -64,11 +64,11 @@ Các persona là nhân vật giả định để thiết kế và kiểm thử, 
 | Chủ hộ trong lộ trình | Tự quản lý thu chi, cần tiếng Việt dễ hiểu và ít thao tác. | Biết số việc cần làm, tiền đang chờ và điều kiện người duyệt thứ hai. |
 | RM/người quản lý quan hệ VPBank | Cần trao đổi dịch vụ dựa trên dòng tiền đã xác minh và sự đồng ý theo mục đích. | Nhìn được chỉ số phù hợp quyền truy cập và lý do đề xuất dịch vụ. |
 
-Ưu tiên nghiệp vụ theo thứ tự **tiền của khách → khoản quá hạn → phí/khấu trừ cần kiểm → khoản đang chờ**. Nhu cầu đo ở pilot gồm giờ đối soát, số cảnh báo đúng/sai, số tiền thu hồi thực tế và thời gian đóng vụ việc. [Persona nền và user story](../research/debate/R2_proposer.md)
+Ưu tiên nghiệp vụ theo thứ tự **tiền của khách → khoản quá hạn → phí/khấu trừ cần kiểm → khoản đang chờ**. Nhu cầu đo ở pilot gồm giờ đối soát, số cảnh báo đúng/sai, số tiền thu hồi thực tế và thời gian đóng vụ việc. [Persona nền và user story](research/debate/R2_proposer.md)
 
 ## 3. Demo và luồng kiểm soát
 
-Dùng ngày chốt **02/12/2026**, giờ Việt Nam. Phí làm tròn đến đồng theo Phụ lục A. Chọn **P-06 = 0đ sau làm tròn** cho đối chiếu số tiền đã cùng cơ sở tính. Đưa chênh lệch còn lại ra kiểm tra kèm bằng chứng và nguyên nhân, tránh tự động kết luận thất thoát. Dev xác nhận lại số và ngày từ dữ liệu khi chạy MVP. Đề bài và công thức · [Dữ liệu và phương pháp từng ca](../research/debate/R2_proposer.md)
+Dùng ngày chốt **02/12/2026**, giờ Việt Nam. Phí làm tròn đến đồng theo Phụ lục A. Chọn **P-06 = 0đ sau làm tròn** cho đối chiếu số tiền đã cùng cơ sở tính. Đưa chênh lệch còn lại ra kiểm tra kèm bằng chứng và nguyên nhân, tránh tự động kết luận thất thoát. Dev xác nhận lại số và ngày từ dữ liệu khi chạy MVP. Đề bài và công thức · [Dữ liệu và phương pháp từng ca](research/debate/R2_proposer.md)
 
 | Ca | Kết luận cần thấy trên màn hình | Hành động |
 |---|---|---|
@@ -83,7 +83,7 @@ Mọi đề xuất hành động cần một người duyệt có tên. Trên 1 
 
 | Nơi nhận | Dùng nội dung | Người phụ trách đề xuất |
 |---|---|---|
-| BRD §2–3, §6, §9–13 | Phát biểu vấn đề, phân khúc, kênh, P-06, kiểm soát và giới hạn của số liệu. | BA rà vào [dàn ý BRD](../BRD/00_dan_y_BRD.md). |
+| BRD §2–3, §6, §9–13 | Phát biểu vấn đề, phân khúc, kênh, P-06, kiểm soát và giới hạn của số liệu. | BA rà vào [dàn ý BRD](brd/00_dan_y_BRD.md). |
 | Slide vấn đề, giải pháp và 1–2 slide tài chính | Dùng luận điểm mục 2, giá trị VPBank và ba kịch bản ở mục 5. Gắn nhãn giả định ngay trên slide. | Người phụ trách slide/ROI xác nhận đầu vào trước khi khóa slide. |
 | Wireframe, README, video | Hai màn hình merchant và bốn ca. Hiện lý do xếp hạng, chờ đúng hạn và bằng chứng duyệt. | Dev/QA đối chiếu theo lần chạy MVP trước khi quay. |
 | Q&A Mentor/VPBank 13–14/12 | Xác nhận người duyệt thứ hai cho hộ một chủ, SLA kênh VPBank, phí ví/QR EcomPay và cấu hình MID. Hỏi dữ liệu có thể cấp để đo giờ tiết kiệm, tỷ lệ thu hồi, CASA và nhu cầu tín dụng. | BA/PO mang câu hỏi đi workshop và cập nhật quyết định theo câu trả lời. |

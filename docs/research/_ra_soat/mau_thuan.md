@@ -1,6 +1,6 @@
 # Rà soát số liệu trong hồ sơ nghiên cứu 05–08
 
-- Đối chiếu ngày 12/12/2026 theo [bảng 1.1](../../docs/THI_TRUONG.md) và [40 nhận định kiểm chứng](../04_kiem_chung.md). Mã # trong bảng là số thứ tự nhận định.
+- Đối chiếu ngày 12/12/2026 theo [bảng 1.1](../../THI_TRUONG.md) và [40 nhận định kiểm chứng](../04_kiem_chung.md). Mã # trong bảng là số thứ tự nhận định.
 - Mỗi dòng nguồn tính một lần. Mức **cao** áp dụng khi dùng số để quyết định phân khúc, phí, hạn xử lý hoặc nghĩa vụ pháp lý. Mức **thấp** chỉ khác kỳ, phạm vi, cách gọi hoặc thiếu chú thích trong hồ sơ tra cứu.
 - Số ngoài bảng 1.1 có thể đúng trong phạm vi riêng. Các dòng dưới đây chỉ ra nơi dễ lấy nhầm số cho BRD. Tỷ lệ lọc phân khúc giữ nhãn [GIẢ ĐỊNH].
 
