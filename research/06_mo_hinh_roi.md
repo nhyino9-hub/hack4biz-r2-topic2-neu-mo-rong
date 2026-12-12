@@ -7,10 +7,10 @@
 > **Vai trò:** Quantitative & ROI Analyst (`@quant-analyst`)  
 > **Ngày hoàn thành:** `11/12/2026`  
 > **Nguyên tắc kiểm chứng dữ liệu:**  
-> 1. **100% số liệu thị trường, pháp lý, ngày công bố và URL** trích xuất nghiêm ngặt từ hồ sơ nghiên cứu độc lập `hai_yen_market_and_vpbank_research.md` — **tuyệt đối không** dùng thống kê của bộ dataset giả lập BTC (40 merchant / 2.400 đơn) làm số liệu thị trường thực tế.  
+> 1. **100% số liệu thị trường, pháp lý, ngày công bố và URL** trích xuất nghiêm ngặt từ hồ sơ nghiên cứu độc lập `08_nen_thi_truong_va_he_sinh_thai_vpbank.md` — **tuyệt đối không** dùng thống kê của bộ dataset giả lập BTC (40 merchant / 2.400 đơn) làm số liệu thị trường thực tế.  
 > 2. **Tuyệt đối không bịa đặt biểu phí MDR hoặc SLA T+n công khai của VPBank** sau mốc cập nhật `01/08/2026` (tuân thủ Mục 6.3).  
 > 3. **Mọi tham số tài chính không có nguồn công khai** (CapEx xây dựng hệ thống, chi phí vận hành cloud, quy mô cohort, tỷ lệ ramp-up, số dư CASA tăng thêm, chênh lệch lãi suất vốn, tỷ lệ chuyển đổi tín dụng, mức thu hồi rò rỉ doanh thu, tỷ giá quy đổi) đều được gắn nhãn tường minh **`[Giả định minh họa]`** và đã kiểm toán chính xác 100% bằng Python.  
-> 4. **Phạm vi mô hình nháp:** Minh họa bài toán tài chính tiền khả thi theo giả định mô hình **Embedded Freemium** gắn Tài khoản Quyết toán Chính tại VPBank trên Cohort mẫu 10.000 merchants (phân khúc A/B/C và Case Demo #4 đang mở chờ PM & BA chốt ở `02_strategic_options_for_debate.md`, các tham số nội bộ sẽ cập nhật sau Q&A VPBank `14/12`).
+> 4. **Phạm vi mô hình nháp:** Minh họa bài toán tài chính tiền khả thi theo giả định mô hình **Embedded Freemium** gắn Tài khoản Quyết toán Chính tại VPBank trên Cohort mẫu 10.000 merchants (phân khúc A/B/C và Case Demo #4 đang mở chờ PM & BA chốt ở `05_phuong_an_chien_luoc.md`, các tham số nội bộ sẽ cập nhật sau Q&A VPBank `14/12`).
 
 ---
 

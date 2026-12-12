@@ -3,9 +3,9 @@
 
 > **Vai trò tài liệu:** Bản tổng hợp phương pháp luận ra quyết định, kiểm định độ nhạy, đề xuất chiến lược cuối cùng và phương án dự phòng của đội **NEU mở rộng**.  
 > **Bộ hồ sơ nền đi kèm (đồng bộ trên GitHub):**  
-> - **File 1 (Dữ liệu gốc nguyên văn 100%):** [`01_raw_market_and_vpbank_research.md`](./01_raw_market_and_vpbank_research.md)  
-> - **File 2 (Các phương án mở & Khung pháp lý/Mục 6.3–6.4):** [`02_strategic_options_for_debate.md`](./02_strategic_options_for_debate.md)  
-> - **File 3 (Bản nháp toán học ROI Phụ lục B):** [`03_draft_roi_model_appendix_b.md`](./03_draft_roi_model_appendix_b.md)
+> - **Tệp 08 (Dữ liệu gốc nguyên văn 100%):** [`08_nen_thi_truong_va_he_sinh_thai_vpbank.md`](./08_nen_thi_truong_va_he_sinh_thai_vpbank.md)  
+> - **Tệp 05 (Các phương án mở & Khung pháp lý/Mục 6.3–6.4):** [`05_phuong_an_chien_luoc.md`](./05_phuong_an_chien_luoc.md)  
+> - **Tệp 06 (Bản nháp toán học ROI Phụ lục B):** [`06_mo_hinh_roi.md`](./06_mo_hinh_roi.md)
 
 ---
 

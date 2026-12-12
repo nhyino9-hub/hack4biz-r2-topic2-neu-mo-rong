@@ -1,9 +1,9 @@
 # CÁC PHƯƠNG ÁN CHIẾN LƯỢC MỞ ĐỂ TRANH LUẬN & CHỐT BRD
 ## Đề tài 2: AI Merchant Revenue Assurance Agent (VPBank × BUV — Hack4Biz 2026 Vòng 2)
 
-> **Trạng thái tài liệu:** **ĐỀ XUẤT MỞ — CHƯA KHÓA QUYẾT ĐỊNH** *(dùng cho buổi đối chiếu & phản biện giữa PM Hải Yến và BA Hồng Gấm tối `11/12/2026`, chuẩn bị trước Mentor #1 `13/12` và Workshop VPBank `14/12`)*.  
-> **Hồ sơ dữ liệu gốc đi kèm:** [`01_raw_market_and_vpbank_research.md`](./01_raw_market_and_vpbank_research.md) *(100% nguyên văn nguồn thị trường Việt Nam, pháp lý 2026, hệ sinh thái VPBank & đối thủ — không tóm tắt, không thêm nhận định chủ quan)*.  
-> **Bản nháp tài chính tách riêng:** [`03_draft_roi_model_appendix_b.md`](./03_draft_roi_model_appendix_b.md) *(Bản nháp tiền khả thi theo Phụ lục B cho Slide #1, không cần đưa vào buổi debate BRD tối `11/12`)*.
+> **Trạng thái tài liệu:** **ĐỀ XUẤT MỞ — CHƯA KHÓA QUYẾT ĐỊNH** *(dùng cho buổi đối chiếu & phản biện giữa PM nhóm và BA nhóm tối `11/12/2026`, chuẩn bị trước Mentor #1 `13/12` và Workshop VPBank `14/12`)*.  
+> **Hồ sơ dữ liệu gốc đi kèm:** [`08_nen_thi_truong_va_he_sinh_thai_vpbank.md`](./08_nen_thi_truong_va_he_sinh_thai_vpbank.md) *(100% nguyên văn nguồn thị trường Việt Nam, pháp lý 2026, hệ sinh thái VPBank & đối thủ — không tóm tắt, không thêm nhận định chủ quan)*.  
+> **Bản nháp tài chính tách riêng:** [`06_mo_hinh_roi.md`](./06_mo_hinh_roi.md) *(Bản nháp tiền khả thi theo Phụ lục B cho Slide #1, không cần đưa vào buổi debate BRD tối `11/12`)*.
 
 ---
 
@@ -11,7 +11,7 @@
 
 Để bảo vệ tuyệt đối bài nộp ở hạng mục **Business Analysis (`30%` điểm)** và **MVP (`25%` điểm)**, toàn bộ quá trình tranh luận và chốt BRD phải tuân thủ 5 nguyên tắc sau:
 
-1. **Cấm tuyệt đối dùng dataset giả lập để quyết định chiến lược kinh doanh:** Mọi lập luận chọn phân khúc, ngành hàng, kênh ưu tiên và mô hình kinh doanh ở Mục 2, 3, 4 dưới đây **chỉ sử dụng 100% số liệu thị trường Việt Nam thật, BCTC/sản phẩm VPBank, đối thủ và pháp lý 2026** từ [`01_raw_market_and_vpbank_research.md`](./01_raw_market_and_vpbank_research.md). Tuyệt đối không lấy cấu trúc 40 shop hay 2.400 đơn giả lập làm căn cứ thị trường.
+1. **Cấm tuyệt đối dùng dataset giả lập để quyết định chiến lược kinh doanh:** Mọi lập luận chọn phân khúc, ngành hàng, kênh ưu tiên và mô hình kinh doanh ở Mục 2, 3, 4 dưới đây **chỉ sử dụng 100% số liệu thị trường Việt Nam thật, BCTC/sản phẩm VPBank, đối thủ và pháp lý 2026** từ [`08_nen_thi_truong_va_he_sinh_thai_vpbank.md`](./08_nen_thi_truong_va_he_sinh_thai_vpbank.md). Tuyệt đối không lấy cấu trúc 40 shop hay 2.400 đơn giả lập làm căn cứ thị trường.
 2. **Không tự chấm điểm bằng trọng số chủ quan:** Tài liệu này không áp đặt ma trận trọng số hay bảng điểm tự đặt, mà trình bày trung lập **Ưu điểm / Nhược điểm / Đánh đổi bằng số liệu thật** kèm **Câu hỏi mở** để PM và BA tự đối chiếu và chốt quyết định.
 3. **Tuyệt đối không trộn mẫu số (Zero Denominator Mixing):**
    - `16% COD` (Worldpay 2026, số liệu 2025) đo trên *tổng giá trị tiền TMĐT*, khác hoàn toàn với `77,5% người mua chọn COD` (Tạp chí Kinh tế - Tài chính 2025) đo trên *tần suất hành vi người mua* (tập trung ở lượng lớn đơn nhỏ). Không nhân `77,5%` với tổng GMV.
@@ -42,7 +42,7 @@
 | **Ưu điểm (Bằng chứng thật)** | • Tệp nền sẵn có rõ ràng (**gần 200.000 DN SME** cuối 2025).<br>• Đánh trúng điểm nghẽn vốn lớn nhất (**91,2%** DN siêu nhỏ chưa tiếp cận vốn vay ngân hàng, FiinGroup `07/2026`).<br>• Có sẵn sổ sách kế toán/VAT và nhân sự tách vai để chạy mượt **Maker-Checker 2 cấp** (Lớp 2).<br>• Tránh đối đầu trực diện phân khúc HKD đang bão hòa ưu đãi loa/phần mềm miễn phí (MB mSeller, ACB 30tr, VCB Merchant Up). | • Quy mô thị trường rộng lớn nhất (**3,53 triệu** HKD đã đăng ký thuế, `~5 triệu` hộ diện chuyển đổi thuế).<br>• Động lực mua/dùng cấp bách nhất năm 2026 do xóa thuế khoán (`01/01/2026`), bắt buộc HĐĐT máy tính tiền (`≥ 1 tỷ`), tách TK theo TT 25/2025 & NĐ 68/2026.<br>• Khớp công cụ mới nâng cấp 2026 của VPBank là `Shop Thịnh Vượng Pro`. | • Tận dụng được đồng thời **cả 2 trụ cột** chiến lược của VPBank (`VPBankSME` và `CommCredit`).<br>• Pha 1 tập trung nguồn lực đúng vào nhóm có bộ máy kế toán rõ ràng & khả thi Maker-Checker 2 cấp.<br>• Pha 2 giữ đường tăng trưởng dài hạn đón sóng chuyển đổi HKD ≥ 1 tỷ/năm và gói tín chấp HKD 1 tỷ qua doanh thu TMĐT/đối tác. |
 | **Nhược điểm & Đánh đổi** | • Bỏ qua làn sóng chuyển đổi thuế lịch sử của `3,53–5 triệu` HKD trong năm 2026–2027 nếu không có lộ trình mở rộng.<br>• Chưa tận dụng trực tiếp sản phẩm `Shop Thịnh Vượng Pro` vừa nâng cấp 2026. | • Số lượng HKD CommCredit hiện hữu của VPBank **không công bố công khai**.<br>• Nhiều HKD 1 chủ kiêm nhiệm → **khó vận hành chuẩn Maker-Checker 2 người định danh** khi sửa sổ hoặc xử lý khoản `> 1 triệu đồng`.<br>• Mức độ bão hòa cạnh tranh cao (MB, ACB, Vietcombank đều tặng miễn phí phần mềm + loa + HĐĐT) và `81,5%` HKD sụt doanh thu.<br>• `Shop Thịnh Vượng Pro` có tính năng Tự động sinh lời `3,5%` có thể làm hẹp biên lãi ròng nguồn tiền gửi so với CASA doanh nghiệp. | • Đòi hỏi giải thích rạch ròi với giám khảo ranh giới **Pha 1 (phạm vi sản phẩm cốt lõi)** vs **Pha 2 (lộ trình mở rộng)** để tránh bị đánh giá là *"ôm đồm, thiếu trọng tâm"* trong thời gian thi ngắn.<br>• Vẫn phải thiết kế quy tắc cho HKD 1 chủ khi bàn sang Pha 2 (ai làm Người duyệt thứ 2?). |
 
-### 2.3. Câu hỏi mở để Hải Yến & Hồng Gấm tự chốt Phân khúc
+### 2.3. Câu hỏi mở để nhóm tự chốt Phân khúc
 1. **Về khẩu vị rủi ro cạnh tranh:** Team muốn né mặt trận HKD đang bị MB/ACB/VCB đánh mạnh bằng quà tặng miễn phí (chọn **A** hoặc **C**) hay đánh thẳng vào cơn khát tuân thủ thuế 2026 của HKD ≥ 1 tỷ (chọn **B**)?
 2. **Về tính hợp lý của kiểm soát nội bộ (Lớp 2 Maker-Checker):** Với HKD 1 chủ, Gấm dự kiến thiết kế quy trình người duyệt thứ 2 như thế nào trong Business Flow/Use Cases (ủy quyền kế toán dịch vụ ngoài, người thân đồng sở hữu, hay chỉ bật chế độ *Lite* để xuất sổ thuế mà chưa tự động ghi sổ kế toán)?
 3. **Nếu chọn C (2 Pha):** Định nghĩa điều kiện gia nhập Pha 1 bằng **độ phức tạp kênh bán** (ví dụ: bán `≥ 2 kênh` và thu qua `≥ 2 phương thức`, vì Việt Nam hiện *không có nguồn công khai* phân bổ giờ đối soát theo bậc doanh thu) có đủ rõ để Gấm viết thành tiêu chí khách hàng mục tiêu trong BRD không?
@@ -71,7 +71,7 @@
 | **4. Ví điện tử & POS/Thẻ** | • Toàn quốc gần **`400.000` máy POS** (`+19,86%` cuối 2025; *tăng trưởng riêng GD thẻ POS: Không có nguồn công khai*).<br>• **47** tổ chức ví, `>30 triệu` ví hoạt động; thâm nhập Q2/2025: **MoMo `64%`, ZaloPay `43%`**. VNPAY-QR `0,88%–1,1%`, Gateway `1,1% + 1.650đ/GD` (QT `2,4% + 2.200đ`), SLA `T+1`. | • Độ trễ quyết toán `T+1` ngày làm việc; phí rút ví vượt hạn mức (MoMo `0,5%–1,0%` ngoài B2B, ZaloPay `0,5%` từ GD 6); rủi ro thu trùng/timeout tại cổng thanh toán. |
 | **5. Giao đồ ăn (`GrabFood, ShopeeFood`)** | • **GrabFood `48%` + ShopeeFood `48%` = `96%`** (GMV `2,1 tỷ USD`, Momentum Works `28/01/2026`). | • Phù hợp đưa vào trọng tâm nếu chọn mở rộng sang ngành F&B hoặc làm **Pha 1.5 GTM** sau bán lẻ hàng hóa. |
 
-### 3.3. Câu hỏi mở để Yến & Gấm chốt Ngành & Kênh
+### 3.3. Câu hỏi mở để nhóm chốt Ngành & Kênh
 1. Team chọn **ưu tiên GTM ngành Bán lẻ hàng hóa đa kênh trước** (chiếm quy mô `31 tỷ USD` & `77,5%` tần suất COD) rồi mở **F&B (`GrabFood/ShopeeFood`) ở Pha 1.5**, hay thiết kế BRD dùng chung ngang hàng cho cả Bán lẻ + F&B ngay từ đầu?
 2. Trên mặt trận kênh tích hợp, Gấm có đồng ý xếp thứ tự ưu tiên trên Business Flow & Wireframe là: **Sao kê ngân hàng + VietQR** → **COD (`GHN, GHTK, J&T`)** → **Sàn TMĐT (`Shopee, TikTok Shop`)** → **Ví & Cổng (`VNPAY, MoMo, ZaloPay`) / POS** → **Food App & Lazada**?
 
@@ -86,7 +86,7 @@
 | **Hướng 1: Thu phí SaaS trực tiếp** *(vd. thu thuê bao tháng của Merchant)* | Merchant trả phí định kỳ để dùng tính năng đối soát AI & cảnh báo thất thoát. | • **Điểm yếu lớn:** Thị trường phần mềm bán hàng + HĐĐT + loa thông báo cho SME/HKD đã bước vào cuộc đua miễn phí (MB `mSeller` miễn phí, ACB gói `30 triệu`, Vietcombank `Merchant Up`, và chính **Shop Thịnh Vượng Pro** của VPBank đang miễn phí phần mềm + HĐĐT không giới hạn). Cộng thêm **`81,5%` HKD sụt doanh thu** và tỷ lệ đóng cửa DN siêu nhỏ `22,7%`, rào cản thu phí SaaS là rất cao. |
 | **Hướng 2: Embedded Freemium (`0 VNĐ` phí SaaS lõi) gắn Tài khoản Quyết toán Chính tại VPBank** | Miễn phí lớp đối soát & cảnh báo cốt lõi ngay trong `VPBank NEOBiz` / `Shop Thịnh Vượng Pro` khi merchant đặt VPBank làm **Primary Settlement Account**; mở bán chéo tín dụng có Consent và dịch vụ trả phí nâng cao (tuỳ chọn). | • **Đánh trúng nút thắt tài chính VPBank 9T/2026:** Chi phí lãi VPBank tăng **`+80,9%` YoY** (lên gần `54.099 tỷ`, do phụ thuộc chứng chỉ tiền gửi kỳ hạn `<12T` tăng `3,85×`), vượt xa thu nhập lãi (`+49,3%`), trong khi CASA cuối 2025 là **`15,3%`** (`96.301 tỷ`). Trên nền Tiền gửi KH Q3/2026 **`793.047 tỷ`**, mỗi **`+1,0 điểm %` CASA** mang lại **`+7.930,47 tỷ` vốn rẻ**.<br>• **Mở khóa tín dụng & dịch vụ:** Kết nối trực tiếp vào `Grow Online` (`500tr`), `Thấu chi` (`1,5 tỷ`, cần lịch sử **3 tháng tại VPBank**), `Tín chấp SME` (`3 tỷ`), `Tín chấp HKD theo doanh thu TMĐT` (`1 tỷ`), trong bối cảnh **lãi thuần dịch vụ VPBank 9T/2026 đang tăng `+76,3%` YoY**. |
 
-- **Câu hỏi mở cho Yến & Gấm:** Trong BRD, team chọn **Hướng 2 (Embedded Freemium gắn Primary Settlement Account)**, hay muốn kết hợp thêm gói thu phí nâng cao *(vd. cho chuỗi nhiều chi nhánh hoặc xuất hồ sơ đối soát sâu)*?
+- **Câu hỏi mở cho nhóm:** Trong BRD, team chọn **Hướng 2 (Embedded Freemium gắn Primary Settlement Account)**, hay muốn kết hợp thêm gói thu phí nâng cao *(vd. cho chuỗi nhiều chi nhánh hoặc xuất hồ sơ đối soát sâu)*?
 
 ### 4.2. Khung Định vị Cạnh tranh & 5 Guardrails Bắt buộc cho VPBank Alternative (Mục 6.3)
 
@@ -119,7 +119,7 @@
 | **4. Explicit Consent Gate** | • **Điều 9 Luật 91/2025/QH15** & **Điều 5 NĐ 356/2025/NĐ-CP** *(thay NĐ 13/2023)*: Đồng ý tự nguyện, **tách biệt từng mục đích**, sự im lặng không được coi là đồng ý; phản hồi rút đồng ý trong **02 ngày làm việc**, ngừng xử lý trong **12 ngày**. | Tách rời quyền `Đối soát nội bộ` và quyền `Chia sẻ doanh thu đã xác minh để xét cấp tín dụng`; cho phép chủ shop rút lại Consent bất kỳ lúc nào. |
 | **5. Privacy & Tenant Isolation** | • **Khoản 1 Điều 2 Luật 91/2025:** *Dữ liệu cá nhân sau khi khử nhận dạng không còn là dữ liệu cá nhân.*<br>• **Điều 20–22 & Điều 30:** DPIA cho AI/ngân hàng gửi **Cục A05 (Bộ Công an)**, cập nhật `06 tháng/lần`.<br>• **Điều 8 & Điều 29 NĐ 356:** Phạt tới **5% doanh thu** (xuyên biên giới), **10×** khoản thu (mua bán DLCN), **3 tỷ** vi phạm khác; báo sự cố trong **72 giờ**. | Mask/khử nhận dạng 100% PII người mua tại hạ tầng nội địa trước khi đưa vào LLM, log, UI và video demo; cô lập tuyệt đối dữ liệu giữa từng merchant. |
 
-### 5.2. Định hướng Kiến trúc Meaningful AI *(Đề xuất từ góc độ pháp lý/BA để PO Mai Tiến Huy tham khảo và chốt kỹ thuật)*
+### 5.2. Định hướng Kiến trúc Meaningful AI *(Đề xuất từ góc độ pháp lý/BA để PO tham khảo và chốt kỹ thuật)*
 
 - **Tách 2 tầng bảo toàn 100% độ chính xác & tuân thủ Khoản 1 Điều 2 Luật 91/2025:**
   - **Tầng 1 (Deterministic Engine + Lớp Khử nhận dạng PII nội địa):** Thực hiện toàn bộ phép tính tiền, lịch SLA, đối khớp chứng từ và gắn 22 mã lỗi chuẩn bằng code xác định (`0%` ảo giác số liệu), đồng thời khử nhận dạng toàn bộ PII trước khi ra khỏi hạ tầng nội địa.
@@ -148,7 +148,7 @@
 
 ### 7.1. Hạn chế Dữ liệu (7 chỉ tiêu giữ nguyên + 3 cờ URL cần bổ sung trước BRD)
 1. **7 chỉ tiêu "Không có nguồn công khai" (không tự bịa số):** (i) % doanh thu tách riêng Website D2C; (ii) tăng trưởng riêng giao dịch thẻ POS 2025–2026; (iii) % rò rỉ doanh thu trung bình tại VN/ĐNÁ; (iv) thiệt hại riêng từ bill chuyển khoản giả; (v) khảo sát định lượng giờ đối soát thủ công riêng tại VN; (vi) lương chuẩn hóa riêng cho nhân sự Ops/CSKH Merchant ngân hàng; (vii) chuẩn mức CapEx xây dựng hệ thống AI đối soát tại VN.
-2. **3 chỉ số từ hồ sơ gốc cần Yến & Gấm bổ sung URL / số hiệu Nghị định trước khi nộp BRD:**
+2. **3 chỉ số từ hồ sơ gốc cần nhóm bổ sung URL / số hiệu Nghị định trước khi nộp BRD:**
    - Khảo sát VCCI `04/2026`: `81,5%` HKD sụt giảm doanh thu năm 2025;
    - `MB mSeller > 15.000 HKD` & QR động miễn phí;
    - Mức xử phạt hành chính về thuế `5–25 triệu đồng`.

@@ -1,7 +1,7 @@
 # Hồ Sơ Nghiên Cứu Toàn Diện (Bản Đầy Đủ Nguyên Văn): Thị Trường Fintech/SME Việt Nam 2024–2026 & Hệ Sinh Thái VPBankSME
 
 > **Đội thi:** NEU mở rộng — Hack4Biz 2026 Round 2 (Topic 2: *AI Merchant Revenue Assurance Agent*)  
-> **Người thực hiện:** Nguyễn Hải Yến (PM)  
+> **Người thực hiện:** Nguyễn nhóm (PM)  
 > **Ngày hoàn thành:** `11/12/2026`  
 > **Cấu trúc tài liệu (Top-Down Consulting Order):**  
 > - **PHẦN I:** Nghiên cứu Thị trường Fintech & Ngân hàng Việt Nam (Quy mô SME & Hộ kinh doanh, Thanh toán đa kênh & Rò rỉ doanh thu, Cơ sở định lượng CapEx/OpEx/FTE/ROI, Khung Pháp lý 2026 & 5 Insights chiến lược) — *Giữ nguyên văn 100% dữ liệu & bảng nguồn*.  
