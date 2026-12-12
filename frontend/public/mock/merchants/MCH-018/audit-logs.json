@@ -2,12 +2,13 @@
   {
     "at": "2026-09-06T09:10:00+07:00",
     "actor": "Nguyễn Văn A (mock)",
-    "action": "Tạo đề xuất tra soát chênh lệch phí xử lý 8.000 ₫ (cấp 1)",
+    "action": "Tạo đề xuất truy thu tiền COD quá hạn từ J&T (cấp 1)",
     "order_id": "ORD-00047",
     "source_record_ids": [
-      "OMS-20260902-00047",
-      "STL-WEB-20260905-18",
-      "TKT-2026-1094"
+      "ORD-00047",
+      "PAY-000045",
+      "SHP-000003",
+      "JNL-00047"
     ]
   },
   {

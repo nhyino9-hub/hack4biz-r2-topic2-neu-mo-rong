@@ -2,58 +2,53 @@
   "order_id": "ORD-00373",
   "merchant_id": "MCH-011",
   "channel_code": "WEB",
-  "order_time": "2026-09-14T10:40:00+07:00",
-  "gmv_vnd": 950000,
-  "seller_basis_vnd": 931000,
+  "order_time": "2026-09-14T11:11:56+07:00",
+  "gmv_vnd": 999000,
+  "seller_basis_vnd": 916000,
   "customer_payable_vnd": 931000,
   "fees": {
-    "processing_fee_vnd": 0,
+    "processing_fee_vnd": 8193,
     "commission_vnd": 0,
     "withholding_vnd": 0,
     "shipping_merchant_vnd": 0
   },
-  "contractual_net_vnd": 0,
-  "expected_payout_date": null,
-  "root_cause_code": "CANCEL_NOT_REFUNDED",
+  "contractual_net_vnd": 922807,
+  "expected_payout_date": "2026-09-15",
+  "root_cause_code": "DUPLICATE_CAPTURE",
   "open_exposure_vnd": -922807,
   "approval_level": 2,
   "changes_books": true,
-  "owner_team": "Kế toán & Hoàn tiền",
+  "owner_team": "payment_ops",
   "evidence": [
     {
       "source": "OMS",
-      "record_id": "OMS-20260914-00373",
-      "summary": "Đơn WEB bị hủy trước khi bàn giao vận chuyển ngày 2026-09-14; giá trị khách đã thanh toán 931.000 ₫."
+      "record_id": "ORD-00373",
+      "summary": "Đơn WEB đã giao ngày 2026-09-15; khách phải trả 931.000 ₫."
     },
     {
       "source": "Payment",
-      "record_id": "PAY-914-77312",
-      "summary": "Cổng thanh toán ghi nhận thu thành công 931.000 ₫ trước thời điểm hủy đơn."
+      "record_id": "PAY-000368",
+      "summary": "VNPAY TXN-000362 thu thành công 931.000 ₫ lúc 11:12 ngày 2026-09-14."
     },
     {
-      "source": "Refund",
-      "record_id": "RFD-PENDING-00373",
-      "summary": "Chưa phát sinh giao dịch hoàn tiền về kênh thanh toán; trạng thái yêu cầu hoàn vẫn mở."
+      "source": "Payment",
+      "record_id": "PAY-000369",
+      "summary": "VNPAY TXN-000363 thu thành công 931.000 ₫ lúc 11:15 (thu trùng), chưa có giao dịch hoàn."
     },
     {
       "source": "Settlement",
-      "record_id": "STL-WEB-20260916-11",
-      "summary": "Lô đối soát ngày 2026-09-16 vẫn giải ngân 922.807 ₫ (sau khi trừ phí xử lý 8.193 ₫) dù đơn đã hủy."
+      "record_id": "STL-00203",
+      "summary": "VNPAY chi trả cả hai lần thu: 2 × 922.807 ₫ = 1.845.614 ₫."
     },
     {
       "source": "BankStatement",
-      "record_id": "BNK-20260916-3309",
-      "summary": "Sao kê đã nhận 922.807 ₫ thuộc lô giải ngân ngày 2026-09-16."
+      "record_id": "BNK-000512",
+      "summary": "Nhận 1.845.614 ₫ ngày 2026-09-15."
     },
     {
       "source": "GL",
-      "record_id": "GL-202609-1180",
-      "summary": "Cần bút toán điều chỉnh giảm doanh thu và ghi nhận phải trả hoàn tiền 922.807 ₫ (ảnh hưởng sổ kế toán)."
-    },
-    {
-      "source": "Ticket",
-      "record_id": "TKT-2026-1422",
-      "summary": "Đã lập đề xuất hoàn tiền và điều chỉnh sổ sách, trình phê duyệt cấp 2."
+      "record_id": "JNL-00373",
+      "summary": "Sổ chỉ ghi một lần thu; TK 3387 bằng 0. Đề xuất hoàn TXN-000363 và ghi nhận phải trả."
     }
   ]
 }

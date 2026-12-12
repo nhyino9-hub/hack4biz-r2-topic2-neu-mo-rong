@@ -2,53 +2,43 @@
   "order_id": "ORD-00047",
   "merchant_id": "MCH-018",
   "channel_code": "WEB",
-  "order_time": "2026-09-02T09:15:00+07:00",
-  "gmv_vnd": 450000,
-  "seller_basis_vnd": 436000,
+  "order_time": "2026-09-02T11:05:28+07:00",
+  "gmv_vnd": 411000,
+  "seller_basis_vnd": 411000,
   "customer_payable_vnd": 436000,
   "fees": {
-    "processing_fee_vnd": 8720,
+    "processing_fee_vnd": 17540,
     "commission_vnd": 0,
     "withholding_vnd": 0,
-    "shipping_merchant_vnd": 12000
+    "shipping_merchant_vnd": 0
   },
-  "contractual_net_vnd": 415280,
-  "expected_payout_date": "2026-09-05",
-  "root_cause_code": "FEE_OVERCHARGE",
-  "open_exposure_vnd": 8000,
+  "contractual_net_vnd": 418460,
+  "expected_payout_date": "2026-09-14",
+  "root_cause_code": "COD_NOT_REMITTED",
+  "open_exposure_vnd": 418460,
   "approval_level": 1,
   "changes_books": false,
-  "owner_team": "Vận hành đối soát",
+  "owner_team": "carrier_ops",
   "evidence": [
     {
       "source": "OMS",
-      "record_id": "OMS-20260902-00047",
-      "summary": "Đơn WEB hoàn tất giao hàng; GMV 450.000 ₫, khuyến mãi cửa hàng 14.000 ₫, khách phải trả 436.000 ₫."
+      "record_id": "ORD-00047",
+      "summary": "Đơn WEB đặt ngày lễ 2026-09-02, giao ngày 2026-09-03; khách phải trả 436.000 ₫ (hàng 411.000 ₫, phí giao 25.000 ₫)."
     },
     {
       "source": "Payment",
-      "record_id": "PAY-902-44710",
-      "summary": "Giao dịch thanh toán trực tuyến thành công 436.000 ₫ ngày 2026-09-02."
+      "record_id": "PAY-000045",
+      "summary": "JNT thu hộ COD 436.000 ₫, trạng thái collected_by_carrier."
     },
     {
-      "source": "Settlement",
-      "record_id": "STL-WEB-20260905-18",
-      "summary": "Bảng kê đối soát trừ phí xử lý 16.720 ₫ (vượt 8.000 ₫ so với biểu phí hợp đồng 8.720 ₫) và phí vận chuyển 12.000 ₫; thực trả 407.280 ₫."
-    },
-    {
-      "source": "BankStatement",
-      "record_id": "BNK-20260905-8821",
-      "summary": "Sao kê ghi có theo lô đối soát ngày 2026-09-05, phần phân bổ cho đơn ORD-00047 là 407.280 ₫."
+      "source": "COD",
+      "record_id": "SHP-000003",
+      "summary": "Vận đơn JNT00000002, phí hãng 17.540 ₫, hạn nộp 2026-09-14, vẫn pending."
     },
     {
       "source": "GL",
-      "record_id": "GL-202609-0412",
-      "summary": "Chưa hạch toán; theo dõi ngoài sổ khoản chênh lệch phí chờ hoàn 8.000 ₫."
-    },
-    {
-      "source": "Ticket",
-      "record_id": "TKT-2026-1094",
-      "summary": "Đã mở yêu cầu tra soát biểu phí gửi cổng thanh toán, đang chờ phê duyệt cấp 1."
+      "record_id": "JNL-00047",
+      "summary": "Đã ghi phí 17.540 ₫; công nợ còn mở 418.460 ₫, chưa có tiền về."
     }
   ]
 }

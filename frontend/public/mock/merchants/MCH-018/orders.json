@@ -2,18 +2,18 @@
   {
     "order_id": "ORD-00047",
     "channel_code": "WEB",
-    "order_time": "2026-09-02T09:15:00+07:00",
+    "order_time": "2026-09-02T11:05:28+07:00",
     "customer_payable_vnd": 436000,
-    "root_cause_code": "FEE_OVERCHARGE",
+    "root_cause_code": "COD_NOT_REMITTED",
     "priority": "P2",
-    "open_exposure_vnd": 8000,
+    "open_exposure_vnd": 418460,
     "approval_level": 1,
     "approval_status": "PENDING_APPROVAL"
   },
   {
     "order_id": "ORD-02186",
     "channel_code": "WEB",
-    "order_time": "2026-11-21T14:30:00+07:00",
+    "order_time": "2026-11-21T18:58:13+07:00",
     "customer_payable_vnd": 134000,
     "root_cause_code": "IN_TRANSIT",
     "priority": "NONE",
