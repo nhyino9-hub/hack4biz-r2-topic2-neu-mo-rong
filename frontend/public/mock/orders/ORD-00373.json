@@ -23,32 +23,40 @@
     {
       "source": "OMS",
       "record_id": "ORD-00373",
-      "summary": "Đơn WEB đã giao ngày 2026-09-15; khách phải trả 931.000 ₫."
+      "summary": "Đơn WEB đã giao ngày 2026-09-15; khách phải trả 931.000 ₫.",
+      "amount_vnd": 931000
     },
     {
       "source": "Payment",
       "record_id": "PAY-000368",
-      "summary": "VNPAY TXN-000362 thu thành công 931.000 ₫ lúc 11:12 ngày 2026-09-14."
+      "summary": "VNPAY TXN-000362 thu thành công 931.000 ₫ lúc 11:12 ngày 2026-09-14.",
+      "amount_vnd": 931000
     },
     {
       "source": "Payment",
       "record_id": "PAY-000369",
-      "summary": "VNPAY TXN-000363 thu thành công 931.000 ₫ lúc 11:15 (thu trùng), chưa có giao dịch hoàn."
+      "summary": "VNPAY TXN-000363 thu thành công 931.000 ₫ lúc 11:15 (thu trùng), chưa có giao dịch hoàn.",
+      "amount_vnd": 931000,
+      "mismatch": true
     },
     {
       "source": "Settlement",
       "record_id": "STL-00203",
-      "summary": "VNPAY chi trả cả hai lần thu: 2 × 922.807 ₫ = 1.845.614 ₫."
+      "summary": "VNPAY chi trả cả hai lần thu: 2 × 922.807 ₫ = 1.845.614 ₫.",
+      "amount_vnd": 1845614
     },
     {
       "source": "BankStatement",
       "record_id": "BNK-000512",
-      "summary": "Nhận 1.845.614 ₫ ngày 2026-09-15."
+      "summary": "Nhận 1.845.614 ₫ ngày 2026-09-15.",
+      "amount_vnd": 1845614
     },
     {
       "source": "GL",
       "record_id": "JNL-00373",
-      "summary": "Sổ chỉ ghi một lần thu; TK 3387 bằng 0. Đề xuất hoàn TXN-000363 và ghi nhận phải trả."
+      "summary": "Sổ chỉ ghi một lần thu; TK 3387 bằng 0. Đề xuất hoàn TXN-000363 và ghi nhận phải trả.",
+      "amount_vnd": 922807,
+      "mismatch": true
     }
   ]
 }

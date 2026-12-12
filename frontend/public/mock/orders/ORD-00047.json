@@ -28,17 +28,22 @@
     {
       "source": "Payment",
       "record_id": "PAY-000045",
-      "summary": "JNT thu hộ COD 436.000 ₫, trạng thái collected_by_carrier."
+      "summary": "JNT thu hộ COD 436.000 ₫, trạng thái collected_by_carrier.",
+      "amount_vnd": 436000
     },
     {
       "source": "COD",
       "record_id": "SHP-000003",
-      "summary": "Vận đơn JNT00000002, phí hãng 17.540 ₫, hạn nộp 2026-09-14, vẫn pending."
+      "summary": "Vận đơn JNT00000002, phí hãng 17.540 ₫, hạn nộp 2026-09-14, vẫn pending.",
+      "amount_vnd": 418460,
+      "mismatch": true
     },
     {
       "source": "GL",
       "record_id": "JNL-00047",
-      "summary": "Đã ghi phí 17.540 ₫; công nợ còn mở 418.460 ₫, chưa có tiền về."
+      "summary": "Đã ghi phí 17.540 ₫; công nợ còn mở 418.460 ₫, chưa có tiền về.",
+      "amount_vnd": 418460,
+      "mismatch": true
     }
   ]
 }

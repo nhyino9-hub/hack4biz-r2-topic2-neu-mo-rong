@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Pin, Store } from 'lucide-react'
+import { AlertCircle, Store } from 'lucide-react'
 import {
   getMerchants,
   type BusinessType,
   type Merchant,
 } from './apiClient.ts'
+import { Home } from './screens/Home.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
 import { Orders } from './screens/Orders.tsx'
 import { AuditConsent } from './screens/AuditConsent.tsx'
@@ -24,11 +25,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 const PINNED_MERCHANT_IDS = ['MCH-018', 'MCH-011'] as const
 
-type TabId = 'overview' | 'orders' | 'audit'
+type TabId = 'home' | 'overview' | 'orders' | 'audit'
 
 const TABS: readonly { id: TabId; label: string }[] = [
-  { id: 'overview', label: 'Tổng quan' },
+  { id: 'home', label: 'Việc cần làm' },
   { id: 'orders', label: 'Đơn hàng' },
+  { id: 'overview', label: 'Số liệu kênh' },
   { id: 'audit', label: 'Nhật ký & đồng ý' },
 ]
 
@@ -40,7 +42,7 @@ const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = {
 function App() {
   const [merchants, setMerchants] = useState<Merchant[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
-  const [activeTab, setActiveTab] = useState<TabId>('overview')
+  const [activeTab, setActiveTab] = useState<TabId>('home')
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState<number>(0)
@@ -83,19 +85,9 @@ function App() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-      <header className="mb-6 space-y-1">
-        <div className="flex items-center gap-2">
-          <Store
-            className="size-6 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            Cổng đối soát cửa hàng
-          </h1>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Chọn cửa hàng để xem thông tin định danh và theo dõi kết quả đối soát.
-        </p>
+      <header className="mb-4 flex items-center gap-2">
+        <Store className="size-6 shrink-0 text-primary" aria-hidden="true" />
+        <h1 className="text-xl font-bold tracking-tight">Cổng đối soát cửa hàng</h1>
       </header>
 
       {loading && (
@@ -140,92 +132,42 @@ function App() {
 
       {!loading && !error && merchants.length > 0 && (
         <>
-          <section className="mb-5" aria-label="Chọn cửa hàng">
-            <Card>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                    <Pin className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>Cửa hàng ghim</span>
-                  </div>
-                  <div
-                    className="flex flex-wrap gap-2"
-                    role="group"
-                    aria-label="Cửa hàng ghim"
-                  >
-                    {PINNED_MERCHANT_IDS.map((id) => {
-                      const merchant = merchants.find(
-                        (m) => m.merchant_id === id,
-                      )
-                      const isSelected = selectedId === id
-                      return (
-                        <Button
-                          key={id}
-                          type="button"
-                          variant={isSelected ? 'default' : 'outline'}
-                          size="sm"
-                          aria-pressed={isSelected}
-                          disabled={!merchant}
-                          onClick={() => setSelectedId(id)}
-                          className="h-auto max-w-full flex-wrap justify-start gap-2 py-1.5 text-left"
-                        >
-                          <span className="font-mono text-xs font-semibold">
-                            {id}
-                          </span>
-                          {merchant && (
-                            <span className="truncate text-xs sm:text-sm">
-                              {merchant.trade_name}
-                            </span>
-                          )}
-                        </Button>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Label
-                      htmlFor="merchant-select"
-                      className="text-xs font-semibold text-muted-foreground"
-                    >
-                      Danh sách cửa hàng ({merchants.length})
-                    </Label>
-                    {selectedMerchant && (
-                      <Badge
-                        variant="secondary"
-                        className={
-                          selectedMerchant.business_type === 'company'
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-amber-100 text-amber-900'
-                        }
-                      >
-                        {BUSINESS_TYPE_LABEL[selectedMerchant.business_type] ??
-                          selectedMerchant.business_type}
-                      </Badge>
-                    )}
-                  </div>
-                  <Select value={selectedId} onValueChange={setSelectedId}>
-                    <SelectTrigger
-                      id="merchant-select"
-                      className="h-9 w-full bg-card"
-                    >
-                      <SelectValue placeholder="Chọn cửa hàng" />
-                    </SelectTrigger>
-                    <SelectContent position="popper" className="max-h-72">
-                      {merchants.map((merchant) => (
-                        <SelectItem
-                          key={merchant.merchant_id}
-                          value={merchant.merchant_id}
-                        >
-                          {merchant.merchant_id} — {merchant.trade_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </CardContent>
-            </Card>
+          <section className="mb-5 flex flex-wrap items-center gap-2" aria-label="Chọn cửa hàng">
+            <Label htmlFor="merchant-select" className="sr-only">
+              Danh sách cửa hàng ({merchants.length})
+            </Label>
+            <Select value={selectedId} onValueChange={setSelectedId}>
+              <SelectTrigger id="merchant-select" className="h-10 w-full rounded-full bg-card px-4 sm:w-80">
+                <SelectValue placeholder="Chọn cửa hàng" />
+              </SelectTrigger>
+              <SelectContent position="popper" className="max-h-72">
+                {merchants.map((merchant) => (
+                  <SelectItem key={merchant.merchant_id} value={merchant.merchant_id}>
+                    {merchant.merchant_id} — {merchant.trade_name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Cửa hàng ghim">
+              {PINNED_MERCHANT_IDS.map((id) => (
+                <Button
+                  key={id}
+                  type="button"
+                  variant={selectedId === id ? 'default' : 'outline'}
+                  aria-pressed={selectedId === id}
+                  disabled={!merchants.some((m) => m.merchant_id === id)}
+                  onClick={() => setSelectedId(id)}
+                  className="h-10 rounded-full px-4 font-mono text-xs"
+                >
+                  {id}
+                </Button>
+              ))}
+            </div>
+            {selectedMerchant && (
+              <Badge variant="secondary" className="sm:ml-auto">
+                {BUSINESS_TYPE_LABEL[selectedMerchant.business_type] ?? selectedMerchant.business_type}
+              </Badge>
+            )}
           </section>
 
           <Tabs
@@ -235,13 +177,13 @@ function App() {
           >
             <TabsList
               aria-label="Màn hình đối soát"
-              className="mb-4 w-full flex-wrap justify-start gap-1 bg-muted p-1 group-data-horizontal/tabs:h-auto sm:w-fit"
+              className="mb-5 w-full flex-wrap justify-start gap-1 rounded-full bg-muted p-1 max-sm:rounded-2xl group-data-horizontal/tabs:h-auto sm:w-fit"
             >
               {TABS.map((tab) => (
                 <TabsTrigger
                   key={tab.id}
                   value={tab.id}
-                  className="h-auto px-3 py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  className="h-auto rounded-full px-4 py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                 >
                   {tab.label}
                 </TabsTrigger>
@@ -250,6 +192,13 @@ function App() {
 
             {selectedMerchant && (
               <>
+                <TabsContent
+                  value="home"
+                  className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <Home key={selectedMerchant.merchant_id} merchant={selectedMerchant} />
+                </TabsContent>
+
                 <TabsContent
                   value="overview"
                   className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

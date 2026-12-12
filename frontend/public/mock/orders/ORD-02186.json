@@ -28,12 +28,14 @@
     {
       "source": "Payment",
       "record_id": "PAY-002183",
-      "summary": "GHTK thu hộ COD 134.000 ₫, trạng thái collected_by_carrier."
+      "summary": "GHTK thu hộ COD 134.000 ₫, trạng thái collected_by_carrier.",
+      "amount_vnd": 134000
     },
     {
       "source": "COD",
       "record_id": "SHP-000136",
-      "summary": "Vận đơn GHTK00000036, phí hãng 13.010 ₫; hạn nộp 2026-12-02, ân hạn đến 2026-12-03."
+      "summary": "Vận đơn GHTK00000036, phí hãng 13.010 ₫; hạn nộp 2026-12-02, ân hạn đến 2026-12-03.",
+      "amount_vnd": 120990
     },
     {
       "source": "GL",
