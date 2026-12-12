@@ -1,4 +1,14 @@
 import { useEffect, useState } from 'react'
+import { AlertCircle, BarChart3 } from 'lucide-react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import {
   ApiError,
   getDashboard,
@@ -8,6 +18,25 @@ import {
   type MerchantDashboard,
   type NonRevenueCreditKind,
 } from '../apiClient.ts'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = {
   company: 'Doanh nghiệp',
@@ -39,6 +68,16 @@ const daysFormatter = new Intl.NumberFormat('vi-VN', {
 })
 
 function formatVnd(amount: number): string {
+  return `${intFormatter.format(amount)} ₫`
+}
+
+function formatVndAxis(amount: number): string {
+  if (Math.abs(amount) >= 1_000_000) {
+    return `${daysFormatter.format(amount / 1_000_000)} tr ₫`
+  }
+  if (Math.abs(amount) >= 1_000) {
+    return `${intFormatter.format(Math.round(amount / 1_000))}k ₫`
+  }
   return `${intFormatter.format(amount)} ₫`
 }
 
@@ -100,243 +139,423 @@ export function Dashboard({ merchant }: DashboardProps) {
     ? data.non_revenue_credits.reduce((sum, item) => sum + item.amount_vnd, 0)
     : 0
 
-  return (
-    <div className="dashboard-screen">
-      <section className="detail-card" aria-label="Thông tin cửa hàng đã chọn">
-        <div className="detail-top">
-          <div>
-            <p className="merchant-id">{merchant.merchant_id}</p>
-            <h2 className="merchant-name">{merchant.trade_name}</h2>
-          </div>
-          <span className={`badge badge-${merchant.business_type}`}>
-            {BUSINESS_TYPE_LABEL[merchant.business_type] ??
-              merchant.business_type}
-          </span>
-        </div>
+  const ageingChartData = data
+    ? data.ageing.map((row) => ({
+        bucket: row.bucket,
+        label: AGEING_BUCKET_LABEL[row.bucket] ?? row.bucket,
+        exposure_vnd: row.exposure_vnd,
+      }))
+    : []
 
-        <div className="channels-block">
-          <p className="field-label">Kênh bán hàng</p>
-          <ul className="channel-list" aria-label="Danh sách mã kênh">
-            {merchant.channels.map((channel) => (
-              <li key={channel} className="channel-chip">
-                {channel}
-              </li>
-            ))}
-          </ul>
-        </div>
+  return (
+    <div className="space-y-4">
+      <section aria-label="Thông tin cửa hàng đã chọn">
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-mono text-xs text-muted-foreground">
+                {merchant.merchant_id}
+              </p>
+              <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                {merchant.trade_name}
+              </h2>
+            </div>
+            <Badge
+              variant="secondary"
+              className={
+                merchant.business_type === 'company'
+                  ? 'bg-blue-100 text-blue-800'
+                  : 'bg-amber-100 text-amber-900'
+              }
+            >
+              {BUSINESS_TYPE_LABEL[merchant.business_type] ??
+                merchant.business_type}
+            </Badge>
+          </CardHeader>
+
+          <CardContent className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground">
+              Kênh bán hàng
+            </p>
+            <ul
+              className="flex flex-wrap gap-2"
+              aria-label="Danh sách mã kênh"
+            >
+              {merchant.channels.map((channel) => (
+                <li key={channel}>
+                  <Badge
+                    variant="outline"
+                    className="bg-muted/50 font-mono text-xs font-semibold"
+                  >
+                    {channel}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       </section>
 
-      <p className="mock-notice">
+      <p className="text-xs text-muted-foreground">
         Dữ liệu mock — chưa phải kết quả đối soát thật
       </p>
 
       {loading && (
-        <section className="status-box" role="status" aria-live="polite">
-          Đang tải tổng quan đối soát...
-        </section>
+        <Card role="status" aria-live="polite">
+          <CardContent className="text-sm text-muted-foreground">
+            Đang tải tổng quan đối soát...
+          </CardContent>
+        </Card>
       )}
 
       {!loading && notFound && (
-        <section className="status-box" role="status">
-          Chưa có dữ liệu mock cho cửa hàng này
-        </section>
+        <Card role="status">
+          <CardContent className="text-sm text-muted-foreground">
+            Chưa có dữ liệu mock cho cửa hàng này
+          </CardContent>
+        </Card>
       )}
 
       {!loading && error && (
-        <section className="status-box status-error" role="alert">
-          <p>{error}</p>
-          <button
-            type="button"
-            className="retry-button"
-            onClick={() => {
-              setLoading(true)
-              setNotFound(false)
-              setError(null)
-              setRetryCount((n) => n + 1)
-            }}
-          >
-            Thử lại
-          </button>
-        </section>
+        <Alert
+          variant="destructive"
+          className="border-destructive/40 bg-destructive/5"
+        >
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoading(true)
+                setNotFound(false)
+                setError(null)
+                setRetryCount((n) => n + 1)
+              }}
+            >
+              Thử lại
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
 
       {!loading && !notFound && !error && data && (
         <>
-          <section className="section-card" aria-label="Tổng quan theo kênh">
-            <h3 className="section-title">Tổng quan theo kênh</h3>
+          <section aria-label="Tổng quan theo kênh">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Tổng quan theo kênh
+                  </h3>
+                </CardTitle>
+              </CardHeader>
 
-            {data.channels.length === 0 ? (
-              <p className="empty-text">
-                Chưa có dữ liệu kênh bán hàng cho cửa hàng này.
-              </p>
-            ) : (
-              <>
-                <div className="channel-grid">
-                  {data.channels.map((ch) => (
-                    <article
-                      key={ch.channel_code}
-                      className="channel-kpi-card"
-                      aria-label={`Kênh ${ch.channel_code}`}
+              <CardContent className="space-y-4">
+                {data.channels.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có dữ liệu kênh bán hàng cho cửa hàng này.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {data.channels.map((ch) => (
+                        <article
+                          key={ch.channel_code}
+                          aria-label={`Kênh ${ch.channel_code}`}
+                        >
+                          <Card size="sm" className="h-full bg-muted/40">
+                            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
+                              <Badge
+                                variant="outline"
+                                className="bg-card font-mono text-xs font-semibold"
+                              >
+                                {ch.channel_code}
+                              </Badge>
+                              <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+                                {intFormatter.format(ch.orders)} đơn
+                              </span>
+                            </CardHeader>
+
+                            <CardContent>
+                              <dl className="space-y-1.5 text-sm">
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <dt className="text-muted-foreground">
+                                    Tỷ lệ khớp
+                                  </dt>
+                                  <dd className="text-right font-semibold tabular-nums">
+                                    {percentFormatter.format(ch.match_rate)}
+                                  </dd>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <dt className="text-muted-foreground">
+                                    Doanh thu gộp
+                                  </dt>
+                                  <dd className="text-right font-semibold tabular-nums">
+                                    {formatVnd(ch.gross_vnd)}
+                                  </dd>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <dt className="text-muted-foreground">
+                                    Khấu trừ &amp; phí
+                                  </dt>
+                                  <dd className="text-right font-semibold tabular-nums">
+                                    {formatVnd(ch.deductions_vnd)}
+                                  </dd>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <dt className="text-muted-foreground">
+                                    Tỷ lệ phí thực tế
+                                  </dt>
+                                  <dd className="text-right font-semibold tabular-nums">
+                                    {percentFormatter.format(
+                                      ch.effective_fee_rate,
+                                    )}
+                                  </dd>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <dt className="text-muted-foreground">
+                                    Đối soát trung bình
+                                  </dt>
+                                  <dd className="text-right font-semibold tabular-nums">
+                                    {daysFormatter.format(
+                                      ch.avg_settlement_days,
+                                    )}{' '}
+                                    ngày
+                                  </dd>
+                                </div>
+                                <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-border pt-2">
+                                  <dt className="text-muted-foreground">
+                                    Sai lệch đang mở
+                                  </dt>
+                                  <dd className="text-right font-semibold tabular-nums">
+                                    {intFormatter.format(ch.open_discrepancies)}
+                                  </dd>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <dt className="text-muted-foreground">
+                                    Giá trị sai lệch mở
+                                  </dt>
+                                  <dd className="text-right font-semibold tabular-nums">
+                                    {formatVnd(ch.open_exposure_vnd)}
+                                  </dd>
+                                </div>
+                              </dl>
+                            </CardContent>
+                          </Card>
+                        </article>
+                      ))}
+                    </div>
+
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3"
+                      aria-label="Tổng sai lệch đang mở"
                     >
-                      <header className="channel-kpi-header">
-                        <span className="channel-chip">{ch.channel_code}</span>
-                        <span className="channel-orders">
-                          {intFormatter.format(ch.orders)} đơn
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-xs font-semibold text-muted-foreground">
+                          Tổng sai lệch đang mở
                         </span>
-                      </header>
-
-                      <dl className="kpi-list">
-                        <div className="kpi-row">
-                          <dt>Tỷ lệ khớp</dt>
-                          <dd>{percentFormatter.format(ch.match_rate)}</dd>
-                        </div>
-                        <div className="kpi-row">
-                          <dt>Doanh thu gộp</dt>
-                          <dd>{formatVnd(ch.gross_vnd)}</dd>
-                        </div>
-                        <div className="kpi-row">
-                          <dt>Khấu trừ &amp; phí</dt>
-                          <dd>{formatVnd(ch.deductions_vnd)}</dd>
-                        </div>
-                        <div className="kpi-row">
-                          <dt>Tỷ lệ phí thực tế</dt>
-                          <dd>
-                            {percentFormatter.format(ch.effective_fee_rate)}
-                          </dd>
-                        </div>
-                        <div className="kpi-row">
-                          <dt>Đối soát trung bình</dt>
-                          <dd>
-                            {daysFormatter.format(ch.avg_settlement_days)} ngày
-                          </dd>
-                        </div>
-                        <div className="kpi-row kpi-row-divider">
-                          <dt>Sai lệch đang mở</dt>
-                          <dd>{intFormatter.format(ch.open_discrepancies)}</dd>
-                        </div>
-                        <div className="kpi-row">
-                          <dt>Giá trị sai lệch mở</dt>
-                          <dd>{formatVnd(ch.open_exposure_vnd)}</dd>
-                        </div>
-                      </dl>
-                    </article>
-                  ))}
-                </div>
-
-                <div className="totals-row" aria-label="Tổng sai lệch đang mở">
-                  <div className="totals-item">
-                    <span className="totals-label">Tổng sai lệch đang mở</span>
-                    <strong className="totals-value">
-                      {intFormatter.format(totalOpenDiscrepancies)}
-                    </strong>
-                  </div>
-                  <div className="totals-item">
-                    <span className="totals-label">
-                      Tổng giá trị sai lệch mở
-                    </span>
-                    <strong className="totals-value">
-                      {formatVnd(totalOpenExposureVnd)}
-                    </strong>
-                  </div>
-                </div>
-              </>
-            )}
+                        <strong className="text-lg font-bold tabular-nums">
+                          {intFormatter.format(totalOpenDiscrepancies)}
+                        </strong>
+                      </div>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-xs font-semibold text-muted-foreground">
+                          Tổng giá trị sai lệch mở
+                        </span>
+                        <strong className="text-lg font-bold tabular-nums">
+                          {formatVnd(totalOpenExposureVnd)}
+                        </strong>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
           </section>
 
-          <section className="section-card" aria-label="Tuổi nợ">
-            <h3 className="section-title">Tuổi nợ</h3>
+          <section aria-label="Tuổi nợ">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <BarChart3
+                    className="size-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <h3 className="text-base font-semibold">Tuổi nợ</h3>
+                </CardTitle>
+              </CardHeader>
 
-            {data.ageing.length === 0 ? (
-              <p className="empty-text">Chưa có dữ liệu tuổi nợ.</p>
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Nhóm tuổi nợ</th>
-                      <th scope="col" className="num-col">
-                        Giá trị sai lệch mở
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.ageing.map((row) => (
-                      <tr key={row.bucket}>
-                        <td>{AGEING_BUCKET_LABEL[row.bucket] ?? row.bucket}</td>
-                        <td className="num-col">
-                          {formatVnd(row.exposure_vnd)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <th scope="row">Tổng cộng</th>
-                      <td className="num-col">
-                        {formatVnd(totalAgeingExposureVnd)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
+              <CardContent className="space-y-4">
+                {data.ageing.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có dữ liệu tuổi nợ.
+                  </p>
+                ) : (
+                  <>
+                    <div
+                      className="h-64 w-full"
+                      role="img"
+                      aria-label="Biểu đồ giá trị sai lệch mở theo nhóm tuổi nợ"
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={ageingChartData}
+                          margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
+                        >
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            vertical={false}
+                            stroke="#e5e7eb"
+                          />
+                          <XAxis
+                            dataKey="label"
+                            tick={{ fontSize: 12, fill: '#4b5563' }}
+                            tickLine={false}
+                            axisLine={{ stroke: '#d1d5db' }}
+                          />
+                          <YAxis
+                            tickFormatter={(value: unknown) =>
+                              formatVndAxis(Number(value ?? 0))
+                            }
+                            tick={{ fontSize: 12, fill: '#4b5563' }}
+                            tickLine={false}
+                            axisLine={false}
+                            width={76}
+                          />
+                          <Tooltip
+                            formatter={(value) => [
+                              formatVnd(
+                                typeof value === 'number'
+                                  ? value
+                                  : Number(value ?? 0),
+                              ),
+                              'Giá trị sai lệch mở',
+                            ]}
+                            contentStyle={{
+                              borderRadius: '8px',
+                              border: '1px solid #d1d5db',
+                              fontSize: '0.875rem',
+                            }}
+                          />
+                          <Bar
+                            dataKey="exposure_vnd"
+                            name="Giá trị sai lệch mở"
+                            fill="var(--primary)"
+                            radius={[4, 4, 0, 0]}
+                            maxBarSize={56}
+                            isAnimationActive={false}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
 
-            <div className="chart-placeholder" role="note">
-              Biểu đồ tuổi nợ: chờ wireframe
-            </div>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead scope="col">Nhóm tuổi nợ</TableHead>
+                          <TableHead scope="col" className="text-right">
+                            Giá trị sai lệch mở
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.ageing.map((row) => (
+                          <TableRow key={row.bucket}>
+                            <TableCell>
+                              {AGEING_BUCKET_LABEL[row.bucket] ?? row.bucket}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {formatVnd(row.exposure_vnd)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                      <TableFooter>
+                        <TableRow>
+                          <th
+                            scope="row"
+                            className="p-2 text-left font-semibold"
+                          >
+                            Tổng cộng
+                          </th>
+                          <TableCell className="text-right font-semibold tabular-nums">
+                            {formatVnd(totalAgeingExposureVnd)}
+                          </TableCell>
+                        </TableRow>
+                      </TableFooter>
+                    </Table>
+                  </>
+                )}
+              </CardContent>
+            </Card>
           </section>
 
-          <section
-            className="section-card non-revenue-card"
-            aria-label="Báo có phi doanh thu"
-          >
-            <div className="section-head">
-              <h3 className="section-title">Báo có phi doanh thu</h3>
-              <p className="section-note">
-                Tách biệt khỏi doanh thu bán hàng — không cộng vào doanh thu gộp.
-              </p>
-            </div>
+          <section aria-label="Báo có phi doanh thu">
+            <Card className="mt-6 border border-dashed border-border ring-0">
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Báo có phi doanh thu
+                  </h3>
+                </CardTitle>
+                <CardDescription>
+                  Tách biệt khỏi doanh thu bán hàng — không cộng vào doanh thu
+                  gộp.
+                </CardDescription>
+              </CardHeader>
 
-            {data.non_revenue_credits.length === 0 ? (
-              <p className="empty-text">
-                Không có khoản báo có phi doanh thu nào.
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Phân loại</th>
-                      <th scope="col">Diễn giải</th>
-                      <th scope="col" className="num-col">
-                        Số tiền
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.non_revenue_credits.map((item, idx) => (
-                      <tr key={`${item.kind}-${idx}`}>
-                        <td>
-                          {NON_REVENUE_KIND_LABEL[item.kind] ?? item.kind}
-                        </td>
-                        <td>{item.label}</td>
-                        <td className="num-col">{formatVnd(item.amount_vnd)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <th scope="row" colSpan={2}>
-                        Tổng báo có phi doanh thu
-                      </th>
-                      <td className="num-col">
-                        {formatVnd(totalNonRevenueVnd)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
+              <CardContent>
+                {data.non_revenue_credits.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Không có khoản báo có phi doanh thu nào.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Phân loại</TableHead>
+                        <TableHead scope="col">Diễn giải</TableHead>
+                        <TableHead scope="col" className="text-right">
+                          Số tiền
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {data.non_revenue_credits.map((item, idx) => (
+                        <TableRow key={`${item.kind}-${idx}`}>
+                          <TableCell>
+                            {NON_REVENUE_KIND_LABEL[item.kind] ?? item.kind}
+                          </TableCell>
+                          <TableCell className="whitespace-normal">
+                            {item.label}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatVnd(item.amount_vnd)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                    <TableFooter>
+                      <TableRow>
+                        <th
+                          scope="row"
+                          colSpan={2}
+                          className="p-2 text-left font-semibold"
+                        >
+                          Tổng báo có phi doanh thu
+                        </th>
+                        <TableCell className="text-right font-semibold tabular-nums">
+                          {formatVnd(totalNonRevenueVnd)}
+                        </TableCell>
+                      </TableRow>
+                    </TableFooter>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
           </section>
         </>
       )}
