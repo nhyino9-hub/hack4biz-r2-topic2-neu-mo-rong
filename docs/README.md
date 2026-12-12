@@ -11,3 +11,10 @@ AI Merchant Revenue Assurance Agent · Hack4Biz 2026 Vòng 2 · Chủ đề 2
 |---|---|
 | [research/](research/README.md) | Hồ sơ nghiên cứu nền (00–08), kiểm chứng nguồn, phản biện, rà soát mâu thuẫn số liệu |
 | [brd/](brd/00_dan_y_BRD.md) | Dàn ý BRD |
+
+## Slide và mô hình sau feedback 12/12/2026
+
+- [PDF workshop](slides/workshop_mentor.pdf), nguồn hiện hành: [index.html](slides/pdf_src/index.html). `index_xanh_goc.html` chỉ lưu thiết kế cũ, không xuất slide từ file này.
+- [Mô hình ROI](research/06_mo_hinh_roi.md): tệp 2.500 SME, ba mức adoption và kịch bản mở rộng riêng. Chạy `python docs/research/roi_model.py` để kiểm lại [kết quả JSON](research/roi_results.json).
+- [Phương pháp chọn pilot](research/07_phuong_phap_chon_phan_khuc.md): tách bằng chứng thị trường, giả định và kiểm thử demo.
+- Cần đối chiếu nguyên văn Phụ lục B trước khi khóa bài; PDF đang ghi rõ điểm chưa xác nhận ở slide 16.

@@ -1,5 +1,7 @@
 # Vòng 2 – Phán quyết cuối và quyết định chốt
 
+> **Hồ sơ lịch sử, đã thay thế một phần sau feedback 12/12/2026.** Tiêu chí khớp demo/phủ merchant và các kết luận loại F&B dựa trên dataset không dùng để chọn thị trường. Quyết định hiện hành và giới hạn bằng chứng ở [07_phuong_phap_chon_phan_khuc.md](../07_phuong_phap_chon_phan_khuc.md), [khách hàng mục tiêu](../../KHACH_HANG_MUC_TIEU.md) và [ROI hiện hành](../06_mo_hinh_roi.md). Giữ nội dung tranh luận bên dưới để tra cứu lịch sử.
+
 - Dự án: Hack4Biz 2026, Vòng 2, Chủ đề 2 "AI Merchant Revenue Assurance Agent" (VPBank). Hạn nộp 23:59 ngày 23/12/2026.
 - Ngày viết: 12/12/2026. Vai trò: người chấm cuối, kiêm biên tập bản cuối. Không có vòng 3.
 - Đã đọc: đề bài; research/00–04; R1_judge.md; R2_proposer.md; R2_critic.md.

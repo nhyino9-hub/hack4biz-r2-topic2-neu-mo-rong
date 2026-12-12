@@ -1,3 +1,5 @@
+> **Hồ sơ nghiên cứu nền, cập nhật trạng thái 12/12/2026.** Các đề xuất phân khúc, bảng điểm, quy mô và ROI trong bản này là lịch sử/giả thuyết, có nội dung đã thay thế. Dùng [07](07_phuong_phap_chon_phan_khuc.md) cho căn cứ chọn pilot, [06](06_mo_hinh_roi.md) cho ROI hiện hành và [THI_TRUONG.md](../THI_TRUONG.md) cho số chốt. Không dùng dữ liệu giả hoặc độ phủ demo để chọn thị trường.
+
 # Hồ Sơ Nghiên Cứu Toàn Diện (Bản Đầy Đủ Nguyên Văn): Thị Trường Fintech/SME Việt Nam 2024–2026 & Hệ Sinh Thái VPBankSME
 
 > **Đội thi:** NEU mở rộng — Hack4Biz 2026 Round 2 (Topic 2: *AI Merchant Revenue Assurance Agent*)  

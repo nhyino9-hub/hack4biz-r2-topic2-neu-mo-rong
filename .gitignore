@@ -1,2 +1,5 @@
 # Dữ liệu và đề của BTC, chỉ dùng trên máy
 Hg/
+
+# Ảnh kiểm tra slide sinh tự động khi dựng PDF
+/docs/slides/pdf_src/preview/

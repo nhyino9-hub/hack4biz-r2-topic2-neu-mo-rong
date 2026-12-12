@@ -31,19 +31,21 @@
 - Với hộ kinh doanh thuộc lộ trình mở rộng, việc bỏ thuế khoán từ 01/01/2026 làm tăng nhu cầu tách khoản thu bán hàng khỏi tiền chủ tự nạp. [THỊ TRƯỜNG: bảng 1.1, 12/12/2026] [SUY LUẬN]
 - Nguồn số liệu và phạm vi đo nằm ở [Thị trường, bảng 1.1](../THI_TRUONG.md).
 
-### 2.2 Quy mô thị trường (TAM/SAM)
+### 2.2 Quy mô tệp và giới hạn ước tính
 
-- Đơn vị tính là doanh nghiệp. Việt Nam có 859.048 doanh nghiệp hoạt động có kết quả sản xuất kinh doanh cuối 2025. DNNVV chiếm khoảng 97% ở kỳ cuối 2024. VPBank có khoảng 200.000 khách SME cuối 2025. [THỊ TRƯỜNG: Cục Thống kê, kỳ 2024–2025 và báo cáo thường niên VPBank 2025]
-- Kịch bản toàn quốc dùng nền xấp xỉ 833.000 DNNVV theo bảng ước tính. Đây là giả định do hai số gốc khác kỳ. Với mỗi cột, áp lần lượt bốn tỷ lệ lên số doanh nghiệp còn lại. [GIẢ ĐỊNH] [Khách hàng mục tiêu, mục 2.2](../KHACH_HANG_MUC_TIEU.md)
+- Bối cảnh toàn quốc: 859.048 DN hoạt động có kết quả SXKD cuối 2025 và khoảng 97% DNNVV cuối 2024 là hai số khác kỳ. Giữ riêng, chưa định lượng số DNNVV hoặc tệp sau lọc toàn quốc.
+- Nền VPBank: khoảng 200.000 khách SME cuối 2025, khác số doanh nghiệp dùng NEOBiz. Áp bốn tỷ lệ lọc giả định theo thứ tự, chưa tính tỷ lệ đủ dữ liệu, đủ người duyệt hoặc đồng ý tham gia. [Khách hàng mục tiêu §2.2](../KHACH_HANG_MUC_TIEU.md#22-ước-tính-quy-mô-suy-luận--giả-định)
 
-| Bước lọc hoặc kết quả làm tròn | Thấp | Cơ sở | Cao |
+| Bước lọc hoặc kết quả | Thấp | Cơ sở | Cao |
 |---|---:|---:|---:|
 | Bán hàng hóa [GIẢ ĐỊNH] | 10% | 20% | 30% |
-| Có kênh online tự vận hành [GIẢ ĐỊNH] | 5% | 15% | 25% |
+| Có online tự vận hành [GIẢ ĐỊNH] | 5% | 15% | 25% |
 | Có COD hoặc sàn trả theo đợt [GIẢ ĐỊNH] | 50% | 65% | 80% |
 | Chưa có ERP bao phủ đối soát [GIẢ ĐỊNH] | 50% | 65% | 80% |
-| TAM · DNNVV toàn quốc sau lọc [SUY LUẬN + GIẢ ĐỊNH] | ~1.000 | ~10.600 | ~40.000 |
-| SAM · khách SME của VPBank sau lọc [SUY LUẬN + GIẢ ĐỊNH] | ~250 | ~2.500 | ~9.600 |
+| Tệp SME VPBank sau lọc, trước làm tròn | 250 | 2.535 | 9.600 |
+| Quy mô làm tròn để thảo luận | ~250 | ~2.500 | ~9.600 |
+
+Đây là độ nhạy quy mô tệp, chưa phải thống kê trực tiếp hoặc mục tiêu khách hàng chắc chắn đạt được. ROI chính giữ tệp làm việc 2.500 SME, thay đổi adoption năm 3 20%/50%/80% trong ba kịch bản, tương ứng 500/1.250/2.000 hoạt động. Các tỷ lệ adoption và tiến độ là giả định cần đối chiếu Phụ lục B gốc.
 
 ### 2.3 Phát biểu vấn đề
 
@@ -90,10 +92,12 @@
 - Tiền qua hãng COD, sàn hoặc cổng. Đối chiếu tiền COD chưa nộp (COD_NOT_REMITTED), quyết toán trễ (SETTLEMENT_LATE), tiền bị giữ (PROVIDER_HOLD) và khoản bù trừ (PAYOUT_NETTING) với chứng từ.
 - Khoản còn trong hạn (IN_TRANSIT) có ngày kiểm tra lại. Chỉ lập khiếu nại khi đủ bằng chứng và đã qua hạn áp dụng.
 
-### 3.4 Lý do chọn
+### 3.4 Lý do chọn và giới hạn bằng chứng
 
-- Ba nghiên cứu nền khuyến nghị bán đa kênh. Thí điểm thu hẹp vào bán lẻ có COD/sàn vì có thể lần từ đơn đã giao đến bên giữ tiền, hạn trả và khoản thực nhận.
-- Nhóm F&B ưu tiên trong nghiên cứu ban đầu cần hợp đồng và dữ liệu riêng. SME bán hàng hóa phù hợp với hai cửa hàng bắt buộc trong kịch bản trình diễn và có thể phân vai lập, duyệt. [Khách hàng mục tiêu, mục 2.1](../KHACH_HANG_MUC_TIEU.md) · [ĐỀ BÀI mục 7]
+- Quy trình COD thực tế có phiên trả tiền và tra soát với sao kê, xác nhận bài toán nối dữ liệu vận đơn, quyết toán và ngân hàng. [GHN](https://ghn.vn/blogs/tien-thu-ho-cod)
+- Nhóm chọn SME bán hàng hóa/COD/sàn làm giả thuyết phạm vi thí điểm hẹp. Khả năng cung cấp dữ liệu, bố trí người xử lý và hai người duyệt phải kiểm tra ở từng doanh nghiệp. Chưa có khảo sát so sánh đủ để kết luận nhóm này có nhu cầu hoặc mức sẵn sàng trả phí cao nhất.
+- F&B có nhu cầu đối chiếu báo cáo doanh thu với tiền nhận ngân hàng theo [hướng dẫn ShopeeFood](https://merchant.shopeefood.vn/edu/article/huong-dan-doi-soat-doanh-thu). Chưa ưu tiên pilot đầu vì cần bổ sung hợp đồng, dữ liệu và nghiên cứu chuyên ngành. Không dùng việc thiếu shop F&B trong demo làm lý do loại thị trường.
+- Yêu cầu demo nằm riêng ở §8.4 và phụ lục B, không tham gia xếp hạng thị trường. [Phương pháp chọn phân khúc](../research/07_phuong_phap_chon_phan_khuc.md)
 
 ### 3.5 Persona (nhân vật giả định)
 
@@ -268,8 +272,8 @@
 | Agent | Hành động có người duyệt | % | 100% | Audit trail |
 
 - **Nối sang slide tài chính 8.2:**
-  - Tham số Phụ lục B: 3 năm, chiết khấu 12%, 1.760 giờ/năm
-  - Tỷ lệ sử dụng 20% / 50% / 80% lần lượt ở năm 1 / 2 / 3 theo Phụ lục B. Ba kịch bản thấp, cơ sở và cao thay đổi giả định lợi ích. [Bảng ROI tính lại](../THI_TRUONG.md#3-số-liệu-tài-chính-chuyển-sang-slide)
+  - Tham số đang dẫn theo hồ sơ nội bộ: 3 năm, chiết khấu 12%, 1.760 giờ/FTE-năm. Cần đối chiếu đề bài gốc trước khi khóa bài.
+  - Mô hình làm việc: tệp 2.500 SME, adoption năm 3 20%/50%/80% theo ba kịch bản; tiến độ năm 1/2/3 bằng 40%/75%/100% số hoạt động năm 3. Giữ dự toán thương mại hiện có và lợi ích 2,785 triệu/merchant/năm; NPV lần lượt −12,55/−9,32/−6,09 tỷ. Các tỷ lệ là giả định, cần đối chiếu nguyên văn Phụ lục B. Dự toán pilot riêng chưa có. [Bảng ROI tính lại](../THI_TRUONG.md#3-số-liệu-tài-chính-chuyển-sang-slide)
 
 ## 14. Ma trận truy vết
 | Nỗi đau | Yêu cầu | Tính năng / Màn hình | User story | Tình huống demo / test | KPI |
@@ -287,8 +291,8 @@
   - SC-7 Góc nhìn RM
 
 ## Phụ lục
-- **A.** Bảng chấm 8 ứng viên phân khúc × 5 tiêu chí và phần độ nhạy (lấy từ R1_judge mục 3) – V6
-- **B.** Kiểm tra khớp demo [DỮ LIỆU]: áp định nghĩa V1 lên 40 cửa hàng (23 thuộc / 17 không thuộc, cần kiểm lại)
+- **A.** Căn cứ thị trường, giả thuyết phạm vi và điều kiện mở lại quyết định (research/07). Bảng điểm debate có tiêu chí khớp demo là lịch sử đã thay thế.
+- **B.** Kiểm thử demo [DỮ LIỆU]: kiểm 3 đơn bắt buộc, 2 màn hình merchant và ca ORD-01646 theo §8.4. Không dùng kết quả phủ demo để suy nhu cầu hoặc xếp hạng thị trường.
 - **C.** Danh mục nguồn: mã · tên · đơn vị · ngày · URL · nhãn của file 04 · dùng ở mục nào
 - **D.** Thuật ngữ Việt – Anh
 

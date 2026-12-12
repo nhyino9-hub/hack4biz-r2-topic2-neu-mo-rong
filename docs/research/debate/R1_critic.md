@@ -1,5 +1,7 @@
 # Vòng tranh luận 1 – Bên PHẢN BIỆN: kiểm tra đề xuất chọn phân khúc C\*
 
+> **Hồ sơ lịch sử, đã thay thế một phần sau feedback 12/12/2026.** Tiêu chí khớp demo/phủ merchant và các kết luận loại F&B dựa trên dataset không dùng để chọn thị trường. Quyết định hiện hành và giới hạn bằng chứng ở [07_phuong_phap_chon_phan_khuc.md](../07_phuong_phap_chon_phan_khuc.md), [khách hàng mục tiêu](../../KHACH_HANG_MUC_TIEU.md) và [ROI hiện hành](../06_mo_hinh_roi.md). Giữ nội dung tranh luận bên dưới để tra cứu lịch sử.
+
 - Dự án: Hack4Biz 2026, Vòng 2, Chủ đề 2 "AI Merchant Revenue Assurance Agent" (VPBank)
 - Ngày viết: 11/12/2026. Hạn nộp bài: 23/12/2026.
 - Vai trò: bên phản biện, vòng 1. Đóng vai giám khảo mảng dịch vụ người bán của VPBank kiêm giám khảo chấm BA.
