@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import {
   ApiError,
   getAuditLogs,
@@ -8,11 +9,27 @@ import {
   type Merchant,
   type MerchantConsent,
 } from '../apiClient.ts'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 
 const CONSENT_STATUS_LABEL: Record<ConsentStatus, string> = {
   GRANTED: 'Đã cấp phép (GRANTED)',
   PENDING: 'Chờ xác nhận (PENDING)',
   REVOKED: 'Đã thu hồi (REVOKED)',
+}
+
+const CONSENT_STATUS_BADGE_CLASS: Record<ConsentStatus, string> = {
+  GRANTED: 'border-emerald-200 bg-emerald-100 text-emerald-900',
+  PENDING: 'border-amber-200 bg-amber-100 text-amber-900',
+  REVOKED: 'border-red-200 bg-red-100 text-red-900',
 }
 
 interface AuditConsentProps {
@@ -102,168 +119,251 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   }
 
   return (
-    <div className="audit-consent-screen">
-      <p className="mock-notice">
+    <div className="space-y-4">
+      <p className="text-xs text-muted-foreground">
         Dữ liệu mock — chưa phải kết quả đối soát thật
       </p>
 
       {loading && (
-        <section className="status-box" role="status" aria-live="polite">
-          Đang tải nhật ký kiểm toán và trạng thái đồng ý của{' '}
-          {merchant.merchant_id}...
-        </section>
+        <Card role="status" aria-live="polite">
+          <CardContent className="text-sm text-muted-foreground">
+            Đang tải nhật ký kiểm toán và trạng thái đồng ý của{' '}
+            {merchant.merchant_id}...
+          </CardContent>
+        </Card>
       )}
 
       {!loading && bothNotFound && (
-        <section className="status-box" role="status">
-          Chưa có dữ liệu mock cho cửa hàng này
-        </section>
+        <Card role="status">
+          <CardContent className="text-sm text-muted-foreground">
+            Chưa có dữ liệu mock cho cửa hàng này
+          </CardContent>
+        </Card>
       )}
 
       {!loading && !bothNotFound && (
         <>
-          <section
-            className="section-card"
-            aria-label="Đồng ý chia sẻ dữ liệu doanh thu"
-          >
-            <div className="section-head">
-              <h3 className="section-title">
-                Đồng ý chia sẻ dữ liệu ({merchant.merchant_id})
-              </h3>
-            </div>
+          <section aria-label="Đồng ý chia sẻ dữ liệu doanh thu">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Đồng ý chia sẻ dữ liệu ({merchant.merchant_id})
+                  </h3>
+                </CardTitle>
+              </CardHeader>
 
-            {consentNotFound && (
-              <p className="empty-text">
-                Chưa có dữ liệu mock cho cửa hàng này
-              </p>
-            )}
+              <CardContent className="space-y-4">
+                {consentNotFound && (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có dữ liệu mock cho cửa hàng này
+                  </p>
+                )}
 
-            {consentError && (
-              <div className="status-box status-error" role="alert">
-                <p>{consentError}</p>
-                <button
-                  type="button"
-                  className="retry-button"
-                  onClick={handleRetry}
-                >
-                  Thử lại
-                </button>
-              </div>
-            )}
-
-            {!consentNotFound && !consentError && consent && (
-              <>
-                <div
-                  className={`consent-lending-notice${
-                    consent.status === 'GRANTED'
-                      ? ' consent-lending-notice-granted'
-                      : ''
-                  }`}
-                  role="note"
-                >
-                  {consent.status === 'GRANTED'
-                    ? 'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.'
-                    : 'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).'}
-                </div>
-
-                <dl className="detail-meta-grid consent-meta-grid">
-                  <div className="detail-meta-item">
-                    <dt>Trạng thái đồng ý</dt>
-                    <dd>
-                      <span
-                        className={`consent-badge consent-badge-${consent.status.toLowerCase()}`}
+                {consentError && (
+                  <Alert
+                    variant="destructive"
+                    className="border-destructive/40 bg-destructive/5"
+                  >
+                    <AlertCircle aria-hidden="true" />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                      <span>{consentError}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleRetry}
                       >
-                        {CONSENT_STATUS_LABEL[consent.status] ?? consent.status}
-                      </span>
-                    </dd>
-                  </div>
-                  <div className="detail-meta-item">
-                    <dt>Người đại diện</dt>
-                    <dd>{consent.representative_name}</dd>
-                  </div>
-                  <div className="detail-meta-item">
-                    <dt>Thời điểm ghi nhận</dt>
-                    <dd className="mono-text">{consent.at}</dd>
-                  </div>
-                  <div className="detail-meta-item consent-purpose-item">
-                    <dt>Mục đích sử dụng dữ liệu</dt>
-                    <dd>{consent.purpose}</dd>
-                  </div>
-                </dl>
-              </>
-            )}
+                        Thử lại
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {!consentNotFound && !consentError && consent && (
+                  <>
+                    <Alert
+                      role="note"
+                      className={
+                        consent.status === 'GRANTED'
+                          ? 'border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-900'
+                          : 'border-amber-300 bg-amber-50 px-4 py-3 text-amber-900'
+                      }
+                    >
+                      {consent.status === 'GRANTED' ? (
+                        <CheckCircle2
+                          className="text-emerald-700"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <AlertTriangle
+                          className="text-amber-700"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <AlertDescription
+                        className={
+                          consent.status === 'GRANTED'
+                            ? 'text-sm font-medium text-emerald-900'
+                            : 'text-sm font-medium text-amber-900'
+                        }
+                      >
+                        {consent.status === 'GRANTED'
+                          ? 'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.'
+                          : 'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).'}
+                      </AlertDescription>
+                    </Alert>
+
+                    <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="space-y-1">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Trạng thái đồng ý
+                        </dt>
+                        <dd>
+                          <Badge
+                            variant="outline"
+                            className={
+                              CONSENT_STATUS_BADGE_CLASS[consent.status] ?? ''
+                            }
+                          >
+                            {CONSENT_STATUS_LABEL[consent.status] ??
+                              consent.status}
+                          </Badge>
+                        </dd>
+                      </div>
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Người đại diện
+                        </dt>
+                        <dd className="text-sm font-semibold">
+                          {consent.representative_name}
+                        </dd>
+                      </div>
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Thời điểm ghi nhận
+                        </dt>
+                        <dd className="font-mono text-xs font-semibold">
+                          {consent.at}
+                        </dd>
+                      </div>
+                      <div className="space-y-0.5 sm:col-span-2 lg:col-span-3">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Mục đích sử dụng dữ liệu
+                        </dt>
+                        <dd className="text-sm font-semibold">
+                          {consent.purpose}
+                        </dd>
+                      </div>
+                    </dl>
+                  </>
+                )}
+              </CardContent>
+            </Card>
           </section>
 
-          <section className="section-card" aria-label="Nhật ký kiểm toán">
-            <div className="section-head">
-              <h3 className="section-title">Nhật ký kiểm toán (Audit timeline)</h3>
-              <p className="section-note">
-                Lịch sử thao tác đối soát, phê duyệt và mã bản ghi nguồn liên
-                quan.
-              </p>
-            </div>
+          <section aria-label="Nhật ký kiểm toán">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Nhật ký kiểm toán (Audit timeline)
+                  </h3>
+                </CardTitle>
+                <CardDescription>
+                  Lịch sử thao tác đối soát, phê duyệt và mã bản ghi nguồn liên
+                  quan.
+                </CardDescription>
+              </CardHeader>
 
-            {logsNotFound && (
-              <p className="empty-text">
-                Chưa có dữ liệu mock cho cửa hàng này
-              </p>
-            )}
+              <CardContent>
+                {logsNotFound && (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có dữ liệu mock cho cửa hàng này
+                  </p>
+                )}
 
-            {logsError && (
-              <div className="status-box status-error" role="alert">
-                <p>{logsError}</p>
-                <button
-                  type="button"
-                  className="retry-button"
-                  onClick={handleRetry}
-                >
-                  Thử lại
-                </button>
-              </div>
-            )}
-
-            {!logsNotFound && !logsError && auditLogs.length === 0 && (
-              <p className="empty-text">
-                Chưa có bản ghi nhật ký kiểm toán nào cho cửa hàng này.
-              </p>
-            )}
-
-            {!logsNotFound && !logsError && auditLogs.length > 0 && (
-              <ol className="audit-timeline">
-                {auditLogs.map((entry, idx) => (
-                  <li
-                    key={`${entry.at}-${entry.order_id}-${idx}`}
-                    className="audit-timeline-item"
+                {logsError && (
+                  <Alert
+                    variant="destructive"
+                    className="border-destructive/40 bg-destructive/5"
                   >
-                    <div className="audit-timeline-header">
-                      <span className="mono-text audit-time">{entry.at}</span>
-                      <span className="channel-chip">{entry.order_id}</span>
-                    </div>
-                    <p className="audit-action">{entry.action}</p>
-                    <p className="audit-actor">
-                      Người thực hiện: <strong>{entry.actor}</strong>
-                    </p>
-                    {entry.source_record_ids.length > 0 && (
-                      <div className="audit-sources">
-                        <span className="audit-sources-label">
-                          Bản ghi nguồn:
-                        </span>
-                        <ul
-                          className="channel-list"
-                          aria-label={`Bản ghi nguồn của ${entry.order_id}`}
-                        >
-                          {entry.source_record_ids.map((recordId) => (
-                            <li key={recordId} className="channel-chip">
-                              {recordId}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
+                    <AlertCircle aria-hidden="true" />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                      <span>{logsError}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleRetry}
+                      >
+                        Thử lại
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {!logsNotFound && !logsError && auditLogs.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có bản ghi nhật ký kiểm toán nào cho cửa hàng này.
+                  </p>
+                )}
+
+                {!logsNotFound && !logsError && auditLogs.length > 0 && (
+                  <ol className="flex flex-col gap-3 border-l-2 border-border pl-4">
+                    {auditLogs.map((entry, idx) => (
+                      <li
+                        key={`${entry.at}-${entry.order_id}-${idx}`}
+                        className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {entry.at}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className="bg-card font-mono text-xs font-semibold"
+                          >
+                            {entry.order_id}
+                          </Badge>
+                        </div>
+                        <p className="text-sm font-semibold text-foreground">
+                          {entry.action}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Người thực hiện:{' '}
+                          <strong className="font-semibold text-foreground">
+                            {entry.actor}
+                          </strong>
+                        </p>
+                        {entry.source_record_ids.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span className="text-xs font-semibold text-muted-foreground">
+                              Bản ghi nguồn:
+                            </span>
+                            <ul
+                              className="flex flex-wrap gap-1.5"
+                              aria-label={`Bản ghi nguồn của ${entry.order_id}`}
+                            >
+                              {entry.source_record_ids.map((recordId) => (
+                                <li key={recordId}>
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-card font-mono text-xs font-semibold"
+                                  >
+                                    {recordId}
+                                  </Badge>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </CardContent>
+            </Card>
           </section>
         </>
       )}
