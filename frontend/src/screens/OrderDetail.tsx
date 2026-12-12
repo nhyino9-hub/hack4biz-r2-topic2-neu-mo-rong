@@ -365,7 +365,9 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                       <TableRow>
                         <TableHead scope="col">Nguồn</TableHead>
                         <TableHead scope="col">Mã bản ghi</TableHead>
-                        <TableHead scope="col">Tóm tắt</TableHead>
+                        <TableHead scope="col" className="min-w-64">
+                          Tóm tắt
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -383,7 +385,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                           <TableCell className="font-mono text-xs">
                             {item.record_id}
                           </TableCell>
-                          <TableCell className="whitespace-normal">
+                          <TableCell className="min-w-64 whitespace-normal">
                             {item.summary}
                           </TableCell>
                         </TableRow>

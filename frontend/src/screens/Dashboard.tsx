@@ -408,19 +408,19 @@ export function Dashboard({ merchant }: DashboardProps) {
                           <CartesianGrid
                             strokeDasharray="3 3"
                             vertical={false}
-                            stroke="#e5e7eb"
+                            stroke="var(--border)"
                           />
                           <XAxis
                             dataKey="label"
-                            tick={{ fontSize: 12, fill: '#4b5563' }}
+                            tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
                             tickLine={false}
-                            axisLine={{ stroke: '#d1d5db' }}
+                            axisLine={{ stroke: 'var(--border)' }}
                           />
                           <YAxis
                             tickFormatter={(value: unknown) =>
                               formatVndAxis(Number(value ?? 0))
                             }
-                            tick={{ fontSize: 12, fill: '#4b5563' }}
+                            tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
                             tickLine={false}
                             axisLine={false}
                             width={76}
@@ -436,7 +436,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                             ]}
                             contentStyle={{
                               borderRadius: '8px',
-                              border: '1px solid #d1d5db',
+                              border: '1px solid var(--border)',
                               fontSize: '0.875rem',
                             }}
                           />
@@ -494,7 +494,7 @@ export function Dashboard({ merchant }: DashboardProps) {
           </section>
 
           <section aria-label="Báo có phi doanh thu">
-            <Card className="mt-6 border border-dashed border-border ring-0">
+            <Card className="border border-dashed border-border ring-0">
               <CardHeader>
                 <CardTitle>
                   <h3 className="text-base font-semibold">

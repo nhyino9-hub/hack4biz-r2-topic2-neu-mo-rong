@@ -235,14 +235,13 @@ function App() {
           >
             <TabsList
               aria-label="Màn hình đối soát"
-              className="mb-4 h-auto w-full flex-wrap justify-start gap-1 bg-muted p-1 sm:w-fit"
+              className="mb-4 w-full flex-wrap justify-start gap-1 bg-muted p-1 group-data-horizontal/tabs:h-auto sm:w-fit"
             >
               {TABS.map((tab) => (
                 <TabsTrigger
                   key={tab.id}
-                  id={`tab-${tab.id}`}
                   value={tab.id}
-                  className="px-3 py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  className="h-auto px-3 py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                 >
                   {tab.label}
                 </TabsTrigger>
@@ -251,21 +250,30 @@ function App() {
 
             {selectedMerchant && (
               <>
-                <TabsContent value="overview">
+                <TabsContent
+                  value="overview"
+                  className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
                   <Dashboard
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
                   />
                 </TabsContent>
 
-                <TabsContent value="orders">
+                <TabsContent
+                  value="orders"
+                  className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
                   <Orders
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
                   />
                 </TabsContent>
 
-                <TabsContent value="audit">
+                <TabsContent
+                  value="audit"
+                  className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
                   <AuditConsent
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
