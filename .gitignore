@@ -6,3 +6,12 @@ dist
 *.log
 *.mp4
 __pycache__/
+.pytest_cache/
+.ruff_cache/
+backend/data/
+backend/.local/
+backend/reports/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
