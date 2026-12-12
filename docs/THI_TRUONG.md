@@ -34,7 +34,7 @@ Tài liệu nỗi đau có bằng chứng thị trường theo kênh. Các mã n
 
 **Quy trình As-Is tham chiếu** — Xuất đơn hàng và báo cáo từng cổng/sàn/hãng → tải sao kê → ghép trên bảng tính → kiểm phí và ngày tiền về → hỏi bên giữ tiền → đề xuất hoàn/đòi/sửa sổ → cập nhật kết quả. Mốc khoảng 6 giờ/shop/tuần dùng theo Phụ lục B của đề bài. Đây là baseline mô hình, cần đo lại ở từng merchant.
 
-**Quy trình To-Be đề xuất** — Nạp dữ liệu → chuẩn hóa tham chiếu → tính số nhận và ngày dự kiến bằng quy tắc → đối chiếu các nguồn → phân loại và giải thích chênh lệch → đề xuất hành động hoặc chờ → người có tên duyệt → theo dõi và lưu kết quả. AI hỗ trợ diễn giải và soạn hồ sơ. Công thức tiền, SLA và điều kiện duyệt đi theo quy tắc có thể kiểm tra. [Đề bài](../De_bai_tieng_Viet.md)
+**Quy trình To-Be đề xuất** — Nạp dữ liệu → chuẩn hóa tham chiếu → tính số nhận và ngày dự kiến bằng quy tắc → đối chiếu các nguồn → phân loại và giải thích chênh lệch → đề xuất hành động hoặc chờ → người có tên duyệt → theo dõi và lưu kết quả. AI hỗ trợ diễn giải và soạn hồ sơ. Công thức tiền, SLA và điều kiện duyệt đi theo quy tắc có thể kiểm tra. Đề bài
 
 ### 1.3 Đối thủ và khoảng trống
 
@@ -69,7 +69,7 @@ VPBank công bố biểu phí cho POS/SoftPOS, MerchantQR và EcomPay, hiệu l�
 
 ## 3. Số liệu tài chính chuyển sang slide
 
-**Mô hình triển khai minh họa trong 3 năm**, tính lại theo Phụ lục B. Tệp 10.000 merchants là giả định. Tỷ lệ sử dụng năm 1/2/3 là **20% / 50% / 80%** tương ứng **2.000 / 5.000 / 8.000** merchant hoạt động. Chiết khấu **12%/năm**, baseline **6 giờ/shop/tuần**, **1.760 giờ/FTE-năm**. Giữ CapEx năm 0 **7,5 tỷ** từ bản nháp để minh họa triển khai thương mại, OpEx cố định **3 tỷ/năm** và biến đổi **200.000đ/merchant hoạt động/năm**. OpEx 3 năm **12 tỷ**, tổng chi phí danh nghĩa **19,5 tỷ**. Phạm vi rollout và dự toán tích hợp cần xác nhận lại với PO. [Phụ lục B](../De_bai_tieng_Viet.md#b-tham-số-tài-chính-mặc-định) · [Mô hình ROI chi tiết](../research/06_mo_hinh_roi.md)
+**Mô hình triển khai minh họa trong 3 năm**, tính lại theo Phụ lục B. Tệp 10.000 merchants là giả định. Tỷ lệ sử dụng năm 1/2/3 là **20% / 50% / 80%** tương ứng **2.000 / 5.000 / 8.000** merchant hoạt động. Chiết khấu **12%/năm**, baseline **6 giờ/shop/tuần**, **1.760 giờ/FTE-năm**. Giữ CapEx năm 0 **7,5 tỷ** từ bản nháp để minh họa triển khai thương mại, OpEx cố định **3 tỷ/năm** và biến đổi **200.000đ/merchant hoạt động/năm**. OpEx 3 năm **12 tỷ**, tổng chi phí danh nghĩa **19,5 tỷ**. Phạm vi rollout và dự toán tích hợp cần xác nhận lại với PO. Phụ lục B · [Mô hình ROI chi tiết](../research/06_mo_hinh_roi.md)
 
 | Giả định và kết quả | Thấp | Cơ sở | Cao |
 |---|---:|---:|---:|

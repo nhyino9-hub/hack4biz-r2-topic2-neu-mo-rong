@@ -14,7 +14,7 @@ Bản chốt về khách hàng mục tiêu, persona, ca demo và việc còn m�
 | Kênh ưu tiên | Đơn hàng, thanh toán và sao kê là nền đối chiếu. Ưu tiên COD và sàn để truy khoản tiền chưa về, QR/cổng web để phát hiện thu trùng và hoàn tiền. POS/SoftPOS phục vụ merchant có quầy. F&B và tích hợp production nằm trong lộ trình. |
 | Giá trị VPBank | Đối soát xuyên kênh, đề xuất dịch vụ thanh toán phù hợp, cơ hội tăng số dư giao dịch. Giả định CASA và bán chéo tín dụng cần kiểm chứng. Ghi nhận đồng ý trước khi dùng doanh thu đã xác minh cho mục đích khác. Tích hợp NEOBiz và chính sách giá là giả thuyết triển khai cần VPBank xác nhận. |
 
-Căn cứ quyết định gồm [phán quyết research](../research/debate/R2_judge.md), [phương pháp chọn phân khúc](../research/07_phuong_phap_chon_phan_khuc.md#3-kết-luận-đề-xuất-cuối-cùng-trên-4-trụ-cột-chiến-lược) và [đề bài mục 6–8](../De_bai_tieng_Viet.md#6-sản-phẩm-mvp).
+Căn cứ quyết định gồm [phán quyết research](../research/debate/R2_judge.md), [phương pháp chọn phân khúc](../research/07_phuong_phap_chon_phan_khuc.md#3-kết-luận-đề-xuất-cuối-cùng-trên-4-trụ-cột-chiến-lược) và đề bài mục 6–8.
 
 ## 2. Phân khúc và quy mô
 
@@ -68,7 +68,7 @@ Các persona là nhân vật giả định để thiết kế và kiểm thử, 
 
 ## 3. Demo và luồng kiểm soát
 
-Dùng ngày chốt **02/12/2026**, giờ Việt Nam. Phí làm tròn đến đồng theo Phụ lục A. Chọn **P-06 = 0đ sau làm tròn** cho đối chiếu số tiền đã cùng cơ sở tính. Đưa chênh lệch còn lại ra kiểm tra kèm bằng chứng và nguyên nhân, tránh tự động kết luận thất thoát. Dev xác nhận lại số và ngày từ dữ liệu khi chạy MVP. [Đề bài và công thức](../De_bai_tieng_Viet.md#phụ-lục) · [Dữ liệu và phương pháp từng ca](../research/debate/R2_proposer.md)
+Dùng ngày chốt **02/12/2026**, giờ Việt Nam. Phí làm tròn đến đồng theo Phụ lục A. Chọn **P-06 = 0đ sau làm tròn** cho đối chiếu số tiền đã cùng cơ sở tính. Đưa chênh lệch còn lại ra kiểm tra kèm bằng chứng và nguyên nhân, tránh tự động kết luận thất thoát. Dev xác nhận lại số và ngày từ dữ liệu khi chạy MVP. Đề bài và công thức · [Dữ liệu và phương pháp từng ca](../research/debate/R2_proposer.md)
 
 | Ca | Kết luận cần thấy trên màn hình | Hành động |
 |---|---|---|
@@ -77,7 +77,7 @@ Dùng ngày chốt **02/12/2026**, giờ Việt Nam. Phí làm tròn đến đ�
 | 3 · ORD-02186 / MCH-018 | **120.990đ** đang về, dự kiến 02/12 và còn ân hạn đến hết 03/12. | Ghi vết quyết định chờ. Khóa hành động khiếu nại và hiện mốc kiểm tra lại. |
 | 4 · ORD-01646 / MCH-030 | COD J&T quá hạn, dự kiến 11/11, còn **2.483.020đ** sau phí. | Demo trạng thái chờ người duyệt thứ hai. Có thể mô phỏng hai tài khoản định danh nhưng chỉ mở luồng khi đủ duyệt. |
 
-Mọi đề xuất hành động cần một người duyệt có tên. Trên 1 triệu đồng hoặc có thay đổi sổ sách cần người thứ hai. Đây là quy tắc của mục 6.4. Agent chỉ đề xuất và lưu vết bằng chứng. Dữ liệu người mua được che trong prompt, log và video. Khóa chia sẻ chéo merchant và ghi nhận đồng ý theo mục đích trước khi sử dụng doanh thu xác minh. [Yêu cầu đề bài](../De_bai_tieng_Viet.md#6-sản-phẩm-mvp)
+Mọi đề xuất hành động cần một người duyệt có tên. Trên 1 triệu đồng hoặc có thay đổi sổ sách cần người thứ hai. Đây là quy tắc của mục 6.4. Agent chỉ đề xuất và lưu vết bằng chứng. Dữ liệu người mua được che trong prompt, log và video. Khóa chia sẻ chéo merchant và ghi nhận đồng ý theo mục đích trước khi sử dụng doanh thu xác minh. Yêu cầu đề bài
 
 ## 4. Bàn giao và việc còn mở
 

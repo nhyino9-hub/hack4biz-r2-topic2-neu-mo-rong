@@ -3,7 +3,7 @@
 - Dự án: Hack4Biz 2026, Vòng 2, Chủ đề 2 "AI Merchant Revenue Assurance Agent" (VPBank)
 - Ngày viết: 11/12/2026. Hạn nộp bài: 23/12/2026.
 - Vai trò: trọng tài, trung lập. **Không tìm nguồn web mới.**
-- Đã đọc: đề bài (De_bai_tieng_Viet.md), R1_proposer.md, R1_critic.md, các file 00 đến 04 trong research/.
+- Đã đọc: đề bài , R1_proposer.md, R1_critic.md, các file 00 đến 04 trong research/.
 - Đã tự kiểm lại các điểm tranh chấp trên file CSV của ban tổ chức và tài liệu docs/vpbank-merchant-services-snapshot.md trong gói dữ liệu. Các số kiểm lại này là **[DỮ LIỆU]**, chỉ dùng để xem ai nói đúng về bộ dữ liệu, **không phải bằng chứng thị trường**.
 - Ký hiệu nguồn giữ như hai bên: [01 #25], [04 #7], [DỮ LIỆU], [GIẢ ĐỊNH], [SUY LUẬN], [ĐỀ BÀI]. W1–W6 là nguồn web mới của bên phản biện, **chưa qua kiểm chứng** của file 04.
 
