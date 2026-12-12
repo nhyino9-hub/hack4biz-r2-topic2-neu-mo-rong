@@ -13,4 +13,4 @@
 - **Radix UI** (`radix-ui`) — giấy phép MIT
 - **Recharts** (`recharts`) — giấy phép MIT
 - **lucide-react** (`lucide-react`) — giấy phép ISC
-- **Be Vietnam Pro** (`@fontsource/be-vietnam-pro`) — giấy phép OFL-1.1
+- **IBM Plex Sans, IBM Plex Mono** (`@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`) — giấy phép OFL-1.1

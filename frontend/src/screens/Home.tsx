@@ -11,14 +11,22 @@ import { OrderDetail } from './OrderDetail.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 type Kind = 'refund' | 'chase' | 'check' | 'transit'
 
 const KIND = {
-  refund: { tag: 'Làm trước · tiền của khách', tone: 'bg-red-100 text-red-800', bar: 'bg-[#ff8a7a]', total: 'Hoàn khách', action: 'Xem và hoàn tiền' },
-  chase: { tag: 'Cần truy thu', tone: 'bg-amber-100 text-amber-900', bar: 'bg-[#ffc457]', total: 'Truy thu', action: 'Xem và xử lý' },
+  refund: { tag: 'Làm trước · tiền của khách', tone: 'bg-red-100 text-red-800', bar: 'bg-[#d92d20]', total: 'Hoàn khách', action: 'Xem và hoàn tiền' },
+  chase: { tag: 'Cần truy thu', tone: 'bg-amber-100 text-amber-900', bar: 'bg-[#dc8a00]', total: 'Truy thu', action: 'Xem và xử lý' },
   check: { tag: 'Cần sửa sổ', tone: 'bg-stone-200 text-stone-800', bar: '', total: '', action: 'Xem và xử lý' },
-  transit: { tag: 'Không cần làm gì', tone: 'bg-blue-100 text-blue-800', bar: 'bg-[#8ab8ff]', total: 'Đang về', action: 'Xem' },
+  transit: { tag: 'Không cần làm gì', tone: 'bg-blue-100 text-blue-800', bar: 'bg-[#1f6feb]', total: 'Đang về', action: 'Xem' },
 } as const
 
 function kindOf(order: OrderSummary): Kind {
@@ -101,7 +109,8 @@ export function Home({ merchant }: { merchant: Merchant }) {
   const grandTotal = totals.reduce((sum, t) => sum + t.amount, 0)
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
+      <h2 className="text-lg font-semibold">Việc cần làm</h2>
       <p className="text-xs text-muted-foreground">
         Dữ liệu mock — chưa phải kết quả đối soát thật
       </p>
@@ -147,64 +156,69 @@ export function Home({ merchant }: { merchant: Merchant }) {
 
       {!loading && !notFound && !error && tasks.length > 0 && (
         <>
-          <section className="rounded-3xl bg-primary p-6 text-primary-foreground sm:p-8" aria-labelledby="hero-title">
-            <h2 id="hero-title" className="text-sm text-[#a8d5c2]">Tiền cần bạn để mắt · chốt 02/12</h2>
-            <p className="text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">{formatVnd(grandTotal)}</p>
-            <div className="my-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-              {totals.map((t) => (
-                <span key={t.kind} className={KIND[t.kind].bar} style={{ flex: t.amount }} />
-              ))}
-            </div>
-            <ul className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-              {totals.map((t) => (
-                <li key={t.kind} className="flex items-center gap-2">
-                  <span className={`size-2 rounded-full ${KIND[t.kind].bar}`} aria-hidden="true" />
-                  {KIND[t.kind].total}
-                  <span className="font-semibold tabular-nums">{formatVnd(t.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <dl className="grid overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-2 lg:grid-cols-4">
+            {[{ label: 'Tổng cần theo dõi', amount: grandTotal, bar: 'bg-primary' }, ...totals.map((t) => ({ label: KIND[t.kind].total, amount: t.amount, bar: KIND[t.kind].bar }))].map((cell) => (
+              <div key={cell.label} className="border-border px-5 py-4 not-first:border-t sm:not-first:border-l lg:not-first:border-t-0">
+                <dt className="flex items-center gap-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  <span className={`h-3 w-1 rounded-sm ${cell.bar}`} aria-hidden="true" />
+                  {cell.label}
+                </dt>
+                <dd className="mt-1 font-mono text-2xl font-semibold tracking-tight tabular-nums">{formatVnd(cell.amount)}</dd>
+              </div>
+            ))}
+          </dl>
 
-          <ul className="space-y-3">
-            {tasks.map((order) => {
-              const kind = kindOf(order)
-              return (
-                <li key={order.order_id}>
-                  <Card>
-                    <CardContent className="flex flex-wrap items-center justify-between gap-4">
-                      <div className="space-y-1.5">
-                        <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${KIND[kind].tone}`}>
-                          {KIND[kind].tag}
-                        </span>
-                        <h3 className="text-base font-semibold">{rootCauseName(order.root_cause_code)}</h3>
-                        <p className="text-sm text-muted-foreground">
-                          <span className="font-mono text-xs">{order.order_id}</span> · {order.channel_code}
-                        </p>
-                      </div>
-                      <div className="ml-auto space-y-2 text-right">
-                        <p className="text-xl font-semibold tabular-nums">{formatVnd(amountOf(order))}</p>
-                        <Button
-                          id={`task-btn-${order.order_id}`}
-                          type="button"
-                          variant={kind === 'transit' ? 'secondary' : 'default'}
-                          className="rounded-full px-4"
-                          aria-label={`${KIND[kind].action} đơn ${order.order_id}`}
-                          onClick={() => {
-                            lastOpenedRef.current = order.order_id
-                            setSelectedOrderId(order.order_id)
-                          }}
-                        >
-                          {KIND[kind].action}
-                          <ArrowRight aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </li>
-              )
-            })}
-          </ul>
+          <Card className="gap-0 py-0">
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col" className="pl-5">Ưu tiên / Vấn đề</TableHead>
+                    <TableHead scope="col">Đơn</TableHead>
+                    <TableHead scope="col">Kênh</TableHead>
+                    <TableHead scope="col" className="text-right">Số tiền</TableHead>
+                    <TableHead scope="col" className="pr-5 text-right">Thao tác</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {tasks.map((order) => {
+                    const kind = kindOf(order)
+                    return (
+                      <TableRow key={order.order_id}>
+                        <TableCell className="min-w-64 py-3 pl-5 whitespace-normal">
+                          <p className="font-semibold">{rootCauseName(order.root_cause_code)}</p>
+                          <span className={`mt-1 inline-block rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${KIND[kind].tone}`}>
+                            {KIND[kind].tag}
+                          </span>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{order.order_id}</TableCell>
+                        <TableCell className="text-xs">{order.channel_code}</TableCell>
+                        <TableCell className="text-right font-mono text-sm font-semibold tabular-nums">
+                          {formatVnd(amountOf(order))}
+                        </TableCell>
+                        <TableCell className="pr-5 text-right">
+                          <Button
+                            id={`task-btn-${order.order_id}`}
+                            type="button"
+                            variant={kind === 'transit' ? 'outline' : 'default'}
+                            size="sm"
+                            aria-label={`${KIND[kind].action} đơn ${order.order_id}`}
+                            onClick={() => {
+                              lastOpenedRef.current = order.order_id
+                              setSelectedOrderId(order.order_id)
+                            }}
+                          >
+                            {kind === 'transit' ? 'Xem' : 'Xử lý'}
+                            <ArrowRight aria-hidden="true" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </>
       )}
     </div>

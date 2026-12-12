@@ -1,38 +1,40 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource/be-vietnam-pro/400.css";
-@import "@fontsource/be-vietnam-pro/500.css";
-@import "@fontsource/be-vietnam-pro/600.css";
-@import "@fontsource/be-vietnam-pro/700.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #f4f1ea;
-  --foreground: #16150f;
+  --background: #eef1f6;
+  --foreground: #0b1524;
   --card: #ffffff;
-  --card-foreground: #16150f;
+  --card-foreground: #0b1524;
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: #10382c;
+  --primary: #0a4bc2;
   --primary-foreground: #ffffff;
-  --secondary: #eeeae0;
-  --secondary-foreground: #222019;
-  --muted: #eae6dc;
-  --muted-foreground: #565247;
-  --accent: #eeeae0;
+  --secondary: #eef1f6;
+  --secondary-foreground: #0b1524;
+  --muted: #f4f6f9;
+  --muted-foreground: #51607a;
+  --accent: #e8eefb;
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: #b91c1c;
-  --border: #e4dfd3;
-  --input: #cfc9ba;
-  --ring: #1d6b52;
+  --destructive: #b42318;
+  --border: #dbe1ea;
+  --input: #c3ccda;
+  --ring: #1f6feb;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.875rem;
+  --radius: 0.375rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -45,7 +47,8 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: 'Be Vietnam Pro', sans-serif;
+  --font-sans: 'IBM Plex Sans', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -99,5 +102,13 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+}
+@layer components {
+  [data-slot='table-head'] {
+    @apply h-9 bg-muted text-[11px] font-semibold tracking-wider text-muted-foreground uppercase;
+  }
+  [data-slot='card'] {
+    @apply shadow-[0_1px_2px_rgb(11_21_36/0.06)];
   }
 }

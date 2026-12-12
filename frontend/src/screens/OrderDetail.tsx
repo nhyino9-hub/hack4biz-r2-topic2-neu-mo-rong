@@ -148,8 +148,8 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
 
       {!loading && !notFound && !error && order && (
         <>
-          <header className="rounded-3xl bg-primary p-6 text-primary-foreground sm:p-8">
-            <p className="font-mono text-xs text-[#a8d5c2]">
+          <header className="rounded-lg border border-border border-l-4 border-l-primary bg-card p-5">
+            <p className="font-mono text-xs text-muted-foreground">
               {order.order_id} · {order.channel_code} · {order.order_time.slice(0, 10)}
             </p>
             <h2
@@ -160,10 +160,10 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
               {rootCauseName(order.root_cause_code)}
               <span className="sr-only"> — đơn {order.order_id}</span>
             </h2>
-            <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+            <p className="mt-2 font-mono text-3xl font-semibold tracking-tight tabular-nums">
               {formatVnd(Math.abs(order.open_exposure_vnd))}
             </p>
-            <p className="text-sm text-[#a8d5c2]">
+            <p className="text-sm text-muted-foreground">
               {order.root_cause_code === 'IN_TRANSIT'
                 ? 'Không cần hành động — chờ hết hạn'
                 : order.open_exposure_vnd < 0
@@ -196,7 +196,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                             aria-hidden="true"
                             className={`absolute top-3.5 left-0 size-4 rounded-full ${item.mismatch ? 'bg-destructive ring-4 ring-destructive/15' : 'bg-emerald-600'}`}
                           />
-                          <div className={`rounded-xl border p-3 ${item.mismatch ? 'border-destructive/60 bg-red-50' : 'border-border'}`}>
+                          <div className={`rounded-md border p-3 ${item.mismatch ? 'border-destructive/60 bg-red-50' : 'border-border'}`}>
                             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                               <p className="font-semibold">
                                 {EVIDENCE_SOURCE_LABEL[item.source] ?? item.source}
@@ -218,7 +218,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                 </CardContent>
               </Card>
 
-              <details className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+              <details className="rounded-lg bg-card p-4 ring-1 ring-foreground/10">
                 <summary className="cursor-pointer font-semibold">
                   Thực nhận theo hợp đồng: {formatVnd(order.contractual_net_vnd)}
                 </summary>
