@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftIcon, WarningCircleIcon, WarningIcon } from '@phosphor-icons/react'
+import { ArrowLeft, CircleAlert, TriangleAlert } from 'lucide-react'
 import {
   ApiError,
   getOrder,
@@ -9,7 +9,7 @@ import {
 import { formatVnd, rootCauseName } from '../rootCauses.ts'
 import { AiBanner } from '../components/AiBanner.tsx'
 import { ApprovalForm } from '../components/ApprovalForm.tsx'
-import { IconTile, MockNotice, SOURCE_LOOK, issueLook } from '../icons.tsx'
+import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -98,7 +98,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button type="button" variant="outline" size="sm" onClick={onBack}>
-          <ArrowLeftIcon weight="bold" className="size-4" aria-hidden="true" />
+          <ArrowLeft className="size-4" aria-hidden="true" />
           Quay lại
         </Button>
         <MockNotice />
@@ -125,7 +125,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
-          <WarningCircleIcon weight="bold" aria-hidden="true" />
+          <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -147,8 +147,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
 
       {!loading && !notFound && !error && order && (
         <>
-          <header className="surface float flex flex-wrap items-start gap-4 p-5 sm:p-6">
-            <IconTile {...issueLook(order.root_cause_code)} size="lg" />
+          <header className="surface p-5 sm:p-6">
             <div className="min-w-0 flex-1">
             <p className="font-mono text-xs text-muted-foreground">
               {order.order_id} · {order.channel_code} · {order.order_time.slice(0, 10)}
@@ -161,7 +160,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
               {rootCauseName(order.root_cause_code)}
               <span className="sr-only"> — đơn {order.order_id}</span>
             </h2>
-            <p className="mt-2 text-4xl font-extrabold tracking-tight whitespace-nowrap tabular-nums">
+            <p className="mt-2 text-3xl font-semibold tracking-tight whitespace-nowrap tabular-nums">
               {formatVnd(Math.abs(order.open_exposure_vnd))}
             </p>
             <p className="text-sm text-muted-foreground">
@@ -192,18 +191,19 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                       {order.evidence.map((item) => (
                         <li
                           key={`${item.source}-${item.record_id}`}
-                          className="relative pb-4 pl-12 before:absolute before:top-4 before:-bottom-1 before:left-[13px] before:w-[3px] before:bg-border last:pb-0 last:before:hidden"
+                          className="relative pb-3 pl-9 before:absolute before:top-4 before:-bottom-1 before:left-[13px] before:w-px before:bg-border last:pb-0 last:before:hidden"
                         >
-                          <span className="absolute top-1 -left-1">
-                            <IconTile {...SOURCE_LOOK[item.source]} size="sm" />
-                          </span>
-                          <div className={`rounded-2xl border-2 p-3 ${item.mismatch ? 'border-[#e11d48] bg-[#fff1f3]' : 'border-transparent bg-muted'}`}>
+                          <span
+                            aria-hidden="true"
+                            className={`absolute top-4 left-[9px] size-2.5 rounded-full ${item.mismatch ? 'bg-destructive' : 'bg-[#b8b3a9]'}`}
+                          />
+                          <div className={`rounded-lg border p-3 ${item.mismatch ? 'border-destructive/50 bg-[#fdf3f2]' : 'border-border'}`}>
                             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                               <p className="font-semibold">
                                 {EVIDENCE_SOURCE_LABEL[item.source] ?? item.source}
                                 {item.mismatch && (
                                   <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs text-white">
-                                    <WarningIcon weight="bold" aria-hidden="true" />
+                                    <TriangleAlert className="size-3" aria-hidden="true" />
                                     Lệch
                                   </span>
                                 )}

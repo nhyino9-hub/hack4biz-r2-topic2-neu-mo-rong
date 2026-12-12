@@ -1,15 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  ChartDonutIcon,
-  ListChecksIcon,
-  PushPinIcon,
-  ReceiptIcon,
-  ShieldCheckIcon,
-  StorefrontIcon,
-  VaultIcon,
-  WarningCircleIcon,
-} from '@phosphor-icons/react'
-import { IconTile } from './icons.tsx'
+import { ChartColumn, CircleAlert, ListChecks, ReceiptText, ShieldCheck } from 'lucide-react'
 import {
   getMerchants,
   type BusinessType,
@@ -36,17 +26,19 @@ const PINNED_MERCHANT_IDS = ['MCH-018', 'MCH-011'] as const
 
 type TabId = 'home' | 'overview' | 'orders' | 'audit'
 
-const TABS: readonly { id: TabId; label: string; icon: typeof ListChecksIcon }[] = [
-  { id: 'home', label: 'Việc cần làm', icon: ListChecksIcon },
-  { id: 'orders', label: 'Đơn hàng', icon: ReceiptIcon },
-  { id: 'overview', label: 'Số liệu kênh', icon: ChartDonutIcon },
-  { id: 'audit', label: 'Nhật ký & đồng ý', icon: ShieldCheckIcon },
+const TABS: readonly { id: TabId; label: string; icon: typeof ListChecks }[] = [
+  { id: 'home', label: 'Việc cần làm', icon: ListChecks },
+  { id: 'orders', label: 'Đơn hàng', icon: ReceiptText },
+  { id: 'overview', label: 'Số liệu kênh', icon: ChartColumn },
+  { id: 'audit', label: 'Nhật ký & đồng ý', icon: ShieldCheck },
 ]
 
 const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = {
   company: 'Doanh nghiệp',
   household: 'Hộ kinh doanh',
 }
+
+const isPinned = (m: Merchant) => (PINNED_MERCHANT_IDS as readonly string[]).includes(m.merchant_id)
 
 function App() {
   const [merchants, setMerchants] = useState<Merchant[]>([])
@@ -96,76 +88,60 @@ function App() {
     <Tabs
       value={activeTab}
       onValueChange={(value) => setActiveTab(value as TabId)}
-      className="mx-auto min-h-screen max-w-[1200px] gap-4 px-4 pt-4 pb-28 sm:px-6 lg:pb-10"
+      className="min-h-screen gap-0 pb-20 md:pb-10"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <header className="flex items-center gap-3">
-          <IconTile icon={VaultIcon} tone="blue" />
-          <div>
-            <h1 className="text-base font-extrabold">Cổng đối soát</h1>
-            <p className="text-xs font-semibold text-muted-foreground">Kiểm soát doanh thu</p>
-          </div>
-        </header>
-        <TabsList
-          aria-label="Màn hình đối soát"
-          className="glass rounded-full p-1.5 group-data-horizontal/tabs:h-auto max-lg:fixed max-lg:inset-x-3 max-lg:bottom-3 max-lg:z-20 max-lg:grid max-lg:w-auto max-lg:grid-cols-4 max-lg:rounded-[28px]"
-        >
-          {TABS.map((tab) => (
-            <TabsTrigger
-              key={tab.id}
-              value={tab.id}
-              className="h-auto gap-2 rounded-full px-4 py-2 font-bold whitespace-normal text-muted-foreground data-active:bg-[linear-gradient(180deg,#5b66f2,#4049d6)]! data-active:text-white! max-lg:flex-col max-lg:gap-1 max-lg:rounded-2xl max-lg:px-1 max-lg:text-[11px] max-lg:leading-tight [&_svg]:size-5"
-            >
-              <tab.icon weight={activeTab === tab.id ? 'fill' : 'duotone'} aria-hidden="true" />
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <div className="border-b border-border bg-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">
+          <header className="flex items-baseline gap-2 pb-3">
+            <span className="size-2 rounded-full bg-[#ff7a2f]" aria-hidden="true" />
+            <h1 className="text-base font-semibold tracking-tight">Cổng đối soát</h1>
+          </header>
+          {selectedMerchant && (
+            <section className="ml-auto flex min-w-0 items-center gap-2 pb-3 max-sm:w-full" aria-label="Chọn cửa hàng">
+              <Label htmlFor="merchant-select" className="sr-only">
+                Danh sách cửa hàng ({merchants.length})
+              </Label>
+              <Select value={selectedId} onValueChange={setSelectedId}>
+                <SelectTrigger id="merchant-select" className="h-10! w-64 bg-white max-sm:w-full">
+                  <SelectValue placeholder="Chọn cửa hàng" />
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-72">
+                  {[...merchants]
+                    .sort((x, y) => Number(isPinned(y)) - Number(isPinned(x)))
+                    .map((merchant) => (
+                      <SelectItem key={merchant.merchant_id} value={merchant.merchant_id}>
+                        {merchant.merchant_id} — {merchant.trade_name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </section>
+          )}
+          <TabsList
+            variant="line"
+            aria-label="Màn hình đối soát"
+            className="w-full justify-start gap-6 p-0 group-data-horizontal/tabs:h-11 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:grid max-md:grid-cols-4 max-md:gap-0 max-md:border-t max-md:border-border max-md:bg-white max-md:group-data-horizontal/tabs:h-16"
+          >
+            {TABS.map((tab) => (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                className="h-full flex-none gap-2 rounded-none px-0 text-sm whitespace-normal text-muted-foreground after:bg-[#ff7a2f] group-data-horizontal/tabs:after:bottom-0 data-active:text-foreground max-md:flex-col max-md:gap-1 max-md:text-[11px] max-md:leading-tight"
+              >
+                <tab.icon strokeWidth={1.5} aria-hidden="true" />
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
       </div>
 
-      <main className="min-w-0">
+      <main className="mx-auto w-full min-w-0 max-w-5xl px-4 py-6 sm:px-6">
         {selectedMerchant && (
-          <section
-            className="surface float mb-5 flex flex-wrap items-center gap-2 p-2.5"
-            aria-label="Chọn cửa hàng"
-          >
-            <StorefrontIcon weight="duotone" className="ml-2 size-6 shrink-0 text-primary" aria-hidden="true" />
-            <Label htmlFor="merchant-select" className="sr-only">
-              Danh sách cửa hàng ({merchants.length})
-            </Label>
-            <Select value={selectedId} onValueChange={setSelectedId}>
-              <SelectTrigger id="merchant-select" className="h-11! min-w-0 flex-1 basis-56 border-0 bg-muted px-4 font-bold sm:max-w-96">
-                <SelectValue placeholder="Chọn cửa hàng" />
-              </SelectTrigger>
-              <SelectContent position="popper" className="max-h-72">
-                {merchants.map((merchant) => (
-                  <SelectItem key={merchant.merchant_id} value={merchant.merchant_id}>
-                    {merchant.merchant_id} — {merchant.trade_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Cửa hàng ghim">
-              {PINNED_MERCHANT_IDS.map((id) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant={selectedId === id ? 'default' : 'outline'}
-                  aria-pressed={selectedId === id}
-                  disabled={!merchants.some((m) => m.merchant_id === id)}
-                  onClick={() => setSelectedId(id)}
-                  className="h-11 font-mono text-xs"
-                >
-                  <PushPinIcon weight="bold" aria-hidden="true" />
-                  {id}
-                </Button>
-              ))}
-            </div>
-            <p className="px-2 text-xs font-semibold text-muted-foreground sm:ml-auto">
-              {BUSINESS_TYPE_LABEL[selectedMerchant.business_type] ?? selectedMerchant.business_type}
-              {' · Số liệu đến 02/12/2026 23:59'}
-            </p>
-          </section>
+          <p className="mb-4 text-xs text-muted-foreground">
+            {BUSINESS_TYPE_LABEL[selectedMerchant.business_type] ?? selectedMerchant.business_type}
+            {' · Số liệu đến 02/12/2026 23:59'}
+          </p>
         )}
 
         <div>
@@ -182,7 +158,7 @@ function App() {
           variant="destructive"
           className="mb-4 border-destructive/40 bg-destructive/5"
         >
-          <WarningCircleIcon weight="bold" aria-hidden="true" />
+          <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button

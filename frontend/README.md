@@ -12,5 +12,6 @@
 - **shadcn/ui** (`shadcn`) — giấy phép MIT
 - **Radix UI** (`radix-ui`) — giấy phép MIT
 - **Recharts** (`recharts`) — giấy phép MIT
-- **Phosphor Icons** (`@phosphor-icons/react`) — giấy phép MIT
-- **Plus Jakarta Sans** (`@fontsource-variable/plus-jakarta-sans`) — giấy phép OFL-1.1
+- **lucide-react** — giấy phép ISC
+- **motion** — giấy phép MIT (chỉ dùng cho trang demo `?demo=hero`)
+- **Onest** (`@fontsource-variable/onest`) — giấy phép OFL-1.1

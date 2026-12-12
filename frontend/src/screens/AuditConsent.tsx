@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircleIcon, WarningCircleIcon, WarningIcon } from '@phosphor-icons/react'
+import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import {
   ApiError,
   getAuditLogs,
@@ -9,7 +9,7 @@ import {
   type Merchant,
   type MerchantConsent,
 } from '../apiClient.ts'
-import { MockNotice } from '../icons.tsx'
+import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -164,7 +164,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                     variant="destructive"
                     className="border-destructive/40 bg-destructive/5"
                   >
-                    <WarningCircleIcon weight="bold" aria-hidden="true" />
+                    <CircleAlert aria-hidden="true" />
                     <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
                       <span>{consentError}</span>
                       <Button
@@ -190,12 +190,12 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                       }
                     >
                       {consent.status === 'GRANTED' ? (
-                        <CheckCircleIcon weight="bold"
+                        <CircleCheck
                           className="text-emerald-700"
                           aria-hidden="true"
                         />
                       ) : (
-                        <WarningIcon weight="bold"
+                        <TriangleAlert
                           className="text-amber-700"
                           aria-hidden="true"
                         />
@@ -287,7 +287,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                     variant="destructive"
                     className="border-destructive/40 bg-destructive/5"
                   >
-                    <WarningCircleIcon weight="bold" aria-hidden="true" />
+                    <CircleAlert aria-hidden="true" />
                     <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
                       <span>{logsError}</span>
                       <Button

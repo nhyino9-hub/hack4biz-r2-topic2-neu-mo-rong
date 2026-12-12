@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { CheckCircleIcon, UsersThreeIcon } from '@phosphor-icons/react'
+import { CircleCheck, Users } from 'lucide-react'
 import type { ApprovalLevel } from '../apiClient.ts'
 import {
   MAKER_CHECKER_THRESHOLD_VND,
@@ -49,7 +49,7 @@ export function ApprovalForm({
         role="status"
         className="border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-900"
       >
-        <CheckCircleIcon weight="bold" className="text-emerald-700" aria-hidden="true" />
+        <CircleCheck className="text-emerald-700" aria-hidden="true" />
         <AlertDescription className="font-semibold text-emerald-900">
           Không cần hành động — chờ hết hạn
         </AlertDescription>
@@ -101,7 +101,7 @@ export function ApprovalForm({
           role="note"
           className="border-amber-300 bg-amber-50 px-4 py-3 text-amber-900"
         >
-          <UsersThreeIcon weight="duotone" className="text-amber-700" aria-hidden="true" />
+          <Users className="text-amber-700" aria-hidden="true" />
           <AlertDescription className="text-sm text-amber-900">
             <span>
               <strong>Yêu cầu Maker–Checker (2 người duyệt độc lập):</strong> Lý
@@ -141,7 +141,7 @@ export function ApprovalForm({
           <Input
             id={approver1Id}
             type="text"
-            className="h-11 bg-card px-4"
+            className="h-10 bg-card"
             required
             placeholder="Ví dụ: Nguyễn Văn A (mock)"
             value={approver1}
@@ -163,7 +163,7 @@ export function ApprovalForm({
             <Input
               id={approver2Id}
               type="text"
-              className="h-11 bg-card px-4 aria-invalid:bg-destructive/5"
+              className="h-10 bg-card aria-invalid:bg-destructive/5"
               required
               aria-invalid={isDuplicateApprover}
               aria-describedby={
@@ -211,7 +211,7 @@ export function ApprovalForm({
           aria-live="polite"
           className="border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-emerald-900"
         >
-          <CheckCircleIcon weight="bold" className="text-emerald-700" aria-hidden="true" />
+          <CircleCheck className="text-emerald-700" aria-hidden="true" />
           <AlertDescription className="font-semibold text-emerald-900">
             Đã ghi nhận (mock) — chưa gửi backend
           </AlertDescription>

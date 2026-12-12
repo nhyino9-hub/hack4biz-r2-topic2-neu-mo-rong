@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowRightIcon, ArrowUUpLeftIcon, HandCoinsIcon, HourglassMediumIcon,
-  WalletIcon, WarningCircleIcon, XIcon,
-} from '@phosphor-icons/react'
+import { ArrowRight, CircleAlert } from 'lucide-react'
 import { ApiError, getOrders, type Merchant, type OrderSummary } from '../apiClient.ts'
 import { formatVnd, rootCauseName } from '../rootCauses.ts'
-import { IconTile, MockNotice, issueLook } from '../icons.tsx'
+import { MockNotice } from '@/components/MockNotice'
 import { OrderDetail } from './OrderDetail.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,16 +11,16 @@ import { Card, CardContent } from '@/components/ui/card'
 type Kind = 'refund' | 'chase' | 'check' | 'transit'
 
 const KIND = {
-  refund: { tag: 'Làm trước · tiền của khách', chip: 'bg-[#fff1f3] text-[#be123c]', caption: 'Hoàn khách', action: 'Xem và hoàn tiền' },
-  chase: { tag: 'Cần truy thu', chip: 'bg-[#fff4e5] text-[#b54708]', caption: 'Truy thu', action: 'Xem và xử lý' },
-  check: { tag: 'Cần sửa sổ', chip: 'bg-[#f4efff] text-[#6d28d9]', caption: 'Cần sửa sổ', action: 'Xem và xử lý' },
-  transit: { tag: 'Không cần làm gì', chip: 'bg-[#e6f8fc] text-[#0e7490]', caption: 'Đang về', action: 'Xem' },
+  refund: { tag: 'Làm trước · tiền của khách', color: 'text-destructive', caption: 'Hoàn khách', action: 'Xem và hoàn tiền' },
+  chase: { tag: 'Cần truy thu', color: 'text-[#9a4a0c]', caption: 'Truy thu', action: 'Xem và xử lý' },
+  check: { tag: 'Cần sửa sổ', color: 'text-foreground', caption: 'Cần sửa sổ', action: 'Xem và xử lý' },
+  transit: { tag: 'Không cần làm gì', color: 'text-muted-foreground', caption: 'Đang về', action: 'Xem' },
 } as const
 
 const TOTALS = [
-  { kind: 'refund', label: 'Hoàn khách', tone: 'rose', icon: ArrowUUpLeftIcon, bar: 'bg-[#e11d48]' },
-  { kind: 'chase', label: 'Truy thu', tone: 'orange', icon: HandCoinsIcon, bar: 'bg-[#e8590c]' },
-  { kind: 'transit', label: 'Đang về', tone: 'cyan', icon: HourglassMediumIcon, bar: 'bg-[#0891b2]' },
+  { kind: 'refund', label: 'Hoàn khách' },
+  { kind: 'chase', label: 'Truy thu' },
+  { kind: 'transit', label: 'Đang về · số khách đã trả' },
 ] as const
 
 function kindOf(order: OrderSummary): Kind {
@@ -105,7 +102,7 @@ export function Home({ merchant }: { merchant: Merchant }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-2xl font-extrabold tracking-tight">Việc cần làm</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Việc cần làm</h2>
         <MockNotice />
       </div>
 
@@ -122,8 +119,8 @@ export function Home({ merchant }: { merchant: Merchant }) {
       )}
 
       {!loading && error && (
-        <Alert variant="destructive" className="bg-[#fff1f3]">
-          <WarningCircleIcon weight="bold" aria-hidden="true" />
+        <Alert variant="destructive" className="bg-white">
+          <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -150,105 +147,70 @@ export function Home({ merchant }: { merchant: Merchant }) {
 
       {!loading && !notFound && !error && tasks.length > 0 && (
         <>
-          <section aria-label="Tổng tiền cần theo dõi" className="surface float p-5 sm:p-6">
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)] lg:items-center">
-              <div className="flex items-center gap-4">
-                <IconTile icon={WalletIcon} tone="blue" size="lg" />
-                <div>
-                  <p className="text-sm font-semibold text-muted-foreground">Tổng cần theo dõi</p>
-                  <p className="text-3xl font-extrabold tracking-tight whitespace-nowrap tabular-nums sm:text-4xl">
-                    {formatVnd(grandTotal)}
-                  </p>
-                </div>
-              </div>
-              <dl className="grid gap-4 sm:grid-cols-3">
-                {totals.map((t) => (
-                  <div key={t.kind} className="flex items-center gap-3 border-border sm:border-l sm:pl-4">
-                    <IconTile icon={t.icon} tone={t.tone} />
-                    <div>
-                      <dt className="text-xs font-semibold text-muted-foreground">{t.label}</dt>
-                      <dd className="text-lg font-extrabold whitespace-nowrap tabular-nums">{formatVnd(t.amount)}</dd>
-                      {t.kind === 'transit' && <dd className="text-xs text-muted-foreground">Số khách đã trả</dd>}
-                    </div>
-                  </div>
-                ))}
-              </dl>
+          <dl aria-label="Tổng tiền cần theo dõi" className="surface grid grid-cols-2 gap-px overflow-hidden bg-border! lg:grid-cols-4">
+            <div className="bg-white p-4">
+              <dt className="text-xs text-muted-foreground">Tổng cần theo dõi</dt>
+              <dd className="mt-1 text-xl sm:text-2xl font-semibold whitespace-nowrap tabular-nums">{formatVnd(grandTotal)}</dd>
             </div>
-            {grandTotal > 0 && (
-              <div className="mt-5 flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-                {totals.filter((t) => t.amount > 0).map((t) => (
-                  <span key={t.kind} className={t.bar} style={{ flex: t.amount }} />
-                ))}
+            {totals.map((t) => (
+              <div key={t.kind} className="bg-white p-4">
+                <dt className="text-xs text-muted-foreground">{t.label}</dt>
+                <dd className="mt-1 text-xl sm:text-2xl font-normal whitespace-nowrap tabular-nums">{formatVnd(t.amount)}</dd>
               </div>
-            )}
-          </section>
+            ))}
+          </dl>
 
-          <section aria-labelledby="issue-types">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 id="issue-types" className="font-bold">Theo loại vấn đề</h3>
-              {filter && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setFilter(null)}>
-                  <XIcon weight="bold" aria-hidden="true" />
-                  Xóa lọc
-                </Button>
-              )}
-            </div>
-            <ul className="grid grid-cols-4 gap-2 lg:grid-cols-8">
-              {codes.map((code) => (
-                <li key={code}>
-                  <button
-                    type="button"
-                    aria-pressed={filter === code}
-                    onClick={() => setFilter(filter === code ? null : code)}
-                    className="lift flex size-full flex-col items-center gap-2 rounded-2xl p-2 text-center aria-pressed:bg-accent aria-pressed:ring-2 aria-pressed:ring-primary"
-                  >
-                    <span className="relative">
-                      <IconTile {...issueLook(code)} size="lg" />
-                      <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-foreground text-[11px] font-bold text-white">
-                        {tasks.filter((o) => o.root_cause_code === code).length}
-                      </span>
-                    </span>
-                    <span className="text-xs font-semibold">{rootCauseName(code)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <section aria-label="Lọc theo loại vấn đề" className="flex flex-wrap gap-2">
+            {[null, ...codes].map((code) => (
+              <button
+                key={code ?? 'all'}
+                type="button"
+                aria-pressed={filter === code}
+                onClick={() => setFilter(code)}
+                className="min-h-10 rounded-full border border-border bg-white px-4 text-sm aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-white"
+              >
+                {code ? rootCauseName(code) : 'Tất cả'}{' '}
+                <span className="tabular-nums opacity-60">
+                  {code ? tasks.filter((o) => o.root_cause_code === code).length : tasks.length}
+                </span>
+              </button>
+            ))}
             <p className="sr-only" aria-live="polite">Hiển thị {shown.length}/{tasks.length} việc</p>
           </section>
 
-          <ul className="grid gap-3 xl:grid-cols-2">
+          <ul className="surface divide-y divide-border overflow-hidden">
             {shown.map((order) => {
               const kind = kindOf(order)
               return (
-                <li key={order.order_id} className="surface lift flex flex-wrap items-center gap-4 p-4">
-                  <IconTile {...issueLook(order.root_cause_code)} />
-                  <div className="min-w-0 flex-1 basis-40 space-y-1">
-                    <h3 className="font-bold">{rootCauseName(order.root_cause_code)}</h3>
+                <li
+                  key={order.order_id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_14rem_10rem_6.5rem]"
+                >
+                  <div className="min-w-0">
+                    <h3 className="font-medium">{rootCauseName(order.root_cause_code)}</h3>
                     <p className="text-xs text-muted-foreground">
                       <span className="font-mono">{order.order_id}</span> · {order.channel_code}
                     </p>
-                    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${KIND[kind].chip}`}>
-                      {KIND[kind].tag}
-                    </span>
                   </div>
-                  <div className="ml-auto flex flex-col items-end gap-1">
-                    <p className="text-lg font-extrabold whitespace-nowrap tabular-nums">{formatVnd(amountOf(order))}</p>
+                  <p className={`text-sm max-md:order-3 ${KIND[kind].color}`}>{KIND[kind].tag}</p>
+                  <div className="text-right max-md:col-start-2 max-md:row-start-1">
+                    <p className="font-semibold whitespace-nowrap tabular-nums">{formatVnd(amountOf(order))}</p>
                     <p className="text-xs text-muted-foreground">{KIND[kind].caption}</p>
-                    <Button
-                      id={`task-btn-${order.order_id}`}
-                      type="button"
-                      variant={kind === 'transit' ? 'outline' : 'default'}
-                      size="sm"
-                      aria-label={`${KIND[kind].action} đơn ${order.order_id}`}
-                      onClick={() => {
-                        lastOpenedRef.current = order.order_id
-                        setSelectedOrderId(order.order_id)
-                      }}
-                    >
-                      {kind === 'transit' ? 'Xem' : 'Xử lý'}
-                      <ArrowRightIcon weight="bold" aria-hidden="true" />
-                    </Button>
                   </div>
+                  <Button
+                    id={`task-btn-${order.order_id}`}
+                    type="button"
+                    variant="outline"
+                    className="justify-self-end max-md:order-4"
+                    aria-label={`${KIND[kind].action} đơn ${order.order_id}`}
+                    onClick={() => {
+                      lastOpenedRef.current = order.order_id
+                      setSelectedOrderId(order.order_id)
+                    }}
+                  >
+                    {kind === 'transit' ? 'Xem' : 'Xử lý'}
+                    <ArrowRight aria-hidden="true" />
+                  </Button>
                 </li>
               )
             })}
