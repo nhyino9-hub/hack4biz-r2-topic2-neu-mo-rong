@@ -1,6 +1,8 @@
 # Backend — B1 Reconciliation Engine
 
-Python backend cho bài AI Merchant Revenue Assurance. Engine, loader và test chỉ dùng thư viện chuẩn; FastAPI/Pydantic/uvicorn được khai báo sẵn cho API ở gate sau.
+Python backend cho bài AI Merchant Revenue Assurance. Engine, loader, persistence và test dùng thư viện chuẩn; API dùng FastAPI/Pydantic/uvicorn.
+
+B1 là hệ thống bằng chứng (proof machine), không phải dashboard script: mỗi đơn có expected money, actual money, signed exposure, root cause, evidence, owner, priority, approval level và rule version. B1 chỉ đề xuất — không hoàn tiền, không ghi sổ, không đòi tiền tự động.
 
 ## Dataset
 
@@ -19,21 +21,69 @@ backend/data/
   practice_set/practice_t2_payouts.csv
 ```
 
-SQLite được mở read-only. Engine không sửa bảng nguồn và không ghi đè dữ liệu gốc.
+SQLite nguồn được mở read-only. Engine không sửa bảng nguồn. Output ghi ra database riêng:
+
+```text
+backend/.local/reconciliation.sqlite   # gitignored
+```
 
 ## Chạy một lệnh
 
 ```bash
 cd backend
-python3 -m app.cli practice
+python3 -m app.cli run
 ```
 
-Lệnh này load đủ 18 bảng, kiểm tra số dòng (40 merchants, 2400 sales orders), in báo cáo quarantine, rồi chạy tập luyện tập 50 đơn và in diff nếu sai. Exit code khác 0 khi quarantine có dòng critical hoặc practice không đạt 50/50 net và 50/50 date.
+Lệnh `run` thực hiện ingest → reconcile → KPI → persist → report:
 
-Chỉ kiểm tra dataset:
+- load đủ 18 bảng, kiểm tra 40 merchants / 2400 sales orders,
+- chạy reconciliation cho toàn bộ 2400 đơn,
+- tính KPI merchant/channel, ageing, non-revenue summary,
+- ghi kết quả idempotent vào `backend/.local/reconciliation.sqlite`,
+- in phân bố root cause, exposure, unmatched queues và 4 đơn demo.
+
+Output tables: `import_batches`, `reconciliation_results`, `evidence_links`, `merchant_channel_kpis`, `merchant_ageing`, `non_revenue_summary`, `action_proposals`. Các bảng `audit_logs`, `merchant_consents`, `ai_analyses` được tạo rỗng cho B2/B3; B1 không bịa dữ liệu audit/consent/AI.
+
+Chạy lại `run` không nhân đôi results/evidence/proposals và không đổi totals (key `order_id + rule_version + as_of_date`).
+
+## API
 
 ```bash
-python3 -m app.cli check-dataset
+cd backend
+python3 -m app.cli serve            # http://127.0.0.1:8000
+python3 -m app.cli serve --port 9000
+# hoặc
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Endpoints:
+
+```text
+GET /health
+GET /api/merchants
+GET /api/merchants/{merchant_id}/dashboard
+GET /api/merchants/{merchant_id}/orders
+GET /api/orders/{order_id}
+GET /api/merchants/{merchant_id}/audit-logs   # [] trong B1
+GET /api/merchants/{merchant_id}/consent      # PENDING trong B1
+```
+
+Field JSON khớp `frontend/src/apiClient.ts`. Chạy `run` trước khi `serve` để có output database. PII (tên khách/người trả, SĐT, số tài khoản) không được trả về hoặc ghi log. Tenant isolation theo `merchant_id` ở các endpoint merchant.
+
+Frontend dùng `VITE_API_URL` trỏ tới API, ví dụ:
+
+```bash
+export VITE_API_URL=http://127.0.0.1:8000/api
+```
+
+## Kiểm tra dataset / công thức
+
+```bash
+cd backend
+python3 -m app.cli check-dataset   # chỉ load và kiểm tra 18 bảng
+python3 -m app.cli practice        # practice 50/50 net + date
+python3 -m app.cli reconcile       # chạy engine, in phân bố + unmatched queues
+python3 -m app.cli demo            # 4 đơn demo
 ```
 
 ## Chạy test
@@ -43,10 +93,13 @@ cd backend
 python3 -m unittest discover -s tests -v
 ```
 
-## Phạm vi hiện tại
+## Phạm vi B1 (hoàn tất)
 
 - Gate 0: `CONTRACT.md`, `data-manifest.json`, gitignore, README.
 - Gate 1: loader SQLite read-only, parser nghiêm, quarantine, kiểm tra 18 bảng.
-- Gate 2: domain money/calendar/contracts/payout và practice test 50/50.
-
-Chưa gồm reconciliation đa bảng, root cause, exposure, KPI, persistence và API.
+- Gate 2: domain money/calendar/contracts/payout và practice 50/50.
+- Gate 3: trusted-key joins, evidence, actual money, tách adjustment/non-revenue.
+- Gate 4: decision table 22 root causes, exposure, priority, approval.
+- Gate 5: 21 worked examples, synthetic ORDER_MAPPING_ERROR, 4 đơn demo.
+- Gate 6: output SQLite idempotent, KPI merchant/channel, ageing, non-revenue, FastAPI read API.
+- Gate 7: invariant test toàn bộ — 2400 results, 40 merchants, KPI khớp results, ageing khớp positive overdue exposure, rerun idempotent, API smoke, không PII.

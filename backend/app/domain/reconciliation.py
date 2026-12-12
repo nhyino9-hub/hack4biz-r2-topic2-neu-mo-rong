@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 
 from app.domain.joins import OrderEvidence, TrustedIndex
 from app.domain.models import (
@@ -24,12 +24,22 @@ class ReconciledOrder:
     provider_code: str
     method_code: str
     rail_code: str
+    contract_id: str | None
+    order_time: datetime
+    gmv_vnd: int
     seller_basis_vnd: int
     customer_payable_vnd: int
+    processing_fee_vnd: int | None
+    commission_vnd: int | None
+    withholding_vnd: int | None
+    shipping_merchant_vnd: int
     expected_net_vnd: int | None
+    estimated_net_vnd: int | None
+    rail_assumption: bool
     actual_net_vnd: int
     actual_source: str
     expected_payout_date: date | None
+    base_date: date | None
     overdue: bool
     captured: bool
     capture_source: str
@@ -337,12 +347,22 @@ class ReconciliationEngine:
             provider_code=payout.provider_code,
             method_code=payout.method_code,
             rail_code=payout.rail_code,
+            contract_id=payout.contract_id,
+            order_time=order.order_time,
+            gmv_vnd=order.gmv_vnd or 0,
             seller_basis_vnd=payout.seller_basis_vnd,
             customer_payable_vnd=payout.customer_payable_vnd,
+            processing_fee_vnd=payout.processing_fee_vnd,
+            commission_vnd=payout.commission_vnd,
+            withholding_vnd=payout.withholding_vnd,
+            shipping_merchant_vnd=payout.shipping_merchant_vnd,
             expected_net_vnd=expected_net,
+            estimated_net_vnd=payout.estimated_net_vnd,
+            rail_assumption=payout.rail_assumption,
             actual_net_vnd=actual_net,
             actual_source=actual_source,
             expected_payout_date=payout.expected_payout_date,
+            base_date=payout.base_date,
             overdue=payout.overdue,
             captured=payout.captured,
             capture_source=payout.capture_source,

@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [tool.setuptools]
-packages = ["app", "app.domain", "app.ingest"]
+packages = ["app", "app.domain", "app.ingest", "app.persistence", "app.api"]
 
 [build-system]
 requires = ["setuptools>=68"]

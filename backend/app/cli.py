@@ -9,6 +9,8 @@ from app.domain.payout import PayoutEngine
 from app.domain.practice import report_lines, run_practice
 from app.domain.reconciliation import ReconciliationEngine
 from app.ingest.loader import TABLES, DatasetLoader
+from app.pii import mask_text
+from app.pipeline import run_pipeline
 
 DEMO_ORDERS = ("ORD-00047", "ORD-00373", "ORD-02186", "ORD-01646")
 NON_REVENUE_KINDS = {
@@ -36,12 +38,12 @@ def _print_quarantine(dataset) -> None:
     for entry in dataset.quarantine.entries:
         print(
             f"  {entry.table} {entry.record_id} field={entry.field} "
-            f"reason={entry.reason} raw={entry.raw!r}"
+            f"reason={entry.reason} raw={mask_text(str(entry.raw))!r}"
         )
 
 
-def _print_reconcile(engine: ReconciliationEngine) -> None:
-    results = engine.reconcile_all()
+def _print_reconcile(engine: ReconciliationEngine, results=None) -> None:
+    results = results if results is not None else engine.reconcile_all()
     distribution = Counter(result.root_cause_code for result in results)
     print(f"reconcile: {len(results)} orders, {len({r.merchant_id for r in results})} merchants")
     print("root causes:")
@@ -78,9 +80,10 @@ def _print_reconcile(engine: ReconciliationEngine) -> None:
     print(f"  chargeback_links: {len(index.chargebacks_by_order)}")
 
 
-def _print_demo(engine: ReconciliationEngine) -> None:
+def _print_demo(engine: ReconciliationEngine, results=None) -> None:
+    by_order = {result.order_id: result for result in results} if results is not None else None
     for order_id in DEMO_ORDERS:
-        result = engine.reconcile(order_id)
+        result = by_order[order_id] if by_order is not None else engine.reconcile(order_id)
         print(
             f"{order_id} {result.merchant_id} {result.provider_code}/{result.method_code} "
             f"code={result.root_cause_code} expected={result.expected_net_vnd} "
@@ -90,15 +93,48 @@ def _print_demo(engine: ReconciliationEngine) -> None:
         )
 
 
+def _print_persist(outcome) -> None:
+    stats = outcome.stats
+    print(f"output db: {outcome.config.output_db}")
+    if stats is None:
+        print("persist: skipped")
+        return
+    print(f"batch: {stats.batch_id}")
+    print(f"computed_at: {stats.computed_at}")
+    print(
+        f"persisted: results={stats.results} evidence_links={stats.evidence_links} "
+        f"proposals={stats.proposals} kpi_rows={stats.kpi_rows} "
+        f"ageing_rows={stats.ageing_rows} non_revenue_rows={stats.non_revenue_rows}"
+    )
+    print(
+        f"kpi_totals: orders={sum(row.orders for row in outcome.bundle.channels)} "
+        f"gross={sum(row.gross_vnd for row in outcome.bundle.channels)} "
+        f"exposure={sum(row.open_exposure_vnd for row in outcome.bundle.channels)} "
+        f"ageing={sum(row.exposure_vnd for row in outcome.bundle.ageing)}"
+    )
+
+
+def _serve(host: str, port: int) -> int:
+    import uvicorn
+
+    uvicorn.run("app.main:app", host=host, port=port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     parser.add_argument(
         "command",
         nargs="?",
-        choices=("practice", "check-dataset", "reconcile", "demo"),
+        choices=("practice", "check-dataset", "reconcile", "demo", "run", "serve"),
         default="practice",
     )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
+
+    if args.command == "serve":
+        return _serve(args.host, args.port)
 
     config = Config.from_env()
     dataset = DatasetLoader(config).load()
@@ -111,6 +147,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.command == "check-dataset":
+        return 0
+
+    if args.command == "run":
+        outcome = run_pipeline(config, dataset=dataset)
+        _print_reconcile(outcome.engine, outcome.results)
+        _print_persist(outcome)
+        _print_demo(outcome.engine, outcome.results)
+        print("OK: full run persisted")
         return 0
 
     if args.command in {"reconcile", "demo"}:
