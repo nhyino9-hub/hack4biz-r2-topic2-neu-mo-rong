@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowLeft } from 'lucide-react'
+import { ArrowLeftIcon, WarningCircleIcon, WarningIcon } from '@phosphor-icons/react'
 import {
   ApiError,
   getOrder,
@@ -9,6 +9,7 @@ import {
 import { formatVnd, rootCauseName } from '../rootCauses.ts'
 import { AiBanner } from '../components/AiBanner.tsx'
 import { ApprovalForm } from '../components/ApprovalForm.tsx'
+import { IconTile, MockNotice, SOURCE_LOOK, issueLook } from '../icons.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -97,12 +98,10 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button type="button" variant="outline" size="sm" onClick={onBack}>
-          <ArrowLeft className="size-4" aria-hidden="true" />
+          <ArrowLeftIcon weight="bold" className="size-4" aria-hidden="true" />
           Quay lại
         </Button>
-        <p className="text-xs text-muted-foreground">
-          Dữ liệu mock — chưa phải kết quả đối soát thật
-        </p>
+        <MockNotice />
       </div>
 
       {loading && (
@@ -126,7 +125,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
-          <AlertCircle aria-hidden="true" />
+          <WarningCircleIcon weight="bold" aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -148,7 +147,9 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
 
       {!loading && !notFound && !error && order && (
         <>
-          <header className="rounded-lg border border-border border-l-4 border-l-primary bg-card p-5">
+          <header className="surface float flex flex-wrap items-start gap-4 p-5 sm:p-6">
+            <IconTile {...issueLook(order.root_cause_code)} size="lg" />
+            <div className="min-w-0 flex-1">
             <p className="font-mono text-xs text-muted-foreground">
               {order.order_id} · {order.channel_code} · {order.order_time.slice(0, 10)}
             </p>
@@ -160,7 +161,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
               {rootCauseName(order.root_cause_code)}
               <span className="sr-only"> — đơn {order.order_id}</span>
             </h2>
-            <p className="mt-2 font-mono text-3xl font-semibold tracking-tight tabular-nums">
+            <p className="mt-2 text-4xl font-extrabold tracking-tight whitespace-nowrap tabular-nums">
               {formatVnd(Math.abs(order.open_exposure_vnd))}
             </p>
             <p className="text-sm text-muted-foreground">
@@ -172,6 +173,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                     ? 'Shop chưa nhận được'
                     : 'Không lệch tiền'}
             </p>
+            </div>
           </header>
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -190,18 +192,20 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                       {order.evidence.map((item) => (
                         <li
                           key={`${item.source}-${item.record_id}`}
-                          className="relative pb-4 pl-8 before:absolute before:top-4 before:-bottom-1 before:left-[7px] before:w-0.5 before:bg-border last:pb-0 last:before:hidden"
+                          className="relative pb-4 pl-12 before:absolute before:top-4 before:-bottom-1 before:left-[13px] before:w-[3px] before:bg-border last:pb-0 last:before:hidden"
                         >
-                          <span
-                            aria-hidden="true"
-                            className={`absolute top-3.5 left-0 size-4 rounded-full ${item.mismatch ? 'bg-destructive ring-4 ring-destructive/15' : 'bg-emerald-600'}`}
-                          />
-                          <div className={`rounded-md border p-3 ${item.mismatch ? 'border-destructive/60 bg-red-50' : 'border-border'}`}>
+                          <span className="absolute top-1 -left-1">
+                            <IconTile {...SOURCE_LOOK[item.source]} size="sm" />
+                          </span>
+                          <div className={`rounded-2xl border-2 p-3 ${item.mismatch ? 'border-[#e11d48] bg-[#fff1f3]' : 'border-transparent bg-muted'}`}>
                             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                               <p className="font-semibold">
                                 {EVIDENCE_SOURCE_LABEL[item.source] ?? item.source}
                                 {item.mismatch && (
-                                  <span className="ml-2 rounded bg-destructive px-1.5 py-0.5 text-xs text-white">Lệch</span>
+                                  <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs text-white">
+                                    <WarningIcon weight="bold" aria-hidden="true" />
+                                    Lệch
+                                  </span>
                                 )}
                               </p>
                               {item.amount_vnd !== undefined && (
@@ -218,7 +222,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                 </CardContent>
               </Card>
 
-              <details className="rounded-lg bg-card p-4 ring-1 ring-foreground/10">
+              <details className="surface p-4">
                 <summary className="cursor-pointer font-semibold">
                   Thực nhận theo hợp đồng: {formatVnd(order.contractual_net_vnd)}
                 </summary>

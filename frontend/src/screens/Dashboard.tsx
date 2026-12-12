@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, BarChart3 } from 'lucide-react'
+import { ChartDonutIcon, StorefrontIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import {
   Bar,
   BarChart,
@@ -18,6 +18,7 @@ import {
   type MerchantDashboard,
   type NonRevenueCreditKind,
 } from '../apiClient.ts'
+import { IconTile, MockNotice } from '../icons.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -196,9 +197,7 @@ export function Dashboard({ merchant }: DashboardProps) {
         </Card>
       </section>
 
-      <p className="text-xs text-muted-foreground">
-        Dữ liệu mock — chưa phải kết quả đối soát thật
-      </p>
+      <MockNotice />
 
       {loading && (
         <Card role="status" aria-live="polite">
@@ -221,7 +220,7 @@ export function Dashboard({ merchant }: DashboardProps) {
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
-          <AlertCircle aria-hidden="true" />
+          <WarningCircleIcon weight="bold" aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -268,12 +267,10 @@ export function Dashboard({ merchant }: DashboardProps) {
                         >
                           <Card size="sm" className="h-full bg-muted/40">
                             <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
-                              <Badge
-                                variant="outline"
-                                className="bg-card font-mono text-xs font-semibold"
-                              >
+                              <span className="flex items-center gap-2 font-bold">
+                                <IconTile icon={StorefrontIcon} tone="blue" size="sm" />
                                 {ch.channel_code}
-                              </Badge>
+                              </span>
                               <span className="text-xs font-semibold text-muted-foreground tabular-nums">
                                 {intFormatter.format(ch.orders)} đơn
                               </span>
@@ -288,6 +285,9 @@ export function Dashboard({ merchant }: DashboardProps) {
                                   <dd className="text-right font-semibold tabular-nums">
                                     {percentFormatter.format(ch.match_rate)}
                                   </dd>
+                                </div>
+                                <div className="h-2.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                                  <div className="h-full rounded-full bg-[linear-gradient(90deg,#34d399,#059669)]" style={{ width: `${ch.match_rate * 100}%` }} />
                                 </div>
                                 <div className="flex items-baseline justify-between gap-3">
                                   <dt className="text-muted-foreground">
@@ -380,10 +380,7 @@ export function Dashboard({ merchant }: DashboardProps) {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <BarChart3
-                    className="size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
+                  <ChartDonutIcon weight="duotone" className="size-6 shrink-0 text-primary" aria-hidden="true" />
                   <h3 className="text-base font-semibold">Tuổi nợ</h3>
                 </CardTitle>
               </CardHeader>
@@ -405,6 +402,12 @@ export function Dashboard({ merchant }: DashboardProps) {
                           data={ageingChartData}
                           margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
                         >
+                          <defs>
+                            <linearGradient id="ageing-fill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#60a5fa" />
+                              <stop offset="100%" stopColor="#4a55e8" />
+                            </linearGradient>
+                          </defs>
                           <CartesianGrid
                             strokeDasharray="3 3"
                             vertical={false}
@@ -443,8 +446,8 @@ export function Dashboard({ merchant }: DashboardProps) {
                           <Bar
                             dataKey="exposure_vnd"
                             name="Giá trị sai lệch mở"
-                            fill="var(--primary)"
-                            radius={[4, 4, 0, 0]}
+                            fill="url(#ageing-fill)"
+                            radius={[10, 10, 4, 4]}
                             maxBarSize={56}
                             isAnimationActive={false}
                           />

@@ -12,5 +12,5 @@
 - **shadcn/ui** (`shadcn`) — giấy phép MIT
 - **Radix UI** (`radix-ui`) — giấy phép MIT
 - **Recharts** (`recharts`) — giấy phép MIT
-- **lucide-react** (`lucide-react`) — giấy phép ISC
-- **IBM Plex Sans, IBM Plex Mono** (`@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`) — giấy phép OFL-1.1
+- **Phosphor Icons** (`@phosphor-icons/react`) — giấy phép MIT
+- **Plus Jakarta Sans** (`@fontsource-variable/plus-jakarta-sans`) — giấy phép OFL-1.1

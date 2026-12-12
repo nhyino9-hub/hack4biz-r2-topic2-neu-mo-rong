@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, X } from 'lucide-react'
+import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import {
   ApiError,
   getOrders,
@@ -9,6 +9,8 @@ import {
   type OrderSummary,
 } from '../apiClient.ts'
 import { OrderDetail } from './OrderDetail.tsx'
+import { rootCauseName } from '../rootCauses.ts'
+import { IconTile, MockNotice, issueLook } from '../icons.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -179,9 +181,7 @@ export function Orders({ merchant }: OrdersProps) {
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted-foreground">
-        Dữ liệu mock — chưa phải kết quả đối soát thật
-      </p>
+      <MockNotice />
 
       {loading && (
         <Card role="status" aria-live="polite">
@@ -204,7 +204,7 @@ export function Orders({ merchant }: OrdersProps) {
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
-          <AlertCircle aria-hidden="true" />
+          <WarningCircleIcon weight="bold" aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -308,7 +308,7 @@ export function Orders({ merchant }: OrdersProps) {
                         </SelectItem>
                         {rootCauseOptions.map((code) => (
                           <SelectItem key={code} value={code}>
-                            {code}
+                            {rootCauseName(code)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -368,7 +368,7 @@ export function Orders({ merchant }: OrdersProps) {
                         setApprovalStatusFilter('')
                       }}
                     >
-                      <X className="size-3.5" aria-hidden="true" />
+                      <XIcon weight="bold" className="size-3.5" aria-hidden="true" />
                       Xóa bộ lọc
                     </Button>
                   )}
@@ -455,6 +455,10 @@ export function Orders({ merchant }: OrdersProps) {
                           </TableCell>
                           <TableCell className="whitespace-normal">
                             <span className="font-mono text-xs">
+                              <span className="mb-1 flex items-center gap-2 font-sans text-sm">
+                                <IconTile {...issueLook(order.root_cause_code)} size="sm" />
+                                {rootCauseName(order.root_cause_code)}
+                              </span>
                               {order.root_cause_code}
                             </span>
                             {order.root_cause_code === 'IN_TRANSIT' && (
