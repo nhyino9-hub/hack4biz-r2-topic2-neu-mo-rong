@@ -1,10 +1,15 @@
 import { useId, useState } from 'react'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import type { ApprovalLevel } from '../apiClient.ts'
 import {
   MAKER_CHECKER_THRESHOLD_VND,
   requiresSecondApprover,
   sameApprover,
 } from '../approval.ts'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 export interface ApprovalFormProps {
   amount_vnd: number
@@ -40,9 +45,15 @@ export function ApprovalForm({
 
   if (approval_level === 0 && !policyRequiresSecond) {
     return (
-      <div className="approval-no-action-card" role="status">
-        Không cần hành động — chờ hết hạn
-      </div>
+      <Alert
+        role="status"
+        className="border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-900"
+      >
+        <CheckCircle2 className="text-emerald-700" aria-hidden="true" />
+        <AlertDescription className="font-semibold text-emerald-900">
+          Không cần hành động — chờ hết hạn
+        </AlertDescription>
+      </Alert>
     )
   }
 
@@ -84,17 +95,25 @@ export function ApprovalForm({
   const submitHintId = `${idPrefix}-submit-hint`
 
   return (
-    <div className="approval-form-wrap">
+    <div className="space-y-4">
       {needsSecond && (
-        <div className="maker-checker-warning" role="note">
-          <strong>Yêu cầu Maker–Checker (2 người duyệt độc lập):</strong> Lý do:{' '}
-          {makerCheckerReasonText} (giá trị sai lệch {formatVnd(amount_vnd)}).
-          Cần 2 người duyệt khác nhau xác nhận.
-        </div>
+        <Alert
+          role="note"
+          className="border-amber-300 bg-amber-50 px-4 py-3 text-amber-900"
+        >
+          <AlertTriangle className="text-amber-700" aria-hidden="true" />
+          <AlertDescription className="text-sm text-amber-900">
+            <span>
+              <strong>Yêu cầu Maker–Checker (2 người duyệt độc lập):</strong> Lý
+              do: {makerCheckerReasonText} (giá trị sai lệch{' '}
+              {formatVnd(amount_vnd)}). Cần 2 người duyệt khác nhau xác nhận.
+            </span>
+          </AlertDescription>
+        </Alert>
       )}
 
       <form
-        className="approval-form"
+        className="flex max-w-lg flex-col gap-4"
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
@@ -112,14 +131,17 @@ export function ApprovalForm({
           setApprover2('')
         }}
       >
-        <div className="form-field">
-          <label htmlFor={approver1Id} className="field-label">
+        <div className="space-y-1.5">
+          <Label
+            htmlFor={approver1Id}
+            className="text-xs font-semibold text-muted-foreground"
+          >
             Tên người duyệt 1 <span aria-hidden="true">*</span>
-          </label>
-          <input
+          </Label>
+          <Input
             id={approver1Id}
             type="text"
-            className="filter-input"
+            className="h-9 bg-card"
             required
             placeholder="Ví dụ: Nguyễn Văn A (mock)"
             value={approver1}
@@ -131,14 +153,17 @@ export function ApprovalForm({
         </div>
 
         {needsSecond && (
-          <div className="form-field">
-            <label htmlFor={approver2Id} className="field-label">
+          <div className="space-y-1.5">
+            <Label
+              htmlFor={approver2Id}
+              className="text-xs font-semibold text-muted-foreground"
+            >
               Tên người duyệt 2 <span aria-hidden="true">*</span>
-            </label>
-            <input
+            </Label>
+            <Input
               id={approver2Id}
               type="text"
-              className={`filter-input${isDuplicateApprover ? ' input-invalid' : ''}`}
+              className="h-9 bg-card aria-invalid:bg-destructive/5"
               required
               aria-invalid={isDuplicateApprover}
               aria-describedby={
@@ -152,7 +177,11 @@ export function ApprovalForm({
               }}
             />
             {isDuplicateApprover && (
-              <p id={approver2ErrorId} className="field-error" role="alert">
+              <p
+                id={approver2ErrorId}
+                className="text-xs font-medium text-destructive"
+                role="alert"
+              >
                 Tên người duyệt 2 phải khác Tên người duyệt 1 (không phân biệt
                 chữ hoa/thường).
               </p>
@@ -160,17 +189,16 @@ export function ApprovalForm({
           </div>
         )}
 
-        <div className="approval-actions">
-          <button
+        <div className="space-y-1.5 pt-1">
+          <Button
             type="submit"
-            className="submit-button"
             disabled={!isValid}
             aria-describedby={!isValid ? submitHintId : undefined}
           >
             Ghi nhận phê duyệt (mock)
-          </button>
+          </Button>
           {!isValid && missingRequirements.length > 0 && (
-            <p id={submitHintId} className="section-note submit-hint">
+            <p id={submitHintId} className="text-xs text-muted-foreground">
               Còn thiếu: {missingRequirements.join(', ')}.
             </p>
           )}
@@ -178,22 +206,32 @@ export function ApprovalForm({
       </form>
 
       {justSubmitted && (
-        <p className="approval-success" role="status" aria-live="polite">
-          Đã ghi nhận (mock) — chưa gửi backend
-        </p>
+        <Alert
+          role="status"
+          aria-live="polite"
+          className="border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-emerald-900"
+        >
+          <CheckCircle2 className="text-emerald-700" aria-hidden="true" />
+          <AlertDescription className="font-semibold text-emerald-900">
+            Đã ghi nhận (mock) — chưa gửi backend
+          </AlertDescription>
+        </Alert>
       )}
 
       {records.length > 0 && (
         <div
-          className="approval-local-list"
+          className="space-y-2.5 border-t border-border pt-4"
           aria-label="Danh sách phê duyệt đã ghi nhận cục bộ"
         >
-          <h4 className="approval-list-title">
+          <h4 className="text-xs font-semibold text-muted-foreground">
             Đã ghi nhận trong phiên này ({records.length})
           </h4>
-          <ul className="approval-records">
+          <ul className="space-y-2">
             {records.map((record) => (
-              <li key={record.id} className="approval-record-item">
+              <li
+                key={record.id}
+                className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-sm"
+              >
                 <div>
                   <strong>Người duyệt 1:</strong> {record.approver1}
                   {record.approver2 && (
@@ -203,7 +241,7 @@ export function ApprovalForm({
                     </>
                   )}
                 </div>
-                <span className="mono-text approval-record-time">
+                <span className="font-mono text-xs text-muted-foreground">
                   {record.submittedAt}
                 </span>
               </li>

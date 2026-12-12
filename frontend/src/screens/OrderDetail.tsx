@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, ArrowLeft } from 'lucide-react'
 import {
   ApiError,
   getOrder,
@@ -7,6 +8,19 @@ import {
 } from '../apiClient.ts'
 import { AiBanner } from '../components/AiBanner.tsx'
 import { ApprovalForm } from '../components/ApprovalForm.tsx'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 
@@ -86,222 +100,319 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
     : 0
 
   return (
-    <div className="order-detail-screen">
-      <div className="detail-nav-row">
-        <button type="button" className="back-button" onClick={onBack}>
-          ← Quay lại
-        </button>
-        <p className="mock-notice mock-notice-inline">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button type="button" variant="outline" size="sm" onClick={onBack}>
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Quay lại
+        </Button>
+        <p className="text-xs text-muted-foreground">
           Dữ liệu mock — chưa phải kết quả đối soát thật
         </p>
       </div>
 
       {loading && (
-        <section className="status-box" role="status" aria-live="polite">
-          Đang tải chi tiết đơn hàng {orderId}...
-        </section>
+        <Card role="status" aria-live="polite">
+          <CardContent className="text-sm text-muted-foreground">
+            Đang tải chi tiết đơn hàng {orderId}...
+          </CardContent>
+        </Card>
       )}
 
       {!loading && notFound && (
-        <section className="status-box" role="status">
-          Chưa có dữ liệu mock cho đơn hàng {orderId}.
-        </section>
+        <Card role="status">
+          <CardContent className="text-sm text-muted-foreground">
+            Chưa có dữ liệu mock cho đơn hàng {orderId}.
+          </CardContent>
+        </Card>
       )}
 
       {!loading && error && (
-        <section className="status-box status-error" role="alert">
-          <p>{error}</p>
-          <button
-            type="button"
-            className="retry-button"
-            onClick={() => {
-              setLoading(true)
-              setNotFound(false)
-              setError(null)
-              setRetryCount((n) => n + 1)
-            }}
-          >
-            Thử lại
-          </button>
-        </section>
+        <Alert
+          variant="destructive"
+          className="border-destructive/40 bg-destructive/5"
+        >
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoading(true)
+                setNotFound(false)
+                setError(null)
+                setRetryCount((n) => n + 1)
+              }}
+            >
+              Thử lại
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
 
       {!loading && !notFound && !error && order && (
         <>
-          <section className="detail-card" aria-label="Thông tin chung đơn hàng">
-            <div className="detail-top">
-              <div>
-                <p className="merchant-id">
-                  {order.merchant_id} · {order.order_time}
-                </p>
-                <h2 ref={headingRef} tabIndex={-1} className="merchant-name">
-                  {order.order_id}
-                </h2>
-              </div>
-              <span className="channel-chip">{order.channel_code}</span>
-            </div>
+          <section aria-label="Thông tin chung đơn hàng">
+            <Card>
+              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {order.merchant_id} · {order.order_time}
+                  </p>
+                  <h2
+                    ref={headingRef}
+                    tabIndex={-1}
+                    className="rounded-sm text-xl font-semibold tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  >
+                    {order.order_id}
+                  </h2>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="bg-muted/50 font-mono text-xs font-semibold"
+                >
+                  {order.channel_code}
+                </Badge>
+              </CardHeader>
 
-            <dl className="detail-meta-grid">
-              <div className="detail-meta-item">
-                <dt>Nguyên nhân đối soát</dt>
-                <dd className="mono-text">{order.root_cause_code}</dd>
-                {order.root_cause_code === 'IN_TRANSIT' && (
-                  <dd className="in-transit-note">
-                    Không cần hành động — chờ hết hạn
-                  </dd>
-                )}
-              </div>
-              <div className="detail-meta-item">
-                <dt>Ngày dự kiến chi trả</dt>
-                <dd>{order.expected_payout_date ?? 'Chưa xác định'}</dd>
-              </div>
-              <div className="detail-meta-item">
-                <dt>Giá trị sai lệch mở</dt>
-                <dd className="num-value">
-                  {formatVnd(order.open_exposure_vnd)}
-                </dd>
-              </div>
-              <div className="detail-meta-item">
-                <dt>Cấp phê duyệt</dt>
-                <dd>Cấp {order.approval_level}</dd>
-              </div>
-              <div className="detail-meta-item">
-                <dt>Ảnh hưởng sổ kế toán</dt>
-                <dd>{order.changes_books ? 'Có' : 'Không'}</dd>
-              </div>
-              <div className="detail-meta-item">
-                <dt>Đơn vị phụ trách</dt>
-                <dd>{order.owner_team}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section
-            className="section-card"
-            aria-label="Phân tích thực nhận và chi tiết phí"
-          >
-            <h3 className="section-title">
-              Thực nhận theo hợp đồng &amp; chi tiết phí
-            </h3>
-
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Khoản mục</th>
-                    <th scope="col" className="num-col">
-                      Số tiền (VND)
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>GMV đơn hàng</td>
-                    <td className="num-col">{formatVnd(order.gmv_vnd)}</td>
-                  </tr>
-                  <tr>
-                    <td>Cơ sở tính phí người bán</td>
-                    <td className="num-col">
-                      {formatVnd(order.seller_basis_vnd)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Khách hàng phải trả</td>
-                    <td className="num-col">
-                      {formatVnd(order.customer_payable_vnd)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Phí xử lý thanh toán</td>
-                    <td className="num-col">
-                      {formatVnd(order.fees.processing_fee_vnd)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Phí hoa hồng sàn</td>
-                    <td className="num-col">
-                      {formatVnd(order.fees.commission_vnd)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Thuế khấu trừ tại nguồn</td>
-                    <td className="num-col">
-                      {formatVnd(order.fees.withholding_vnd)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Phí vận chuyển người bán chịu</td>
-                    <td className="num-col">
-                      {formatVnd(order.fees.shipping_merchant_vnd)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Tổng các khoản phí &amp; khấu trừ</td>
-                    <td className="num-col">{formatVnd(totalFeesVnd)}</td>
-                  </tr>
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th scope="row">Thực nhận theo hợp đồng</th>
-                    <td className="num-col">
-                      {formatVnd(order.contractual_net_vnd)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Giá trị sai lệch mở</th>
-                    <td className="num-col">
+              <CardContent>
+                <dl className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-semibold text-muted-foreground">
+                      Nguyên nhân đối soát
+                    </dt>
+                    <dd className="font-mono text-sm font-semibold">
+                      {order.root_cause_code}
+                    </dd>
+                    {order.root_cause_code === 'IN_TRANSIT' && (
+                      <dd className="text-xs font-normal text-muted-foreground">
+                        Không cần hành động — chờ hết hạn
+                      </dd>
+                    )}
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-semibold text-muted-foreground">
+                      Ngày dự kiến chi trả
+                    </dt>
+                    <dd className="text-sm font-semibold">
+                      {order.expected_payout_date ?? 'Chưa xác định'}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-semibold text-muted-foreground">
+                      Giá trị sai lệch mở
+                    </dt>
+                    <dd className="text-sm font-semibold tabular-nums">
                       {formatVnd(order.open_exposure_vnd)}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-semibold text-muted-foreground">
+                      Cấp phê duyệt
+                    </dt>
+                    <dd className="text-sm font-semibold">
+                      Cấp {order.approval_level}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-semibold text-muted-foreground">
+                      Ảnh hưởng sổ kế toán
+                    </dt>
+                    <dd className="text-sm font-semibold">
+                      {order.changes_books ? 'Có' : 'Không'}
+                    </dd>
+                  </div>
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-semibold text-muted-foreground">
+                      Đơn vị phụ trách
+                    </dt>
+                    <dd className="text-sm font-semibold">{order.owner_team}</dd>
+                  </div>
+                </dl>
+              </CardContent>
+            </Card>
           </section>
 
-          <section className="section-card" aria-label="Bảng bằng chứng đối soát">
-            <h3 className="section-title">Bằng chứng đối soát theo nguồn</h3>
+          <section aria-label="Phân tích thực nhận và chi tiết phí">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Thực nhận theo hợp đồng &amp; chi tiết phí
+                  </h3>
+                </CardTitle>
+              </CardHeader>
 
-            {order.evidence.length === 0 ? (
-              <p className="empty-text">
-                Chưa có bản ghi bằng chứng cho đơn hàng này.
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Nguồn</th>
-                      <th scope="col">Mã bản ghi</th>
-                      <th scope="col">Tóm tắt</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {order.evidence.map((item) => (
-                      <tr key={`${item.source}-${item.record_id}`}>
-                        <td>
-                          <span className="channel-chip">
-                            {EVIDENCE_SOURCE_LABEL[item.source] ?? item.source}
-                          </span>
-                        </td>
-                        <td className="mono-text">{item.record_id}</td>
-                        <td>{item.summary}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Khoản mục</TableHead>
+                      <TableHead scope="col" className="text-right">
+                        Số tiền (VND)
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        GMV đơn hàng
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(order.gmv_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        Cơ sở tính phí người bán
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(order.seller_basis_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        Khách hàng phải trả
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(order.customer_payable_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        Phí xử lý thanh toán
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(order.fees.processing_fee_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        Phí hoa hồng sàn
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(order.fees.commission_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        Thuế khấu trừ tại nguồn
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(order.fees.withholding_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        Phí vận chuyển người bán chịu
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(order.fees.shipping_merchant_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="whitespace-normal">
+                        Tổng các khoản phí &amp; khấu trừ
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatVnd(totalFeesVnd)}
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <th scope="row" className="p-2 text-left font-semibold">
+                        Thực nhận theo hợp đồng
+                      </th>
+                      <TableCell className="text-right font-semibold tabular-nums">
+                        {formatVnd(order.contractual_net_vnd)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <th scope="row" className="p-2 text-left font-semibold">
+                        Giá trị sai lệch mở
+                      </th>
+                      <TableCell className="text-right font-semibold tabular-nums">
+                        {formatVnd(order.open_exposure_vnd)}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </CardContent>
+            </Card>
           </section>
 
-          <section className="section-card" aria-label="Đề xuất xử lý">
-            <h3 className="section-title">Đề xuất xử lý</h3>
-            <AiBanner />
-            <ApprovalForm
-              key={order.order_id}
-              amount_vnd={order.open_exposure_vnd}
-              changes_books={order.changes_books}
-              approval_level={order.approval_level}
-            />
+          <section aria-label="Bảng bằng chứng đối soát">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Bằng chứng đối soát theo nguồn
+                  </h3>
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent>
+                {order.evidence.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có bản ghi bằng chứng cho đơn hàng này.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Nguồn</TableHead>
+                        <TableHead scope="col">Mã bản ghi</TableHead>
+                        <TableHead scope="col">Tóm tắt</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {order.evidence.map((item) => (
+                        <TableRow key={`${item.source}-${item.record_id}`}>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className="bg-muted/50 font-mono text-xs font-semibold"
+                            >
+                              {EVIDENCE_SOURCE_LABEL[item.source] ??
+                                item.source}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {item.record_id}
+                          </TableCell>
+                          <TableCell className="whitespace-normal">
+                            {item.summary}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          <section aria-label="Đề xuất xử lý">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">Đề xuất xử lý</h3>
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                <AiBanner />
+                <ApprovalForm
+                  key={order.order_id}
+                  amount_vnd={order.open_exposure_vnd}
+                  changes_books={order.changes_books}
+                  approval_level={order.approval_level}
+                />
+              </CardContent>
+            </Card>
           </section>
         </>
       )}

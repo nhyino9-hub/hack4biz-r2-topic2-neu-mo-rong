@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, X } from 'lucide-react'
 import {
   ApiError,
   getOrders,
@@ -8,6 +9,35 @@ import {
   type OrderSummary,
 } from '../apiClient.ts'
 import { OrderDetail } from './OrderDetail.tsx'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+
+const ALL_FILTER_VALUE = '__all__'
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 
@@ -148,235 +178,311 @@ export function Orders({ merchant }: OrdersProps) {
     approvalStatusFilter.length > 0
 
   return (
-    <div className="orders-screen">
-      <p className="mock-notice">
+    <div className="space-y-4">
+      <p className="text-xs text-muted-foreground">
         Dữ liệu mock — chưa phải kết quả đối soát thật
       </p>
 
       {loading && (
-        <section className="status-box" role="status" aria-live="polite">
-          Đang tải danh sách đơn hàng...
-        </section>
+        <Card role="status" aria-live="polite">
+          <CardContent className="text-sm text-muted-foreground">
+            Đang tải danh sách đơn hàng...
+          </CardContent>
+        </Card>
       )}
 
       {!loading && notFound && (
-        <section className="status-box" role="status">
-          Chưa có dữ liệu mock cho cửa hàng này
-        </section>
+        <Card role="status">
+          <CardContent className="text-sm text-muted-foreground">
+            Chưa có dữ liệu mock cho cửa hàng này
+          </CardContent>
+        </Card>
       )}
 
       {!loading && error && (
-        <section className="status-box status-error" role="alert">
-          <p>{error}</p>
-          <button
-            type="button"
-            className="retry-button"
-            onClick={() => {
-              setLoading(true)
-              setNotFound(false)
-              setError(null)
-              setRetryCount((n) => n + 1)
-            }}
-          >
-            Thử lại
-          </button>
-        </section>
+        <Alert
+          variant="destructive"
+          className="border-destructive/40 bg-destructive/5"
+        >
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoading(true)
+                setNotFound(false)
+                setError(null)
+                setRetryCount((n) => n + 1)
+              }}
+            >
+              Thử lại
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
 
       {!loading && !notFound && !error && (
         <>
-          <section className="section-card" aria-label="Bộ lọc đơn hàng">
-            <div className="filters-grid">
-              <div className="filter-field">
-                <label htmlFor="order-search" className="field-label">
-                  Tìm mã đơn hàng
-                </label>
-                <input
-                  id="order-search"
-                  type="search"
-                  className="filter-input"
-                  placeholder="Ví dụ: ORD-00047"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
+          <section aria-label="Bộ lọc đơn hàng">
+            <Card>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="order-search"
+                      className="text-xs font-semibold text-muted-foreground"
+                    >
+                      Tìm mã đơn hàng
+                    </Label>
+                    <Input
+                      id="order-search"
+                      type="search"
+                      className="h-9 bg-card"
+                      placeholder="Ví dụ: ORD-00047"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
 
-              <div className="filter-field">
-                <label htmlFor="filter-channel" className="field-label">
-                  Kênh bán hàng
-                </label>
-                <select
-                  id="filter-channel"
-                  className="filter-select"
-                  value={channelFilter}
-                  onChange={(e) => setChannelFilter(e.target.value)}
-                >
-                  <option value="">Tất cả kênh</option>
-                  {channelOptions.map((channel) => (
-                    <option key={channel} value={channel}>
-                      {channel}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="filter-channel"
+                      className="text-xs font-semibold text-muted-foreground"
+                    >
+                      Kênh bán hàng
+                    </Label>
+                    <Select
+                      value={channelFilter || ALL_FILTER_VALUE}
+                      onValueChange={(value) =>
+                        setChannelFilter(
+                          value === ALL_FILTER_VALUE ? '' : value,
+                        )
+                      }
+                    >
+                      <SelectTrigger
+                        id="filter-channel"
+                        className="h-9 w-full bg-card"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper" className="max-h-72">
+                        <SelectItem value={ALL_FILTER_VALUE}>
+                          Tất cả kênh
+                        </SelectItem>
+                        {channelOptions.map((channel) => (
+                          <SelectItem key={channel} value={channel}>
+                            {channel}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-              <div className="filter-field">
-                <label htmlFor="filter-root-cause" className="field-label">
-                  Nguyên nhân
-                </label>
-                <select
-                  id="filter-root-cause"
-                  className="filter-select"
-                  value={rootCauseFilter}
-                  onChange={(e) => setRootCauseFilter(e.target.value)}
-                >
-                  <option value="">Tất cả nguyên nhân</option>
-                  {rootCauseOptions.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="filter-root-cause"
+                      className="text-xs font-semibold text-muted-foreground"
+                    >
+                      Nguyên nhân
+                    </Label>
+                    <Select
+                      value={rootCauseFilter || ALL_FILTER_VALUE}
+                      onValueChange={(value) =>
+                        setRootCauseFilter(
+                          value === ALL_FILTER_VALUE ? '' : value,
+                        )
+                      }
+                    >
+                      <SelectTrigger
+                        id="filter-root-cause"
+                        className="h-9 w-full bg-card"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper" className="max-h-72">
+                        <SelectItem value={ALL_FILTER_VALUE}>
+                          Tất cả nguyên nhân
+                        </SelectItem>
+                        {rootCauseOptions.map((code) => (
+                          <SelectItem key={code} value={code}>
+                            {code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-              <div className="filter-field">
-                <label htmlFor="filter-approval-status" className="field-label">
-                  Trạng thái duyệt
-                </label>
-                <select
-                  id="filter-approval-status"
-                  className="filter-select"
-                  value={approvalStatusFilter}
-                  onChange={(e) => setApprovalStatusFilter(e.target.value)}
-                >
-                  <option value="">Tất cả trạng thái</option>
-                  {approvalStatusOptions.map((status) => (
-                    <option key={status} value={status}>
-                      {APPROVAL_STATUS_LABEL[status] ?? status} ({status})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="filter-approval-status"
+                      className="text-xs font-semibold text-muted-foreground"
+                    >
+                      Trạng thái duyệt
+                    </Label>
+                    <Select
+                      value={approvalStatusFilter || ALL_FILTER_VALUE}
+                      onValueChange={(value) =>
+                        setApprovalStatusFilter(
+                          value === ALL_FILTER_VALUE ? '' : value,
+                        )
+                      }
+                    >
+                      <SelectTrigger
+                        id="filter-approval-status"
+                        className="h-9 w-full bg-card"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper" className="max-h-72">
+                        <SelectItem value={ALL_FILTER_VALUE}>
+                          Tất cả trạng thái
+                        </SelectItem>
+                        {approvalStatusOptions.map((status) => (
+                          <SelectItem key={status} value={status}>
+                            {APPROVAL_STATUS_LABEL[status] ?? status} ({status})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
 
-            <div className="filters-footer">
-              <span className="section-note">
-                Hiển thị {intFormatter.format(filteredOrders.length)} /{' '}
-                {intFormatter.format(orders.length)} đơn hàng của{' '}
-                {merchant.merchant_id}
-              </span>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  className="retry-button"
-                  onClick={() => {
-                    setSearchQuery('')
-                    setChannelFilter('')
-                    setRootCauseFilter('')
-                    setApprovalStatusFilter('')
-                  }}
-                >
-                  Xóa bộ lọc
-                </button>
-              )}
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                  <span className="text-xs text-muted-foreground">
+                    Hiển thị {intFormatter.format(filteredOrders.length)} /{' '}
+                    {intFormatter.format(orders.length)} đơn hàng của{' '}
+                    {merchant.merchant_id}
+                  </span>
+                  {hasActiveFilters && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSearchQuery('')
+                        setChannelFilter('')
+                        setRootCauseFilter('')
+                        setApprovalStatusFilter('')
+                      }}
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                      Xóa bộ lọc
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           </section>
 
-          <section className="section-card" aria-label="Danh sách đơn hàng">
-            <div className="section-head">
-              <h3 className="section-title">Hàng đợi đơn hàng</h3>
-              <p className="section-note">
-                Nhấn vào một dòng để xem chi tiết đối soát và bằng chứng đơn
-                hàng.
-              </p>
-            </div>
+          <section aria-label="Danh sách đơn hàng">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">Hàng đợi đơn hàng</h3>
+                </CardTitle>
+                <CardDescription>
+                  Nhấn vào một dòng để xem chi tiết đối soát và bằng chứng đơn
+                  hàng.
+                </CardDescription>
+              </CardHeader>
 
-            {orders.length === 0 ? (
-              <p className="empty-text">
-                Cửa hàng này hiện chưa có đơn hàng nào trong hàng đợi.
-              </p>
-            ) : filteredOrders.length === 0 ? (
-              <p className="empty-text">
-                Không có đơn hàng nào khớp với điều kiện lọc hiện tại.
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table orders-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Mã đơn</th>
-                      <th scope="col">Kênh</th>
-                      <th scope="col">Thời gian đặt</th>
-                      <th scope="col" className="num-col">
-                        Khách phải trả
-                      </th>
-                      <th scope="col">Nguyên nhân</th>
-                      <th scope="col">Ưu tiên</th>
-                      <th scope="col" className="num-col">
-                        Sai lệch mở
-                      </th>
-                      <th scope="col">Cấp duyệt</th>
-                      <th scope="col">Trạng thái duyệt</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredOrders.map((order) => (
-                      <tr
-                        key={order.order_id}
-                        className="clickable-row"
-                        onClick={() => openOrder(order.order_id)}
-                      >
-                        <td>
-                          <button
-                            id={`order-btn-${order.order_id}`}
-                            type="button"
-                            className="order-id-button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openOrder(order.order_id)
-                            }}
-                          >
-                            {order.order_id}
-                          </button>
-                        </td>
-                        <td>
-                          <span className="channel-chip">
-                            {order.channel_code}
-                          </span>
-                        </td>
-                        <td className="nowrap-cell">{order.order_time}</td>
-                        <td className="num-col">
-                          {formatVnd(order.customer_payable_vnd)}
-                        </td>
-                        <td>
-                          <span className="mono-text">
-                            {order.root_cause_code}
-                          </span>
-                          {order.root_cause_code === 'IN_TRANSIT' && (
-                            <div className="in-transit-note">
-                              Không cần hành động — chờ hết hạn
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          {PRIORITY_LABEL[order.priority] ?? order.priority}
-                        </td>
-                        <td className="num-col">
-                          {formatVnd(order.open_exposure_vnd)}
-                        </td>
-                        <td className="nowrap-cell">
-                          Cấp {order.approval_level}
-                        </td>
-                        <td>
-                          {APPROVAL_STATUS_LABEL[order.approval_status] ??
-                            order.approval_status}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+              <CardContent>
+                {orders.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Cửa hàng này hiện chưa có đơn hàng nào trong hàng đợi.
+                  </p>
+                ) : filteredOrders.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Không có đơn hàng nào khớp với điều kiện lọc hiện tại.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Mã đơn</TableHead>
+                        <TableHead scope="col">Kênh</TableHead>
+                        <TableHead scope="col">Thời gian đặt</TableHead>
+                        <TableHead scope="col" className="text-right">
+                          Khách phải trả
+                        </TableHead>
+                        <TableHead scope="col">Nguyên nhân</TableHead>
+                        <TableHead scope="col">Ưu tiên</TableHead>
+                        <TableHead scope="col" className="text-right">
+                          Sai lệch mở
+                        </TableHead>
+                        <TableHead scope="col">Cấp duyệt</TableHead>
+                        <TableHead scope="col">Trạng thái duyệt</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredOrders.map((order) => (
+                        <TableRow
+                          key={order.order_id}
+                          className="cursor-pointer hover:bg-primary/5"
+                          onClick={() => openOrder(order.order_id)}
+                        >
+                          <TableCell>
+                            <Button
+                              id={`order-btn-${order.order_id}`}
+                              type="button"
+                              variant="link"
+                              size="sm"
+                              className="h-auto p-0 font-mono text-xs font-semibold underline"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openOrder(order.order_id)
+                              }}
+                            >
+                              {order.order_id}
+                            </Button>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className="bg-muted/50 font-mono text-xs font-semibold"
+                            >
+                              {order.channel_code}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {order.order_time}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatVnd(order.customer_payable_vnd)}
+                          </TableCell>
+                          <TableCell className="whitespace-normal">
+                            <span className="font-mono text-xs">
+                              {order.root_cause_code}
+                            </span>
+                            {order.root_cause_code === 'IN_TRANSIT' && (
+                              <div className="mt-0.5 text-xs text-muted-foreground">
+                                Không cần hành động — chờ hết hạn
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {PRIORITY_LABEL[order.priority] ?? order.priority}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatVnd(order.open_exposure_vnd)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            Cấp {order.approval_level}
+                          </TableCell>
+                          <TableCell>
+                            {APPROVAL_STATUS_LABEL[order.approval_status] ??
+                              order.approval_status}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
           </section>
         </>
       )}
