@@ -6,3 +6,4 @@ dist
 *.log
 *.mp4
 __pycache__/
+.agent-out/

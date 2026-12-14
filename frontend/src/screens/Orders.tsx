@@ -64,9 +64,10 @@ const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
 
 interface OrdersProps {
   merchant: Merchant
+  initialOrderId?: string
 }
 
-export function Orders({ merchant }: OrdersProps) {
+export function Orders({ merchant, initialOrderId }: OrdersProps) {
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -77,8 +78,10 @@ export function Orders({ merchant }: OrdersProps) {
   const [channelFilter, setChannelFilter] = useState<string>('')
   const [rootCauseFilter, setRootCauseFilter] = useState<string>('')
   const [approvalStatusFilter, setApprovalStatusFilter] = useState<string>('')
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
-  const lastOpenedOrderIdRef = useRef<string | null>(null)
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
+    initialOrderId ?? null,
+  )
+  const lastOpenedOrderIdRef = useRef<string | null>(initialOrderId ?? null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -115,12 +118,12 @@ export function Orders({ merchant }: OrdersProps) {
   }, [merchant.merchant_id, retryCount])
 
   useEffect(() => {
-    if (selectedOrderId !== null) return
+    if (selectedOrderId !== null || loading) return
     const lastId = lastOpenedOrderIdRef.current
     if (!lastId) return
     lastOpenedOrderIdRef.current = null
     document.getElementById(`order-btn-${lastId}`)?.focus()
-  }, [selectedOrderId])
+  }, [selectedOrderId, loading])
 
   const openOrder = (orderId: string) => {
     lastOpenedOrderIdRef.current = orderId

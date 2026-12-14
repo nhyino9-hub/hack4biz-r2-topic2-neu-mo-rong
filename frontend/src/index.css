@@ -6,8 +6,10 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #f8f7f3;
+  --background: #eef6f2;
   --foreground: #171717;
+  --brand: #0e7a5a;
+  --brand-dark: #0a5a43;
   --card: #ffffff;
   --card-foreground: #171717;
   --popover: #ffffff;
@@ -23,7 +25,7 @@
   --destructive: #b42318;
   --border: #e4e1da;
   --input: #d3cfc6;
-  --ring: #c2410c;
+  --ring: #0e7a5a;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -42,6 +44,8 @@
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
@@ -106,4 +110,13 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

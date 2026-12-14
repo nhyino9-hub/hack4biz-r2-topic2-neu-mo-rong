@@ -8,7 +8,9 @@ import {
 } from '../apiClient.ts'
 import { formatVnd, rootCauseName } from '../rootCauses.ts'
 import { AiBanner } from '../components/AiBanner.tsx'
+import { AiAssist } from '../components/AiAssist.tsx'
 import { ApprovalForm } from '../components/ApprovalForm.tsx'
+import { VpbankSuggestion } from '../components/VpbankSuggestion.tsx'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -176,7 +178,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
           </header>
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <Card>
                 <CardHeader>
                   <CardTitle>
@@ -323,9 +325,12 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                 </Table>
                 </div>
               </details>
+
+              <AiAssist key={order.order_id} order={order} />
+              <VpbankSuggestion key={order.order_id} order={order} />
             </div>
 
-            <section aria-label="Đề xuất xử lý" className="space-y-4 lg:sticky lg:top-4">
+            <section aria-label="Đề xuất xử lý" className="min-w-0 space-y-4 lg:sticky lg:top-4">
               <Card>
                 <CardHeader>
                   <CardTitle>
