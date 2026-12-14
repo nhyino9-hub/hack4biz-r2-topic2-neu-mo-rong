@@ -46,24 +46,27 @@ Hiện trạng Backend theo rà soát kho GitHub ngày 13/12: mới xong Stage 1
 
 | Mã | Tầng | Tên tính năng | Người dùng làm gì → Nhận được gì | Luật cứng vs AI/RAG | Hiện trạng code team | Mức độ làm ở Round 2 |
 |---|---|---|---|---|---|---|
-| F-01 | P0 | Nạp và kiểm tra dữ liệu | Nạp file CSV mẫu → biết dòng lỗi, dòng trùng; nạp lại không cộng đúp | Luật 100% | Backend **đã có** chống trùng khi chạy lại (đã có test). Frontend chưa có màn tải file | Sơn làm màn tải file, 1 định dạng mẫu; Thịnh xác nhận API nhận file |
+| F-01 | P0 | Nạp và kiểm tra dữ liệu | Nạp file CSV mẫu → biết dòng lỗi, dòng trùng; nạp lại không cộng đúp | Luật 100% | Backend **đã có** chống trùng khi chạy lại (đã có test). Frontend chưa có màn tải file | Sơn làm màn tải file, 1 định dạng mẫu; Thịnh xác nhận API nhận file. Thịnh chốt định dạng file mẫu và quy tắc xử lý dòng lỗi, thiếu, trùng |
 | F-02 | P0 | Đối soát doanh thu | Chạy đối soát → biết phải nhận, đã nhận, chênh lệch, đang về | Luật 100% | **Đã xong:** 15 bộ test, pass 2.400 đơn / 40 shop và 4 ca demo | Giữ nguyên, nối API |
 | F-03 | P0 | Dashboard và danh sách việc cần làm | Mở trang → thấy việc ưu tiên, lọc theo trạng thái, kênh | Luật 100% | Đã có khung web, đang dùng dữ liệu giả lập | Nối API thật |
 | F-04 | P0 | Chi tiết đơn và hồ sơ xử lý | Mở đơn → thấy bằng chứng, nguyên nhân, trạng thái hồ sơ | Luật 100%. Đơn đang trong hạn bị khóa nút khiếu nại | Đã có khung màn hình, chưa nối API | Làm đủ |
 | F-05 | P0 | AI giải thích và soạn nháp | Bấm hỏi → được giải thích và có nháp khiếu nại, hoàn tiền hoặc chỉnh sổ | Luật đưa số và hành động được phép. AI viết lời | **Chưa có code** | Làm đủ. AI lỗi thì vẫn hiện số liệu |
-| F-06 | P0 | **Mục 6.3: VPBank Alternative** | Xem gợi ý → **luôn** có dịch vụ VPBank gần nhất: MerchantQR, POS/SmartPOS, SoftPOS hoặc EcomPay | Luật chọn dịch vụ và tính phí. RAG trích tài liệu, AI giải thích | **Chưa có.** Nguồn biểu phí đã kiểm chứng ghi tại `04_kiem_chung.md` | Bắt buộc. Nạp biểu phí VPBank hiệu lực **01/08/2026** đó vào RAG |
-| F-07 | P0 | 6.4 Lớp 1: AI chỉ đề xuất | Người dùng quyết định → AI không tự hoàn tiền, sửa sổ hay gửi khiếu nại | Backend không cấp cho AI quyền thực hiện | Chưa có luồng AI và Write APIs | Bắt buộc; Write APIs không cho AI gọi |
+| F-06 | P0 | **Mục 6.3: VPBank Alternative** | Xem gợi ý → **luôn** có dịch vụ VPBank gần nhất: MerchantQR, POS/SmartPOS, SoftPOS hoặc EcomPay | Luật chọn dịch vụ và tính phí. RAG trích tài liệu, AI giải thích | **Chưa có.** Nguồn biểu phí đã kiểm chứng ghi tại `04_kiem_chung.md` | Bắt buộc. Nạp biểu phí VPBank hiệu lực **01/08/2026** đó vào RAG. **Cần kiểm lại với COD và sàn** (xem Mục 2.1 điểm 2) |
+| F-07 | P0 | 6.4 Lớp 1: AI chỉ đề xuất (quy tắc ràng buộc cho mọi tính năng) | Người dùng quyết định → AI không tự hoàn tiền, sửa sổ hay gửi khiếu nại | Backend không cấp cho AI quyền thực hiện | Chưa có luồng AI và Write APIs | Bắt buộc; Write APIs không cho AI gọi |
 | F-08 | P0 | 6.4 Lớp 2: Duyệt 1–2 cấp | Gửi duyệt → đơn trên 1.000.000đ **hoặc** có sửa sổ cần 2 người khác tên duyệt; còn lại 1 cấp | Backend chặn tự duyệt và chặn một người duyệt 2 lần | Có form duyệt trên 1 triệu ở web | **Backend cần làm Write APIs (15–18/12)** |
 | F-09 | P0 | 6.4 Lớp 3: Nhật ký kiểm toán | Xem lịch sử → biết ai làm gì, lúc nào | Chỉ ghi thêm, không sửa, không xóa | Có màn hình web. **Backend cần làm Write APIs (15–18/12)** | Bắt buộc |
 | F-10 | P0 | 6.4 Lớp 4: **Consent Gate** | Bật hoặc tắt đồng ý theo từng mục đích → chỉ chia sẻ khi đang bật | Mặc định tắt, thu hồi được, Backend chặn khi tắt | Có màn hình web. **Backend cần làm Write APIs (15–18/12)** | Bắt buộc |
 | F-11 | P0 | 6.4 Lớp 5: Che thông tin người mua, tách dữ liệu shop | Shop chỉ thấy dữ liệu của mình; thông tin cá nhân người mua được che 100% | Luật ở Backend, theo Luật BVDLCN 91/2025/QH15 | **Đã có** lớp che PII. Đăng nhập tách shop: **Backend cần làm Write APIs (15–18/12)** | Bắt buộc |
-| F-12 | P1 | Theo dõi dòng tiền liên tục | Chọn mốc ngày hoặc nạp sao kê mới → trạng thái tự cập nhật, có cảnh báo | Luật 100%. AI chỉ giải thích khi được hỏi | Chưa có | MVP, mô phỏng |
+| F-21 | P0 (**bổ sung, chờ chốt**) | Báo cáo đối soát theo kỳ | Chọn kỳ → xem báo cáo gồm tổng quan, vấn đề còn tồn, việc đã xử lý | Luật tổng hợp số liệu. AI viết tóm tắt 3 ý | Chưa có | Đề xuất làm vì mentor yêu cầu (MoM 13/12, "AI Report Generation"). Dùng lại luồng AI số 1 nên công nhỏ |
+| F-12 | P1 | Theo dõi dòng tiền liên tục | Chọn mốc ngày hoặc nạp sao kê mới → trạng thái tự cập nhật, có cảnh báo | Luật 100%. AI chỉ giải thích khi được hỏi | Chưa có | MVP, mô phỏng. Làm mốc T2 và T3 trước; nạp sao kê bổ sung là phần cắt đầu tiên |
 | F-13 | P1 | Sức khỏe Dòng tiền | Mở tab → thấy 5 nhóm chỉ số (CS1–CS5) và mức xếp hạng | Luật tính và xếp hạng. AI tóm tắt | Chưa có | MVP |
 | F-14 | P1 | Bản tóm tắt gửi VPBank | Bật đồng ý → xem trước và gửi báo cáo | Luật kiểm soát nội dung và Consent | Chưa có | MVP, **mô phỏng việc gửi** |
-| F-15 | P2 | Dự báo tiền về ngắn hạn | Xem lịch tiền dự kiến → chủ động ngân sách | Luật tính, AI giải thích | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư |
+| F-23 | P1 (**bổ sung, chờ đề bài**) | Lịch tiền về dự kiến (dự báo đơn giản) | Mở trang → thấy các khoản dự kiến về theo ngày hoặc tuần → chủ động ngân sách ngắn hạn | Luật 100%: ngày đặt hoặc giao cộng hạn nhà cung cấp theo ngày làm việc. AI không tham gia | Chưa có. Dùng lại cách tính hạn tiền về đã có ở F-02 | MVP nhỏ. Làm nếu đề bài bắt buộc "Dự báo"; nếu không thì chỉ giữ F-15 ở P2 |
+| F-22 | P2 (cần chốt) | Góc nhìn RM VPBank | RM xem số liệu đã xác minh của các shop mình phụ trách → tư vấn kênh thu | Luật phân quyền theo shop phụ trách | Chưa có | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư. Nâng lên nếu đề bài yêu cầu |
+| F-15 | P2 | Dự báo tiền về nhiều kỳ | Xem lịch tiền dự kiến → chủ động ngân sách | Luật tính, AI giải thích | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư. Bản đơn giản cho ngắn hạn xem F-23 |
 | F-16 | P2 | Tối ưu kênh thanh toán | So sánh các kênh → chọn cách thu tiền phù hợp | Luật tính, RAG tư vấn | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư |
 | F-17 | P2 | Đo hiệu quả thu hồi | Xem báo cáo → biết đã thu về, hoàn trả được bao nhiêu | Luật tính, AI tóm tắt nguyên nhân | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư |
-| F-18 | P2 | Kết nối nhu cầu với VPBank | Chủ shop gửi nhu cầu tư vấn → chuyên viên VPBank liên hệ | Luật kiểm Consent, AI hỗ trợ soạn hồ sơ | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư |
+| F-18 | P2 | Kết nối nhu cầu với VPBank | Chủ shop gửi nhu cầu tư vấn → chuyên viên VPBank liên hệ (gồm hướng vay vốn, thấu chi mà mentor nêu) | Luật kiểm Consent, AI hỗ trợ soạn hồ sơ | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư. Không đề xuất số tiền vay, không chấm điểm tín dụng |
 | F-19 | Future | Kết nối API 24/7, ERP, kế toán | Không cần nạp file thủ công | Luật đồng bộ | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư |
 | F-20 | Future | Mở rộng hộ kinh doanh, F&B | Thêm nhóm khách hàng được phục vụ | Bộ luật riêng theo mô hình | Không làm | Chỉ đưa vào BRD & Slide tầm nhìn đầu tư |
 
@@ -74,6 +77,29 @@ Hiện trạng Backend theo rà soát kho GitHub ngày 13/12: mới xong Stage 1
 - Chỉ nói "tiết kiệm phí" khi đủ biểu phí và điều kiện để so sánh.
 - Không tự đăng ký dịch vụ, không tự chuyển thông tin cho ngân hàng.
 - RAG chỉ tra tài liệu còn hiệu lực, trả lời kèm nguồn; không tìm thấy nguồn thì nói chưa có thông tin, không đoán.
+
+### 2.1 Các điểm cần làm rõ thêm (bổ sung 14/12, sau họp mentor 13/12)
+
+Đây là các chỗ chưa khớp giữa bản đề xuất, dàn ý BRD (`00_dan_y_BRD.md`) và MoM 13/12. Cột "Đề xuất tạm" chỉ là gợi ý để họp 15/12 có cái để chốt.
+
+| # | Chủ đề | Vấn đề | Đề xuất tạm | Người chốt |
+|---|---|---|---|---|
+| 1 | **"Dự báo" có bắt buộc không** | Dàn ý BRD ghi 4 chức năng gồm Dự báo, nhưng F-15 đang ở P2, không code | Chị Gấm kiểm đề bài. Nếu bắt buộc, làm bản đơn giản (lịch tiền về dự kiến theo hạn, chỉ dùng luật) và đưa lên P1 | Chị Gấm, Hải Yến |
+| 2 | **F-06 với COD và sàn** | Cột F-06 ghi "**luôn** có dịch vụ VPBank gần nhất", nhưng dàn ý BRD Mục 11.2 ghi COD và sàn chỉ hỗ trợ bằng chứng | Kiểm lại nguyên văn đề bài Mục 6.3. Với COD và sàn, gợi ý dịch vụ cho phần doanh thu web, quầy, chuyển khoản của shop | Hải Yến, Huy |
+| 3 | **F-12 có quá phức tạp không** | 3 mốc T1/T2/T3 cộng nạp sao kê bổ sung | Làm T2 và T3 trước. Nạp bổ sung là phần cắt đầu tiên | Thịnh |
+| 4 | **F-13: CS3a quá khắt** | Chỉ 1 đơn thu thừa là cả shop xếp "Cần xử lý" | Cân nhắc ngưỡng theo tỷ lệ. Ghi chú trong báo cáo đã có | Chị Gấm, Hải Yến |
+| 5 | **F-16 lệch với dàn ý BRD** | Dàn ý BRD Mục 11.1 mô tả chấm điểm kênh như phần chính, còn F-16 xếp P2 | Giữ F-16 ở P2. Mục 11.1 chỉ trình bày phương pháp | Chị Gấm |
+| 6 | **Vay vốn và thấu chi** | MoM 13/12 ghi "AI Financial Recommendation" là hướng tạo khác biệt. F-18 chưa nói rõ vay vốn. Dữ liệu không có giá vốn, dư nợ | Chỉ ở tầm nhìn: slide và mockup. Không đề xuất số tiền vay, không chấm điểm tín dụng | Hải Yến |  
+| 7 | **F-22 Góc nhìn RM** | Dàn ý BRD có SC-7, đề xuất chưa có | Chưa đưa vào P0. Hỏi lại nếu đề bài yêu cầu | Chị Gấm |
+| 8 | Tạo báo cáo đối soát theo kỳ | Báo cáo tổng quan, vấn đề còn tồn, việc đã xử lý, số liệu khớp Dashboard | F-21 | MCH-018 |
+| 8 | **Ca demo 4 là hộ kinh doanh** | MoM loại hộ kinh doanh khỏi Pilot, nhưng ORD-01646 thuộc MCH-030 (hộ) | Ghi rõ trong BRD là ca kiểm thử luật 2 người duyệt, không phải khách Pilot | Chị Gấm |
+| 9 | **Thêm F-21 vào P0** | Mentor yêu cầu báo cáo đối soát | Thêm vào P0 nếu Huy và Sơn xác nhận công nhỏ | Cả nhóm |
+| 10 | **Một số dòng gộp nhiều việc** | F-02 gộp tính tiền, phân loại, xếp ưu tiên. F-05 gộp giải thích, soạn nháp. F-11 gộp che thông tin người mua và đăng nhập tách shop. F-07 là ràng buộc hơn là tính năng | Giữ nguyên bảng. Khi viết BRD thì tách thành use case riêng | Chị Gấm |
+| 11 | **Chưa có "Done khi" cho từng tính năng** | Cột "Mức độ làm" chưa nói xong thì kiểm bằng gì | Sau họp 15/12, viết user story và tiêu chí nghiệm thu (Cho trước – Khi – Thì) cho P0 vào BRD Mục 8 | Chị Gấm |
+| 12 | **F-01 chưa có định dạng file mẫu** | MoM mục 2.3 hỏi cách xử lý dòng thiếu, trùng, sai định dạng | Thịnh chốt định dạng mẫu và quy tắc xử lý dòng lỗi | Thịnh |
+
+
+**Đã áp dụng vào bảng tính năng (14/12):** thêm F-21 (báo cáo đối soát, P0 chờ chốt), F-22 (góc nhìn RM, P2 cần chốt) và F-23 (lịch tiền về dự kiến, P1 chờ đề bài); F-07 ghi rõ là quy tắc ràng buộc; F-12 ghi thứ tự cắt khi trễ; F-15 đổi thành dự báo nhiều kỳ; F-18 nêu rõ hướng vay vốn và thấu chi kèm giới hạn; F-01 và F-06 ghi việc cần kiểm lại. Hành trình người dùng (Mục 5) có thêm F-21 và F-23.
 
 **Ghi chú cho BA: ánh xạ với `00_dan_y_BRD.md`**
 
@@ -162,6 +188,17 @@ Chị Gấm điền mã nỗi đau (ND-01..12) và nguyên tắc (P-01..09) cho 
 Độ ổn định và xu hướng nhiều tháng để sang P2, vì chưa xác nhận dữ liệu đủ dài. Thịnh kiểm tra dữ liệu có đủ để tách tiền phi doanh thu và chạy thử trên 40 shop.
 
 **AI tóm tắt 3 ý:** đang có chuyện gì, vì sao đáng quan tâm, nên xử lý gì trước. AI chỉ nhận các chỉ số đã tính.
+
+### P1.3. Lịch tiền về dự kiến (F-23, dự báo đơn giản)
+
+*Chờ xác nhận đề bài có bắt buộc "Dự báo" hay không (Mục 2.1 điểm 1).*
+
+- **Cách tính:** với mỗi đơn chưa có tiền về, ngày dự kiến = ngày đặt hoặc giao cộng hạn của nhà cung cấp theo ngày làm việc, cộng ân hạn. Dùng đúng công thức hạn tiền về đã có ở F-02, không thêm luật mới.
+- **Hiển thị:** tổng tiền dự kiến về theo ngày hoặc tuần; đơn đã quá hạn tách riêng, không tính vào "dự kiến".
+- **Điều kiện đạt:** không báo "dự kiến về" cho đơn đã có dòng tiền xác nhận; ORD-02186 nằm trong lịch dự kiến, không bị coi là mất; AI không tham gia.
+- **Ngoài phạm vi:** dự báo nhiều kỳ dựa trên lịch sử (F-15, P2).
+- **Nếu trễ:** bỏ, chỉ giữ F-15 ở P2.
+
 
 ### Bản tóm tắt gửi VPBank
 
