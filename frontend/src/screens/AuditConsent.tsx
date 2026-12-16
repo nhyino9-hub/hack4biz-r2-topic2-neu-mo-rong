@@ -1,4 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  CircleAlert,
+  CircleCheck,
+  Lock,
+  ShieldCheck,
+  ShieldOff,
+  TriangleAlert,
+} from 'lucide-react'
 import {
   ApiError,
   getAuditLogs,
@@ -8,11 +16,76 @@ import {
   type Merchant,
   type MerchantConsent,
 } from '../apiClient.ts'
+import {
+  resolveConsent,
+  writeConsent,
+  type ConsentPurposeKey,
+  type ConsentState,
+} from '../consent.ts'
+import { MockNotice } from '@/components/MockNotice'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 
 const CONSENT_STATUS_LABEL: Record<ConsentStatus, string> = {
   GRANTED: 'Đã cấp phép (GRANTED)',
   PENDING: 'Chờ xác nhận (PENDING)',
   REVOKED: 'Đã thu hồi (REVOKED)',
+}
+
+const CONSENT_STATUS_BADGE_CLASS: Record<ConsentStatus, string> = {
+  GRANTED: 'border-emerald-200 bg-emerald-100 text-emerald-900',
+  PENDING: 'border-amber-200 bg-amber-100 text-amber-900',
+  REVOKED: 'border-red-200 bg-red-100 text-red-900',
+}
+
+interface ConsentPurposeConfig {
+  key: ConsentPurposeKey
+  label: string
+  description: string
+}
+
+const CONSENT_PURPOSES: readonly ConsentPurposeConfig[] = [
+  {
+    key: 'vpbank_sharing',
+    label: 'Chia sẻ tóm tắt dòng tiền cho VPBank để cân nhắc hạn mức/ngân sách',
+    description:
+      'Chỉ chia sẻ báo cáo tổng hợp đã đối soát (không gồm thông tin cá nhân người mua hay danh sách giao dịch chi tiết).',
+  },
+  {
+    key: 'ai_explanation',
+    label: 'Cho AI đọc số liệu đã đối soát để giải thích',
+    description:
+      'AI chỉ nhận số liệu tổng hợp đã tính bằng luật để giải thích và soạn nháp — không tự thực thi hành động.',
+  },
+]
+
+interface LocalAuditEntry extends AuditLogEntry {
+  id: string
+  isLocal: true
+}
+
+// Preserve local (unsaved) audit rows across screen switches in the current session.
+const sessionLocalAuditByMerchant = new Map<string, LocalAuditEntry[]>()
+
+function getLocalAudits(merchantId: string): LocalAuditEntry[] {
+  return sessionLocalAuditByMerchant.get(merchantId) ?? []
+}
+
+function appendLocalAudit(
+  merchantId: string,
+  entry: LocalAuditEntry,
+): LocalAuditEntry[] {
+  const next = [entry, ...getLocalAudits(merchantId)]
+  sessionLocalAuditByMerchant.set(merchantId, next)
+  return next
 }
 
 interface AuditConsentProps {
@@ -31,6 +104,23 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   const [loading, setLoading] = useState<boolean>(true)
   const [retryCount, setRetryCount] = useState<number>(0)
 
+  const [purposeState, setPurposeState] = useState<ConsentState>({
+    vpbank_sharing: false,
+    ai_explanation: false,
+  })
+  const [pendingConfirmKey, setPendingConfirmKey] =
+    useState<ConsentPurposeKey | null>(null)
+  const [localAuditLogs, setLocalAuditLogs] = useState<LocalAuditEntry[]>(() =>
+    getLocalAudits(merchant.merchant_id),
+  )
+  const confirmButtonRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (pendingConfirmKey !== null) {
+      confirmButtonRef.current?.focus()
+    }
+  }, [pendingConfirmKey])
+
   useEffect(() => {
     const controller = new AbortController()
 
@@ -41,7 +131,10 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
       .then(([consentResult, logsResult]) => {
         if (controller.signal.aborted) return
 
+        let fetchedConsent: MerchantConsent | null = null
+
         if (consentResult.status === 'fulfilled') {
+          fetchedConsent = consentResult.value
           setConsent(consentResult.value)
           setConsentNotFound(false)
           setConsentError(null)
@@ -60,6 +153,8 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
             )
           }
         }
+
+        setPurposeState(resolveConsent(merchant.merchant_id, fetchedConsent))
 
         if (logsResult.status === 'fulfilled') {
           setAuditLogs(logsResult.value)
@@ -91,6 +186,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   }, [merchant.merchant_id, retryCount])
 
   const bothNotFound = consentNotFound && logsNotFound
+  const isApiConsentRevoked = consent?.status === 'REVOKED'
 
   const handleRetry = () => {
     setLoading(true)
@@ -101,169 +197,547 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
     setRetryCount((n) => n + 1)
   }
 
+  const recordConsentAudit = (action: string) => {
+    const now = new Date()
+    const entry: LocalAuditEntry = {
+      id: `local-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+      at: now.toISOString(),
+      actor:
+        consent?.representative_name ?? 'Đại diện cửa hàng (phiên hiện tại)',
+      action,
+      order_id: 'CONSENT',
+      source_record_ids: [],
+      isLocal: true,
+    }
+    setLocalAuditLogs(appendLocalAudit(merchant.merchant_id, entry))
+  }
+
+  const focusConsentSwitch = (purposeKey: ConsentPurposeKey) => {
+    document.getElementById(`consent-switch-${purposeKey}`)?.focus()
+  }
+
+  const handleToggleRequest = (purposeKey: ConsentPurposeKey) => {
+    if (isApiConsentRevoked) return
+    const currentlyOn = purposeState[purposeKey]
+    if (!currentlyOn) {
+      if (pendingConfirmKey === purposeKey) {
+        confirmButtonRef.current?.focus()
+      } else {
+        setPendingConfirmKey(purposeKey)
+      }
+      return
+    }
+    handleRevoke(purposeKey)
+  }
+
+  const handleConfirmEnable = (purposeKey: ConsentPurposeKey) => {
+    if (isApiConsentRevoked) return
+    const purpose = CONSENT_PURPOSES.find((p) => p.key === purposeKey)
+    if (!purpose) return
+    const nextState: ConsentState = {
+      ...purposeState,
+      [purposeKey]: true,
+    }
+    setPurposeState(nextState)
+    writeConsent(merchant.merchant_id, nextState)
+    setPendingConfirmKey(null)
+    recordConsentAudit(`Bật đồng ý: ${purpose.label}`)
+    focusConsentSwitch(purposeKey)
+  }
+
+  const handleCancelConfirm = (purposeKey: ConsentPurposeKey) => {
+    setPendingConfirmKey(null)
+    focusConsentSwitch(purposeKey)
+  }
+
+  const handleRevoke = (purposeKey: ConsentPurposeKey) => {
+    const purpose = CONSENT_PURPOSES.find((p) => p.key === purposeKey)
+    if (!purpose) return
+    const nextState: ConsentState = {
+      ...purposeState,
+      [purposeKey]: false,
+    }
+    setPurposeState(nextState)
+    writeConsent(merchant.merchant_id, nextState)
+    setPendingConfirmKey((prev) => (prev === purposeKey ? null : prev))
+    recordConsentAudit(`Thu hồi đồng ý: ${purpose.label}`)
+    focusConsentSwitch(purposeKey)
+  }
+
+  const totalAuditCount = localAuditLogs.length + auditLogs.length
+
   return (
-    <div className="audit-consent-screen">
-      <p className="mock-notice">
-        Dữ liệu mock — chưa phải kết quả đối soát thật
-      </p>
+    <div className="space-y-4">
+      <MockNotice />
 
       {loading && (
-        <section className="status-box" role="status" aria-live="polite">
-          Đang tải nhật ký kiểm toán và trạng thái đồng ý của{' '}
-          {merchant.merchant_id}...
-        </section>
+        <Card role="status" aria-live="polite">
+          <CardContent className="text-sm text-muted-foreground">
+            Đang tải nhật ký kiểm toán và trạng thái đồng ý của{' '}
+            {merchant.merchant_id}...
+          </CardContent>
+        </Card>
       )}
 
       {!loading && bothNotFound && (
-        <section className="status-box" role="status">
-          Chưa có dữ liệu mock cho cửa hàng này
-        </section>
+        <Card role="status">
+          <CardContent className="text-sm text-muted-foreground">
+            Chưa có dữ liệu mock cho cửa hàng này
+          </CardContent>
+        </Card>
       )}
 
       {!loading && !bothNotFound && (
         <>
-          <section
-            className="section-card"
-            aria-label="Đồng ý chia sẻ dữ liệu doanh thu"
-          >
-            <div className="section-head">
-              <h3 className="section-title">
-                Đồng ý chia sẻ dữ liệu ({merchant.merchant_id})
-              </h3>
-            </div>
-
-            {consentNotFound && (
-              <p className="empty-text">
-                Chưa có dữ liệu mock cho cửa hàng này
-              </p>
-            )}
-
-            {consentError && (
-              <div className="status-box status-error" role="alert">
-                <p>{consentError}</p>
-                <button
-                  type="button"
-                  className="retry-button"
-                  onClick={handleRetry}
-                >
-                  Thử lại
-                </button>
-              </div>
-            )}
-
-            {!consentNotFound && !consentError && consent && (
-              <>
-                <div
-                  className={`consent-lending-notice${
-                    consent.status === 'GRANTED'
-                      ? ' consent-lending-notice-granted'
-                      : ''
-                  }`}
-                  role="note"
-                >
-                  {consent.status === 'GRANTED'
-                    ? 'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.'
-                    : 'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).'}
+          {/* Per-Purpose Consent Gate Controls (F-10) */}
+          <section aria-label="Bật tắt đồng ý theo mục đích">
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2">
+                    <ShieldCheck
+                      className="size-4 shrink-0 text-[#0e7a5a]"
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-base font-semibold text-[#12231d]">
+                      Quản lý đồng ý theo mục đích (Consent Gate)
+                    </h3>
+                  </CardTitle>
+                  <Badge
+                    variant="outline"
+                    className="border-amber-200 bg-amber-50 text-amber-900"
+                  >
+                    Lưu cục bộ — chưa lưu Backend
+                  </Badge>
                 </div>
+                <CardDescription>
+                  Mặc định tắt cho đến khi cửa hàng xác nhận đồng ý theo từng mục
+                  đích cụ thể. Có thể thu hồi bất kỳ lúc nào.
+                </CardDescription>
+              </CardHeader>
 
-                <dl className="detail-meta-grid consent-meta-grid">
-                  <div className="detail-meta-item">
-                    <dt>Trạng thái đồng ý</dt>
-                    <dd>
-                      <span
-                        className={`consent-badge consent-badge-${consent.status.toLowerCase()}`}
-                      >
-                        {CONSENT_STATUS_LABEL[consent.status] ?? consent.status}
-                      </span>
-                    </dd>
-                  </div>
-                  <div className="detail-meta-item">
-                    <dt>Người đại diện</dt>
-                    <dd>{consent.representative_name}</dd>
-                  </div>
-                  <div className="detail-meta-item">
-                    <dt>Thời điểm ghi nhận</dt>
-                    <dd className="mono-text">{consent.at}</dd>
-                  </div>
-                  <div className="detail-meta-item consent-purpose-item">
-                    <dt>Mục đích sử dụng dữ liệu</dt>
-                    <dd>{consent.purpose}</dd>
-                  </div>
-                </dl>
-              </>
-            )}
+              <CardContent className="space-y-3">
+                {isApiConsentRevoked && (
+                  <Alert
+                    role="note"
+                    className="border-red-300 bg-red-50 px-4 py-3 text-red-900"
+                  >
+                    <ShieldOff className="text-red-700" aria-hidden="true" />
+                    <AlertDescription
+                      id="consent-revoked-note"
+                      className="text-sm font-medium text-red-900"
+                    >
+                      Bản ghi đồng ý đã bị thu hồi phía hệ thống — cần ký lại.
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {CONSENT_PURPOSES.map((purpose) => {
+                  const isOn = !isApiConsentRevoked && purposeState[purpose.key]
+                  const isConfirming =
+                    !isApiConsentRevoked && pendingConfirmKey === purpose.key
+                  const labelId = `consent-purpose-label-${purpose.key}`
+                  const descId = `consent-purpose-desc-${purpose.key}`
+
+                  return (
+                    <div
+                      key={purpose.key}
+                      className="space-y-3 rounded-[12px] border border-[#e3ede8] bg-[#f9fcfb] p-4"
+                    >
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p
+                            id={labelId}
+                            className="text-sm font-semibold text-[#12231d]"
+                          >
+                            {purpose.label}
+                          </p>
+                          <p
+                            id={descId}
+                            className="text-xs leading-relaxed text-[#6b7a74]"
+                          >
+                            {purpose.description}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              isOn
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : 'bg-[#eef2f0] text-[#455650]'
+                            }`}
+                          >
+                            {isOn ? (
+                              <CircleCheck
+                                className="size-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <ShieldOff
+                                className="size-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {isOn ? 'Đang bật' : 'Đang tắt'}
+                          </span>
+
+                          <button
+                            id={`consent-switch-${purpose.key}`}
+                            type="button"
+                            role="switch"
+                            aria-checked={isOn}
+                            aria-labelledby={labelId}
+                            aria-describedby={
+                              isApiConsentRevoked
+                                ? `${descId} consent-revoked-note`
+                                : descId
+                            }
+                            disabled={isApiConsentRevoked}
+                            aria-disabled={isApiConsentRevoked || undefined}
+                            onClick={() => handleToggleRequest(purpose.key)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e7a5a] ${
+                              isApiConsentRevoked
+                                ? 'cursor-not-allowed bg-[#c8d2ce] opacity-60'
+                                : isOn
+                                  ? 'cursor-pointer bg-[#0e7a5a]'
+                                  : 'cursor-pointer bg-[#8a9a94]'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none inline-block size-5 rounded-full bg-white shadow transition-transform ${
+                                isOn ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+
+                          {isOn && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="rounded-full border-red-200 text-red-800 hover:bg-red-50 hover:text-red-900"
+                              onClick={() => handleRevoke(purpose.key)}
+                            >
+                              Thu hồi
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isConfirming && (
+                        <div
+                          role="region"
+                          aria-label={`Xác nhận bật đồng ý: ${purpose.label}`}
+                          className="space-y-3 rounded-lg border border-[#bfe3d4] bg-white p-3.5"
+                        >
+                          <div className="flex items-start gap-2 text-sm text-[#12231d]">
+                            <Lock
+                              className="mt-0.5 size-4 shrink-0 text-[#0e7a5a]"
+                              aria-hidden="true"
+                            />
+                            <p>
+                              Xác nhận bật đồng ý cho mục đích{' '}
+                              <strong className="font-semibold">
+                                &ldquo;{purpose.label}&rdquo;
+                              </strong>
+                              ? Thao tác này sẽ được ghi nhận vào nhật ký kiểm
+                              toán (chưa lưu Backend) và bạn có thể bấm{' '}
+                              <strong className="font-semibold">Thu hồi</strong>{' '}
+                              bất cứ lúc nào.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              ref={confirmButtonRef}
+                              type="button"
+                              size="sm"
+                              className="rounded-full bg-[#0e7a5a] px-4 text-white hover:bg-[#0a5a43]"
+                              onClick={() => handleConfirmEnable(purpose.key)}
+                            >
+                              Xác nhận bật đồng ý
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="rounded-full"
+                              onClick={() => handleCancelConfirm(purpose.key)}
+                            >
+                              Hủy
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </CardContent>
+            </Card>
           </section>
 
-          <section className="section-card" aria-label="Nhật ký kiểm toán">
-            <div className="section-head">
-              <h3 className="section-title">Nhật ký kiểm toán (Audit timeline)</h3>
-              <p className="section-note">
-                Lịch sử thao tác đối soát, phê duyệt và mã bản ghi nguồn liên
-                quan.
-              </p>
-            </div>
+          {/* Existing Read-Only API Consent Record */}
+          <section aria-label="Đồng ý chia sẻ dữ liệu doanh thu">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Hồ sơ đồng ý từ hệ thống ({merchant.merchant_id})
+                  </h3>
+                </CardTitle>
+              </CardHeader>
 
-            {logsNotFound && (
-              <p className="empty-text">
-                Chưa có dữ liệu mock cho cửa hàng này
-              </p>
-            )}
+              <CardContent className="space-y-4">
+                {consentNotFound && (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có dữ liệu mock cho cửa hàng này
+                  </p>
+                )}
 
-            {logsError && (
-              <div className="status-box status-error" role="alert">
-                <p>{logsError}</p>
-                <button
-                  type="button"
-                  className="retry-button"
-                  onClick={handleRetry}
-                >
-                  Thử lại
-                </button>
-              </div>
-            )}
-
-            {!logsNotFound && !logsError && auditLogs.length === 0 && (
-              <p className="empty-text">
-                Chưa có bản ghi nhật ký kiểm toán nào cho cửa hàng này.
-              </p>
-            )}
-
-            {!logsNotFound && !logsError && auditLogs.length > 0 && (
-              <ol className="audit-timeline">
-                {auditLogs.map((entry, idx) => (
-                  <li
-                    key={`${entry.at}-${entry.order_id}-${idx}`}
-                    className="audit-timeline-item"
+                {consentError && (
+                  <Alert
+                    variant="destructive"
+                    className="border-destructive/40 bg-destructive/5"
                   >
-                    <div className="audit-timeline-header">
-                      <span className="mono-text audit-time">{entry.at}</span>
-                      <span className="channel-chip">{entry.order_id}</span>
-                    </div>
-                    <p className="audit-action">{entry.action}</p>
-                    <p className="audit-actor">
-                      Người thực hiện: <strong>{entry.actor}</strong>
-                    </p>
-                    {entry.source_record_ids.length > 0 && (
-                      <div className="audit-sources">
-                        <span className="audit-sources-label">
-                          Bản ghi nguồn:
-                        </span>
-                        <ul
-                          className="channel-list"
-                          aria-label={`Bản ghi nguồn của ${entry.order_id}`}
-                        >
-                          {entry.source_record_ids.map((recordId) => (
-                            <li key={recordId} className="channel-chip">
-                              {recordId}
-                            </li>
-                          ))}
-                        </ul>
+                    <CircleAlert aria-hidden="true" />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                      <span>{consentError}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleRetry}
+                      >
+                        Thử lại
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {!consentNotFound && !consentError && consent && (
+                  <>
+                    <Alert
+                      role="note"
+                      className={
+                        consent.status === 'GRANTED'
+                          ? 'border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-900'
+                          : 'border-amber-300 bg-amber-50 px-4 py-3 text-amber-900'
+                      }
+                    >
+                      {consent.status === 'GRANTED' ? (
+                        <CircleCheck
+                          className="text-emerald-700"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <TriangleAlert
+                          className="text-amber-700"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <AlertDescription
+                        className={
+                          consent.status === 'GRANTED'
+                            ? 'text-sm font-medium text-emerald-900'
+                            : 'text-sm font-medium text-amber-900'
+                        }
+                      >
+                        {consent.status === 'GRANTED'
+                          ? 'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.'
+                          : 'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).'}
+                      </AlertDescription>
+                    </Alert>
+
+                    <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="space-y-1">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Trạng thái đồng ý
+                        </dt>
+                        <dd>
+                          <Badge
+                            variant="outline"
+                            className={
+                              CONSENT_STATUS_BADGE_CLASS[consent.status] ?? ''
+                            }
+                          >
+                            {CONSENT_STATUS_LABEL[consent.status] ??
+                              consent.status}
+                          </Badge>
+                        </dd>
                       </div>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Người đại diện
+                        </dt>
+                        <dd className="text-sm font-semibold">
+                          {consent.representative_name}
+                        </dd>
+                      </div>
+                      <div className="space-y-0.5">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Thời điểm ghi nhận
+                        </dt>
+                        <dd className="font-mono text-xs font-semibold">
+                          {consent.at}
+                        </dd>
+                      </div>
+                      <div className="space-y-0.5 sm:col-span-2 lg:col-span-3">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Mục đích sử dụng dữ liệu
+                        </dt>
+                        <dd className="text-sm font-semibold">
+                          {consent.purpose}
+                        </dd>
+                      </div>
+                    </dl>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Audit Timeline (Local Consent Rows on Top + Existing Read-Only API Rows) */}
+          <section aria-label="Nhật ký kiểm toán">
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3 className="text-base font-semibold">
+                    Nhật ký kiểm toán (Audit timeline)
+                  </h3>
+                </CardTitle>
+                <CardDescription>
+                  Lịch sử thao tác đối soát, phê duyệt, bật/thu hồi đồng ý và mã
+                  bản ghi nguồn liên quan.
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="space-y-3">
+                {logsError && (
+                  <Alert
+                    variant="destructive"
+                    className="border-destructive/40 bg-destructive/5"
+                  >
+                    <CircleAlert aria-hidden="true" />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                      <span>{logsError}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleRetry}
+                      >
+                        Thử lại
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {logsNotFound && localAuditLogs.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có dữ liệu mock cho cửa hàng này
+                  </p>
+                )}
+
+                {!logsNotFound && !logsError && totalAuditCount === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có bản ghi nhật ký kiểm toán nào cho cửa hàng này.
+                  </p>
+                )}
+
+                {totalAuditCount > 0 && (
+                  <ol className="flex flex-col gap-3 border-l-2 border-border pl-4">
+                    {localAuditLogs.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/70 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {entry.at}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className="border-amber-300 bg-amber-100 text-xs font-semibold text-amber-950"
+                            >
+                              chưa lưu Backend
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className="bg-card font-mono text-xs font-semibold"
+                            >
+                              {entry.order_id}
+                            </Badge>
+                          </div>
+                        </div>
+                        <p className="text-sm font-semibold text-foreground">
+                          {entry.action}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Người thực hiện:{' '}
+                          <strong className="font-semibold text-foreground">
+                            {entry.actor}
+                          </strong>
+                        </p>
+                      </li>
+                    ))}
+
+                    {!logsNotFound &&
+                      !logsError &&
+                      auditLogs.map((entry, idx) => (
+                        <li
+                          key={`${entry.at}-${entry.order_id}-${idx}`}
+                          className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {entry.at}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className="bg-card font-mono text-xs font-semibold"
+                            >
+                              {entry.order_id}
+                            </Badge>
+                          </div>
+                          <p className="text-sm font-semibold text-foreground">
+                            {entry.action}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Người thực hiện:{' '}
+                            <strong className="font-semibold text-foreground">
+                              {entry.actor}
+                            </strong>
+                          </p>
+                          {entry.source_record_ids.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <span className="text-xs font-semibold text-muted-foreground">
+                                Bản ghi nguồn:
+                              </span>
+                              <ul
+                                className="flex flex-wrap gap-1.5"
+                                aria-label={`Bản ghi nguồn của ${entry.order_id}`}
+                              >
+                                {entry.source_record_ids.map((recordId) => (
+                                  <li key={recordId}>
+                                    <Badge
+                                      variant="outline"
+                                      className="bg-card font-mono text-xs font-semibold"
+                                    >
+                                      {recordId}
+                                    </Badge>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                  </ol>
+                )}
+              </CardContent>
+            </Card>
           </section>
         </>
       )}

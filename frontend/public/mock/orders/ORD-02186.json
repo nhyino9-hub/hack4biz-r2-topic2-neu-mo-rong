@@ -2,18 +2,18 @@
   "order_id": "ORD-02186",
   "merchant_id": "MCH-018",
   "channel_code": "WEB",
-  "order_time": "2026-11-21T14:30:00+07:00",
-  "gmv_vnd": 140000,
-  "seller_basis_vnd": 134000,
+  "order_time": "2026-11-21T18:58:13+07:00",
+  "gmv_vnd": 119000,
+  "seller_basis_vnd": 119000,
   "customer_payable_vnd": 134000,
   "fees": {
-    "processing_fee_vnd": 2680,
+    "processing_fee_vnd": 13010,
     "commission_vnd": 0,
     "withholding_vnd": 0,
-    "shipping_merchant_vnd": 10000
+    "shipping_merchant_vnd": 0
   },
-  "contractual_net_vnd": 121320,
-  "expected_payout_date": "2026-11-24",
+  "contractual_net_vnd": 120990,
+  "expected_payout_date": "2026-12-02",
   "root_cause_code": "IN_TRANSIT",
   "open_exposure_vnd": 0,
   "approval_level": 0,
@@ -22,23 +22,25 @@
   "evidence": [
     {
       "source": "OMS",
-      "record_id": "OMS-20261121-02186",
-      "summary": "Đơn WEB đã xác nhận và đang trong quá trình giao hàng; khách phải trả 134.000 ₫."
+      "record_id": "ORD-02186",
+      "summary": "Đơn WEB giao ngày 2026-11-22; khách phải trả 134.000 ₫."
     },
     {
       "source": "Payment",
-      "record_id": "PAY-1121-51860",
-      "summary": "Cổng thanh toán đã thu 134.000 ₫, đang trong chu kỳ đối soát tiêu chuẩn T+3."
+      "record_id": "PAY-002183",
+      "summary": "GHTK thu hộ COD 134.000 ₫, trạng thái collected_by_carrier.",
+      "amount_vnd": 134000
     },
     {
       "source": "COD",
-      "record_id": "COD-NA-02186",
-      "summary": "Không áp dụng thu hộ COD; phí vận chuyển người bán chịu dự kiến 10.000 ₫."
+      "record_id": "SHP-000136",
+      "summary": "Vận đơn GHTK00000036, phí hãng 13.010 ₫; hạn nộp 2026-12-02, ân hạn đến 2026-12-03.",
+      "amount_vnd": 120990
     },
     {
-      "source": "Settlement",
-      "record_id": "STL-PENDING-02186",
-      "summary": "Chưa đến kỳ chốt bảng kê; dự kiến chi trả 121.320 ₫ vào ngày 2026-11-24."
+      "source": "GL",
+      "record_id": "JNL-02186",
+      "summary": "Công nợ còn mở 120.990 ₫, trong thời hạn."
     }
   ]
 }

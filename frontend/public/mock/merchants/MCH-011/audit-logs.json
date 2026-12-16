@@ -2,13 +2,15 @@
   {
     "at": "2026-09-17T10:15:00+07:00",
     "actor": "Phạm Thị D (mock)",
-    "action": "Lập đề xuất hoàn tiền và điều chỉnh sổ kế toán cho đơn hủy chưa hoàn (cấp 2)",
+    "action": "Lập đề xuất hoàn lần thu trùng TXN-000363 và ghi nhận TK 3387 (cấp 2)",
     "order_id": "ORD-00373",
     "source_record_ids": [
-      "OMS-20260914-00373",
-      "RFD-PENDING-00373",
-      "GL-202609-1180",
-      "TKT-2026-1422"
+      "ORD-00373",
+      "PAY-000368",
+      "PAY-000369",
+      "STL-00203",
+      "BNK-000512",
+      "JNL-00373"
     ]
   },
   {

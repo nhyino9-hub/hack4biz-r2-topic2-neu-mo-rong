@@ -87,6 +87,8 @@ export interface OrderEvidence {
   source: EvidenceSource
   record_id: string
   summary: string
+  amount_vnd?: number
+  mismatch?: boolean
 }
 
 export interface OrderDetail {
