@@ -9,16 +9,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import {
-  ApiError,
-  getDashboard,
-  isLiveApiMode,
-  type AgeingBucket,
-  type BusinessType,
-  type Merchant,
-  type MerchantDashboard,
-  type NonRevenueCreditKind,
-} from '../apiClient.ts'
+import { ApiError } from '@/application/errors'
+import { useRevenueRepository } from '@/di/context'
+import type {
+  AgeingBucket,
+  BusinessType,
+  Merchant,
+  MerchantDashboard,
+  NonRevenueCreditKind,
+} from '@/domain/types'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -88,6 +87,7 @@ interface DashboardProps {
 }
 
 export function Dashboard({ merchant }: DashboardProps) {
+  const revenueRepo = useRevenueRepository()
   const [data, setData] = useState<MerchantDashboard | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -97,7 +97,8 @@ export function Dashboard({ merchant }: DashboardProps) {
   useEffect(() => {
     const controller = new AbortController()
 
-    getDashboard(merchant.merchant_id, controller.signal)
+    revenueRepo
+      .getDashboard(merchant.merchant_id, controller.signal)
       .then((result) => {
         setData(result)
         setNotFound(false)
@@ -126,7 +127,7 @@ export function Dashboard({ merchant }: DashboardProps) {
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, retryCount])
 
   const totalOpenDiscrepancies = data
     ? data.channels.reduce((sum, ch) => sum + ch.open_discrepancies, 0)
@@ -211,7 +212,7 @@ export function Dashboard({ merchant }: DashboardProps) {
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {isLiveApiMode()
+            {revenueRepo.isLiveMode()
               ? 'Chưa có dữ liệu tổng quan cho cửa hàng này.'
               : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>

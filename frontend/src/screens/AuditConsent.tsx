@@ -7,21 +7,16 @@ import {
   ShieldOff,
   TriangleAlert,
 } from 'lucide-react'
-import {
-  ApiError,
-  getAuditLogs,
-  getConsent,
-  type AuditLogEntry,
-  type ConsentStatus,
-  type Merchant,
-  type MerchantConsent,
-} from '../apiClient.ts'
-import {
-  resolveConsent,
-  writeConsent,
-  type ConsentPurposeKey,
-  type ConsentState,
-} from '../consent.ts'
+import { ApiError } from '@/application/errors'
+import { useConsentStorage, useRevenueRepository } from '@/di/context'
+import type {
+  AuditLogEntry,
+  ConsentPurposeKey,
+  ConsentState,
+  ConsentStatus,
+  Merchant,
+  MerchantConsent,
+} from '@/domain/types'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -93,6 +88,8 @@ interface AuditConsentProps {
 }
 
 export function AuditConsent({ merchant }: AuditConsentProps) {
+  const revenueRepo = useRevenueRepository()
+  const consentStorage = useConsentStorage()
   const [consent, setConsent] = useState<MerchantConsent | null>(null)
   const [consentNotFound, setConsentNotFound] = useState<boolean>(false)
   const [consentError, setConsentError] = useState<string | null>(null)
@@ -125,8 +122,8 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
     const controller = new AbortController()
 
     Promise.allSettled([
-      getConsent(merchant.merchant_id, controller.signal),
-      getAuditLogs(merchant.merchant_id, controller.signal),
+      revenueRepo.getConsent(merchant.merchant_id, controller.signal),
+      revenueRepo.getAuditLogs(merchant.merchant_id, controller.signal),
     ])
       .then(([consentResult, logsResult]) => {
         if (controller.signal.aborted) return
@@ -159,7 +156,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
         setPurposeState(
           consentLoadFailed
             ? { vpbank_sharing: false, ai_explanation: false }
-            : resolveConsent(merchant.merchant_id, fetchedConsent),
+            : consentStorage.resolve(merchant.merchant_id, fetchedConsent),
         )
 
         if (logsResult.status === 'fulfilled') {
@@ -189,7 +186,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, consentStorage, merchant.merchant_id, retryCount])
 
   const isApiConsentRevoked = consent?.status === 'REVOKED'
   const isConsentLocked = isApiConsentRevoked || Boolean(consentError)
@@ -246,7 +243,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
       [purposeKey]: true,
     }
     setPurposeState(nextState)
-    writeConsent(merchant.merchant_id, nextState)
+    consentStorage.write(merchant.merchant_id, nextState)
     setPendingConfirmKey(null)
     recordConsentAudit(`Bật đồng ý: ${purpose.label}`)
     focusConsentSwitch(purposeKey)
@@ -265,7 +262,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
       [purposeKey]: false,
     }
     setPurposeState(nextState)
-    writeConsent(merchant.merchant_id, nextState)
+    consentStorage.write(merchant.merchant_id, nextState)
     setPendingConfirmKey((prev) => (prev === purposeKey ? null : prev))
     recordConsentAudit(`Thu hồi đồng ý: ${purpose.label}`)
     focusConsentSwitch(purposeKey)

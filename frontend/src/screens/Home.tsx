@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, CircleAlert } from 'lucide-react'
-import {
-  ApiError,
-  getOrders,
-  isLiveApiMode,
-  type Merchant,
-  type OrderSummary,
-} from '../apiClient.ts'
-import { isActionNeededOrder } from '../overviewMetrics.ts'
-import { formatVnd, rootCauseName } from '../rootCauses.ts'
+import { ApiError } from '@/application/errors'
+import { useRevenueRepository } from '@/di/context'
+import type { Merchant, OrderSummary } from '@/domain/types'
+import { isActionNeededOrder } from '@/domain/overviewMetrics'
+import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { MockNotice } from '@/components/MockNotice'
 import { OrderDetail } from './OrderDetail.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -19,7 +15,7 @@ type Kind = 'refund' | 'chase' | 'check' | 'transit'
 
 const KIND = {
   refund: { tag: 'Làm trước · tiền của khách', color: 'text-destructive', caption: 'Hoàn khách', action: 'Xem và hoàn tiền' },
-  chase: { tag: 'Cần truy thu', color: 'text-[#9a4a0c]', caption: 'Truy thu', action: 'Xem và xử lý' },
+  chase: { tag: 'Cần truy thu', color: 'text-status-warning-fg', caption: 'Truy thu', action: 'Xem và xử lý' },
   check: { tag: 'Cần sửa sổ', color: 'text-foreground', caption: 'Cần sửa sổ', action: 'Xem và xử lý' },
   transit: { tag: 'Không cần làm gì', color: 'text-muted-foreground', caption: 'Đang về', action: 'Xem' },
 } as const
@@ -50,6 +46,7 @@ export function Home({
   merchant: Merchant
   onOpenConsent?: () => void
 }) {
+  const revenueRepo = useRevenueRepository()
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
@@ -62,7 +59,8 @@ export function Home({
   useEffect(() => {
     const controller = new AbortController()
 
-    getOrders(merchant.merchant_id, controller.signal)
+    revenueRepo
+      .getOrders(merchant.merchant_id, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
         setOrders(result)
@@ -85,7 +83,7 @@ export function Home({
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, retryCount])
 
   useEffect(() => {
     if (selectedOrderId !== null || !lastOpenedRef.current) return
@@ -134,7 +132,7 @@ export function Home({
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-muted-foreground">
-            {isLiveApiMode()
+            {revenueRepo.isLiveMode()
               ? 'Chưa có dữ liệu đơn hàng cho cửa hàng này.'
               : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>

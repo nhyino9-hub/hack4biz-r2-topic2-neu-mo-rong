@@ -1,38 +1,17 @@
-import type { MerchantConsent } from './apiClient.ts'
-
-export type ConsentPurposeKey = 'vpbank_sharing' | 'ai_explanation'
-
-export interface ConsentState {
-  vpbank_sharing: boolean
-  ai_explanation: boolean
-}
-
-export interface StoredConsentMap {
-  vpbank_sharing?: boolean
-  ai_explanation?: boolean
-}
-
-interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
-
-function getLocalStorage(): StorageLike | null {
-  const g = globalThis as {
-    localStorage?: StorageLike
-    window?: { localStorage?: StorageLike }
-  }
-  return g.window?.localStorage ?? g.localStorage ?? null
-}
+import type {
+  ConsentPurposeKey,
+  ConsentState,
+  MerchantConsent,
+  StoredConsentMap,
+} from './types.ts'
 
 export function consentStorageKey(merchantId: string): string {
   return `dosana-consent-${merchantId}`
 }
 
-export function readStoredConsent(merchantId: string): StoredConsentMap {
+export function parseStoredConsent(raw: string | null): StoredConsentMap {
+  if (!raw) return {}
   try {
-    const raw = getLocalStorage()?.getItem(consentStorageKey(merchantId))
-    if (!raw) return {}
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return {}
     const obj = parsed as Record<string, unknown>
@@ -46,17 +25,6 @@ export function readStoredConsent(merchantId: string): StoredConsentMap {
     }
   } catch {
     return {}
-  }
-}
-
-export function writeConsent(merchantId: string, state: ConsentState): void {
-  try {
-    getLocalStorage()?.setItem(
-      consentStorageKey(merchantId),
-      JSON.stringify(state),
-    )
-  } catch {
-    // Ignore storage unavailability (e.g. private mode)
   }
 }
 
@@ -85,8 +53,8 @@ export function apiDefaultForPurpose(
   )
 }
 
-export function resolveConsent(
-  merchantId: string,
+export function resolveConsentState(
+  stored: StoredConsentMap,
   apiConsent: MerchantConsent | null,
 ): ConsentState {
   if (apiConsent?.status === 'REVOKED') {
@@ -95,7 +63,6 @@ export function resolveConsent(
       ai_explanation: false,
     }
   }
-  const stored = readStoredConsent(merchantId)
   return {
     vpbank_sharing:
       stored.vpbank_sharing ??

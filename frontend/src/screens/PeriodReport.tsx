@@ -11,20 +11,16 @@ import {
   TriangleAlert,
   Wallet,
 } from 'lucide-react'
-import {
-  ApiError,
-  getConsent,
-  getDashboard,
-  getOrders,
-  isLiveApiMode,
-  type Merchant,
-  type MerchantConsent,
-  type MerchantDashboard,
-  type OrderSummary,
-} from '../apiClient.ts'
-import { consentStorageKey, resolveConsent } from '../consent.ts'
-import { summarizePeriodOpenIssues } from '../periodReport.ts'
-import { formatVnd } from '../rootCauses.ts'
+import { ApiError } from '@/application/errors'
+import { useConsentStorage, useRevenueRepository } from '@/di/context'
+import type {
+  Merchant,
+  MerchantConsent,
+  MerchantDashboard,
+  OrderSummary,
+} from '@/domain/types'
+import { summarizePeriodOpenIssues } from '@/domain/periodReport'
+import { formatVnd } from '@/domain/rootCauses'
 import { AiBanner } from '@/components/AiBanner'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -50,7 +46,7 @@ import {
 } from '@/components/ui/table'
 
 const CARD_SURFACE =
-  'rounded-[16px] border border-[#e3ede8] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)] print:shadow-none print:border-[#cbd5d1]'
+  'dosana-card border border-surface-border bg-card print:border-border print:shadow-none'
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 const percentFormatter = new Intl.NumberFormat('vi-VN', {
@@ -91,6 +87,8 @@ export function PeriodReport({
   merchant: Merchant
   onOpenConsent?: () => void
 }) {
+  const revenueRepo = useRevenueRepository()
+  const consentStorage = useConsentStorage()
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [dashboard, setDashboard] = useState<MerchantDashboard | null>(null)
   const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
@@ -104,15 +102,15 @@ export function PeriodReport({
 
   const aiConsentOn =
     !consentLoadFailed &&
-    resolveConsent(merchant.merchant_id, apiConsent).ai_explanation
+    consentStorage.resolve(merchant.merchant_id, apiConsent).ai_explanation
 
   useEffect(() => {
     const controller = new AbortController()
 
     Promise.allSettled([
-      getDashboard(merchant.merchant_id, controller.signal),
-      getOrders(merchant.merchant_id, controller.signal),
-      getConsent(merchant.merchant_id, controller.signal),
+      revenueRepo.getDashboard(merchant.merchant_id, controller.signal),
+      revenueRepo.getOrders(merchant.merchant_id, controller.signal),
+      revenueRepo.getConsent(merchant.merchant_id, controller.signal),
     ])
       .then(([dashResult, ordersResult, consentResult]) => {
         if (controller.signal.aborted) return
@@ -164,17 +162,13 @@ export function PeriodReport({
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, retryCount])
 
   useEffect(() => {
-    const key = consentStorageKey(merchant.merchant_id)
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== key) return
-      setConsentTick((n) => n + 1)
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [merchant.merchant_id])
+    return consentStorage.subscribe(merchant.merchant_id, () =>
+      setConsentTick((n) => n + 1),
+    )
+  }, [consentStorage, merchant.merchant_id])
 
   const periodLabel =
     PERIOD_OPTIONS.find((opt) => opt.value === period)?.label ??
@@ -332,7 +326,7 @@ export function PeriodReport({
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {isLiveApiMode()
+            {revenueRepo.isLiveMode()
               ? 'Chưa có dữ liệu báo cáo cho cửa hàng này.'
               : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>

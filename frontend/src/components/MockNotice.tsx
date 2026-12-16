@@ -1,7 +1,8 @@
-import { isLiveApiMode } from '../apiClient.ts'
+import { useRevenueRepository } from '@/di/context'
 
 export function MockNotice() {
-  if (isLiveApiMode()) return null
+  const revenueRepo = useRevenueRepository()
+  if (revenueRepo.isLiveMode()) return null
   return (
     <p className="text-xs text-muted-foreground">
       Dữ liệu mock — chưa phải kết quả đối soát thật

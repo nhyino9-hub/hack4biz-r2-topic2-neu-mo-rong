@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { DashboardChannelSummary, OrderSummary } from './apiClient.ts'
+import type { DashboardChannelSummary, OrderSummary } from './types.ts'
 import { computeCashflowHealth } from './cashflowHealth.ts'
 
 function ch(overrides: Partial<DashboardChannelSummary> = {}): DashboardChannelSummary {
@@ -49,7 +49,6 @@ describe('computeCashflowHealth', () => {
         }),
       ],
     )
-    // Due revenue = 10M - 2M = 8M; Collected = 8M - 1M = 7M => 87.5% (< 95% => action)
     assert.equal(res.cs2ExpectedVnd, 8_000_000)
     assert.equal(res.cs2NumeratorVnd, 7_000_000)
     assert.equal(res.cs2Ratio, 7 / 8)
@@ -94,7 +93,6 @@ describe('computeCashflowHealth', () => {
       open_exposure_vnd: 300_000,
       approval_status: 'PROPOSED',
     })
-    // Backend signed channel open_exposure_vnd = +300,000 - 500,000 = -200,000
     const res = computeCashflowHealth(
       [ch({ orders: 100, gross_vnd: 10_000_000, open_discrepancies: 2, open_exposure_vnd: -200_000 })],
       [resolvedOverpaid, openOverpaid, openUnderpaid],

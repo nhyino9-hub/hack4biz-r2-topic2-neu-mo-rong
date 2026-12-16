@@ -101,7 +101,7 @@ class SyntheticLoaderAndQuarantineTests(unittest.TestCase):
                 loader._validate_counts(counts)
 
             with patch("app.cli.Config.from_env", return_value=cfg), patch(
-                "app.cli.DatasetLoader._validate_counts", return_value=None
+                "app.ingest.loader.DatasetLoader._validate_counts", return_value=None
             ):
                 exit_code = cli_main(["check-dataset"])
                 self.assertEqual(exit_code, 2)

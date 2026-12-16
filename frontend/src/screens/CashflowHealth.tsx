@@ -12,23 +12,19 @@ import {
   Sparkles,
   TriangleAlert,
 } from 'lucide-react'
-import {
-  ApiError,
-  getConsent,
-  getDashboard,
-  getOrders,
-  isLiveApiMode,
-  type Merchant,
-  type MerchantConsent,
-  type MerchantDashboard,
-  type OrderSummary,
-} from '../apiClient.ts'
+import { ApiError } from '@/application/errors'
+import { useConsentStorage, useRevenueRepository } from '@/di/context'
+import type {
+  Merchant,
+  MerchantConsent,
+  MerchantDashboard,
+  OrderSummary,
+} from '@/domain/types'
 import {
   computeCashflowHealth,
   type HealthLevel,
-} from '../cashflowHealth.ts'
-import { consentStorageKey, resolveConsent } from '../consent.ts'
-import { formatVnd } from '../rootCauses.ts'
+} from '@/domain/cashflowHealth'
+import { formatVnd } from '@/domain/rootCauses'
 import { AiBanner } from '@/components/AiBanner'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -44,8 +40,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
-const CARD_SURFACE =
-  'rounded-[16px] border border-[#e3ede8] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)]'
+const CARD_SURFACE = 'dosana-card border border-surface-border bg-card'
 
 const BRD_OVERPAID_FIXED_NOTE =
   'Shop đang có khoản thu thừa cần hoàn cho người mua. Đây là việc đối soát cần xử lý, tự nó không cho thấy shop mất khả năng thanh toán hay có nguy cơ phá sản.'
@@ -118,6 +113,8 @@ export function CashflowHealth({
   merchant: Merchant
   onOpenConsent?: () => void
 }) {
+  const revenueRepo = useRevenueRepository()
+  const consentStorage = useConsentStorage()
   const [dashboard, setDashboard] = useState<MerchantDashboard | null>(null)
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
@@ -143,7 +140,7 @@ export function CashflowHealth({
 
   const resolvedConsent = consentLoadFailed
     ? { vpbank_sharing: false, ai_explanation: false }
-    : resolveConsent(merchant.merchant_id, apiConsent)
+    : consentStorage.resolve(merchant.merchant_id, apiConsent)
   const vpbankConsentOn = resolvedConsent.vpbank_sharing
   const aiConsentOn = resolvedConsent.ai_explanation
 
@@ -151,9 +148,9 @@ export function CashflowHealth({
     const controller = new AbortController()
 
     Promise.allSettled([
-      getDashboard(merchant.merchant_id, controller.signal),
-      getOrders(merchant.merchant_id, controller.signal),
-      getConsent(merchant.merchant_id, controller.signal),
+      revenueRepo.getDashboard(merchant.merchant_id, controller.signal),
+      revenueRepo.getOrders(merchant.merchant_id, controller.signal),
+      revenueRepo.getConsent(merchant.merchant_id, controller.signal),
     ])
       .then(([dashboardResult, ordersResult, consentResult]) => {
         if (controller.signal.aborted) return
@@ -211,17 +208,13 @@ export function CashflowHealth({
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, retryCount])
 
   useEffect(() => {
-    const key = consentStorageKey(merchant.merchant_id)
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== key) return
-      setConsentTick((tick) => tick + 1)
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [merchant.merchant_id])
+    return consentStorage.subscribe(merchant.merchant_id, () =>
+      setConsentTick((tick) => tick + 1),
+    )
+  }, [consentStorage, merchant.merchant_id])
 
   const channels = dashboard?.channels ?? []
   const {
@@ -270,17 +263,17 @@ export function CashflowHealth({
 
   return (
     <div className="space-y-4">
-      {!isLiveApiMode() && (
+      {!revenueRepo.isLiveMode() && (
         <Alert
           role="note"
-          className="border-[#bfe3d4] bg-[#eef9f4] text-[#0a5a43]"
+          className="border-surface-border-hover bg-surface-hover text-brand-dark"
         >
-          <Info className="text-[#0e7a5a]" aria-hidden="true" />
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[#0a5a43]">
+          <Info className="text-brand" aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-brand-dark">
             <span>Bản xem trước mô phỏng sức khỏe dòng tiền &amp; chia sẻ VPBank</span>
             <Badge
               variant="outline"
-              className="border-[#0e7a5a]/30 bg-white text-[#0a5a43]"
+              className="border-brand/30 bg-card text-brand-dark"
             >
               Mô phỏng
             </Badge>
@@ -290,10 +283,10 @@ export function CashflowHealth({
 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-[#12231d]">
+          <h2 className="text-xl font-bold tracking-tight text-ink">
             Sức khỏe Dòng tiền
           </h2>
-          <p className="mt-0.5 text-sm text-[#6b7a74]">
+          <p className="mt-0.5 text-sm text-ink-muted">
             Đánh giá dòng tiền đã đối soát cho {merchant.trade_name} (
             <span className="font-mono">{merchant.merchant_id}</span>)
           </p>
@@ -312,7 +305,7 @@ export function CashflowHealth({
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {isLiveApiMode()
+            {revenueRepo.isLiveMode()
               ? 'Chưa có dữ liệu sức khỏe dòng tiền cho cửa hàng này.'
               : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>

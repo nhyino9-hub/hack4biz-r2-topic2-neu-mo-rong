@@ -1,32 +1,12 @@
 from __future__ import annotations
 
-import sqlite3
-
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from app.api import schemas
-from app.config import Config
-from app.persistence.queries import ReadQueries
+from app.api.dependencies import get_query_service
+from app.application.query_service import MerchantQueryService
 
 router = APIRouter()
-
-
-def get_queries() -> ReadQueries:
-    config = Config.from_env()
-    if not config.output_db.is_file():
-        raise HTTPException(
-            status_code=503,
-            detail="output database not initialized; run `python -m app.cli run`",
-        )
-    queries = ReadQueries(config.output_db)
-    try:
-        queries.merchant_exists("__probe__")
-    except sqlite3.Error as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="output database not initialized or unreadable; run `python -m app.cli run`",
-        ) from exc
-    return queries
 
 
 @router.get("/health", response_model=schemas.HealthResponse)
@@ -35,8 +15,10 @@ def health() -> dict:
 
 
 @router.get("/api/merchants", response_model=list[schemas.Merchant])
-def list_merchants(queries: ReadQueries = Depends(get_queries)) -> list[dict]:
-    return queries.merchants()
+def list_merchants(
+    service: MerchantQueryService = Depends(get_query_service),
+) -> list[dict]:
+    return service.list_merchants()
 
 
 @router.get(
@@ -44,12 +26,10 @@ def list_merchants(queries: ReadQueries = Depends(get_queries)) -> list[dict]:
     response_model=schemas.MerchantDashboard,
 )
 def merchant_dashboard(
-    merchant_id: str, queries: ReadQueries = Depends(get_queries)
+    merchant_id: str,
+    service: MerchantQueryService = Depends(get_query_service),
 ) -> dict:
-    dashboard = queries.dashboard(merchant_id)
-    if dashboard is None:
-        raise HTTPException(status_code=404, detail="merchant not found")
-    return dashboard
+    return service.get_dashboard(merchant_id)
 
 
 @router.get(
@@ -57,22 +37,18 @@ def merchant_dashboard(
     response_model=list[schemas.OrderSummary],
 )
 def merchant_orders(
-    merchant_id: str, queries: ReadQueries = Depends(get_queries)
+    merchant_id: str,
+    service: MerchantQueryService = Depends(get_query_service),
 ) -> list[dict]:
-    orders = queries.orders(merchant_id)
-    if orders is None:
-        raise HTTPException(status_code=404, detail="merchant not found")
-    return orders
+    return service.list_orders(merchant_id)
 
 
 @router.get("/api/orders/{order_id}", response_model=schemas.OrderDetail)
 def order_detail(
-    order_id: str, queries: ReadQueries = Depends(get_queries)
+    order_id: str,
+    service: MerchantQueryService = Depends(get_query_service),
 ) -> dict:
-    order = queries.order(order_id)
-    if order is None:
-        raise HTTPException(status_code=404, detail="order not found")
-    return order
+    return service.get_order(order_id)
 
 
 @router.get(
@@ -80,12 +56,10 @@ def order_detail(
     response_model=list[schemas.AuditLogEntry],
 )
 def merchant_audit_logs(
-    merchant_id: str, queries: ReadQueries = Depends(get_queries)
+    merchant_id: str,
+    service: MerchantQueryService = Depends(get_query_service),
 ) -> list[dict]:
-    logs = queries.audit_logs(merchant_id)
-    if logs is None:
-        raise HTTPException(status_code=404, detail="merchant not found")
-    return logs
+    return service.list_audit_logs(merchant_id)
 
 
 @router.get(
@@ -93,9 +67,7 @@ def merchant_audit_logs(
     response_model=schemas.MerchantConsent,
 )
 def merchant_consent(
-    merchant_id: str, queries: ReadQueries = Depends(get_queries)
+    merchant_id: str,
+    service: MerchantQueryService = Depends(get_query_service),
 ) -> dict:
-    consent = queries.consent(merchant_id)
-    if consent is None:
-        raise HTTPException(status_code=404, detail="merchant not found")
-    return consent
+    return service.get_consent(merchant_id)

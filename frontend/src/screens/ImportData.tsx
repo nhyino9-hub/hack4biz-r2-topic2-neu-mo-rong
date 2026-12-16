@@ -9,8 +9,10 @@ import {
   TriangleAlert,
   Upload,
 } from 'lucide-react'
-import { ApiError, getOrders, type Merchant } from '../apiClient.ts'
-import { parseCsvContent, type CsvCheckResult } from '../csvCheck.ts'
+import { ApiError } from '@/application/errors'
+import { useRevenueRepository } from '@/di/context'
+import type { Merchant } from '@/domain/types'
+import { parseCsvContent, type CsvCheckResult } from '@/domain/csvCheck'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -35,8 +37,7 @@ import {
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024
 
-const CARD_SURFACE =
-  'rounded-[16px] border border-[#e3ede8] bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)]'
+const CARD_SURFACE = 'dosana-card border border-surface-border bg-card'
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 
@@ -72,6 +73,7 @@ function formatFileSize(bytes: number): string {
 }
 
 export function ImportData({ merchant }: { merchant: Merchant }) {
+  const revenueRepo = useRevenueRepository()
   const [existingOrderCount, setExistingOrderCount] = useState<number | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -98,7 +100,8 @@ export function ImportData({ merchant }: { merchant: Merchant }) {
   useEffect(() => {
     const controller = new AbortController()
 
-    getOrders(merchant.merchant_id, controller.signal)
+    revenueRepo
+      .getOrders(merchant.merchant_id, controller.signal)
       .then((orders) => {
         setExistingOrderCount(orders.length)
         setNotFound(false)
@@ -126,7 +129,7 @@ export function ImportData({ merchant }: { merchant: Merchant }) {
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, retryCount])
 
   const selectedKindLabel =
     FILE_KIND_OPTIONS.find((opt) => opt.value === fileKind)?.label ??

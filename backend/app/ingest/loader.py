@@ -7,6 +7,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from app.application.errors import DatasetError
 from app.config import Config
 from app.domain.models import (
     CodShipment,
@@ -183,10 +184,6 @@ COLUMN_KINDS: dict[str, dict[str, str]] = {
     },
     "root_causes": {"is_exception": "bool"},
 }
-
-
-class DatasetError(RuntimeError):
-    pass
 
 
 def open_readonly(path: Path) -> sqlite3.Connection:

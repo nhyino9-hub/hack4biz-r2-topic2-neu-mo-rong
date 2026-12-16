@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CircleAlert, TriangleAlert } from 'lucide-react'
-import {
-  ApiError,
-  getOrder,
-  isLiveApiMode,
-  type EvidenceSource,
-  type OrderDetail as OrderDetailData,
-} from '../apiClient.ts'
-import { ownerTeamLabel } from '../ownerTeams.ts'
-import { formatVnd, rootCauseName } from '../rootCauses.ts'
+import { ApiError } from '@/application/errors'
+import { useRevenueRepository } from '@/di/context'
+import type {
+  EvidenceSource,
+  OrderDetail as OrderDetailData,
+} from '@/domain/types'
+import { ownerTeamLabel } from '@/domain/ownerTeams'
+import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { AiBanner } from '../components/AiBanner.tsx'
 import { AiAssist } from '../components/AiAssist.tsx'
 import { ApprovalForm } from '../components/ApprovalForm.tsx'
@@ -49,6 +48,7 @@ export function OrderDetail({
   onBack,
   onOpenConsent,
 }: OrderDetailProps) {
+  const revenueRepo = useRevenueRepository()
   const [order, setOrder] = useState<OrderDetailData | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -59,7 +59,8 @@ export function OrderDetail({
   useEffect(() => {
     const controller = new AbortController()
 
-    getOrder(orderId, controller.signal)
+    revenueRepo
+      .getOrder(orderId, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
         setOrder(result)
@@ -89,7 +90,7 @@ export function OrderDetail({
       })
 
     return () => controller.abort()
-  }, [orderId, retryCount])
+  }, [revenueRepo, orderId, retryCount])
 
   useEffect(() => {
     if (!loading && !notFound && !error && order) {
@@ -125,7 +126,7 @@ export function OrderDetail({
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {isLiveApiMode()
+            {revenueRepo.isLiveMode()
               ? `Không tìm thấy dữ liệu đơn hàng ${orderId}.`
               : `Chưa có dữ liệu mock cho đơn hàng ${orderId}.`}
           </CardContent>

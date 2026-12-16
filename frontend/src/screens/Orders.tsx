@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, X } from 'lucide-react'
-import {
-  ApiError,
-  getOrders,
-  isLiveApiMode,
-  type ApprovalStatus,
-  type Merchant,
-  type OrderPriority,
-  type OrderSummary,
-} from '../apiClient.ts'
+import { ApiError } from '@/application/errors'
+import { useRevenueRepository } from '@/di/context'
+import type {
+  ApprovalStatus,
+  Merchant,
+  OrderPriority,
+  OrderSummary,
+} from '@/domain/types'
 import { OrderDetail } from './OrderDetail.tsx'
-import { rootCauseName } from '../rootCauses.ts'
+import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -44,10 +43,6 @@ const ALL_FILTER_VALUE = '__all__'
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 
-function formatVnd(amount: number): string {
-  return `${intFormatter.format(amount)} ₫`
-}
-
 const PRIORITY_LABEL: Record<OrderPriority, string> = {
   P1: 'P1',
   P2: 'P2',
@@ -74,6 +69,7 @@ export function Orders({
   initialOrderId,
   onOpenConsent,
 }: OrdersProps) {
+  const revenueRepo = useRevenueRepository()
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -92,7 +88,8 @@ export function Orders({
   useEffect(() => {
     const controller = new AbortController()
 
-    getOrders(merchant.merchant_id, controller.signal)
+    revenueRepo
+      .getOrders(merchant.merchant_id, controller.signal)
       .then((result) => {
         setOrders(result)
         setNotFound(false)
@@ -121,7 +118,7 @@ export function Orders({
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, retryCount])
 
   useEffect(() => {
     if (selectedOrderId !== null || loading) return
@@ -204,7 +201,7 @@ export function Orders({
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {isLiveApiMode()
+            {revenueRepo.isLiveMode()
               ? 'Chưa có dữ liệu đơn hàng cho cửa hàng này.'
               : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>

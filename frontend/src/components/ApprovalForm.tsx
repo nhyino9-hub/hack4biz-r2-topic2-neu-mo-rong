@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
 import { CircleCheck, Users } from 'lucide-react'
-import type { ApprovalLevel } from '../apiClient.ts'
+import type { ApprovalLevel } from '@/domain/types'
 import {
   MAKER_CHECKER_THRESHOLD_VND,
   requiresSecondApprover,
   sameApprover,
-} from '../approval.ts'
+} from '@/domain/approval'
+import { formatVnd } from '@/domain/rootCauses'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,12 +23,6 @@ interface MockApprovalRecord {
   approver1: string
   approver2: string | null
   submittedAt: string
-}
-
-const intFormatter = new Intl.NumberFormat('vi-VN')
-
-function formatVnd(amount: number): string {
-  return `${intFormatter.format(amount)} ₫`
 }
 
 export function ApprovalForm({

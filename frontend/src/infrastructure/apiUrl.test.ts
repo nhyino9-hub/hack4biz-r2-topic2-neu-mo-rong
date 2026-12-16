@@ -13,7 +13,10 @@ describe('apiUrl', () => {
   it('joins base and path without double slashes', () => {
     assert.equal(apiUrl('merchants', '/api'), '/api/merchants')
     assert.equal(apiUrl('merchants', '/api/'), '/api/merchants')
-    assert.equal(apiUrl('merchants', 'http://localhost:8000/api///'), 'http://localhost:8000/api/merchants')
+    assert.equal(
+      apiUrl('merchants', 'http://localhost:8000/api///'),
+      'http://localhost:8000/api/merchants',
+    )
     assert.equal(apiUrl('/merchants', '/api/'), '/api/merchants')
     assert.equal(apiUrl('merchants', '/'), '/merchants')
   })

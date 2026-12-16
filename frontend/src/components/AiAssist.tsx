@@ -8,21 +8,18 @@ import {
   Lock,
   Sparkles,
 } from 'lucide-react'
+import { ApiError } from '@/application/errors'
 import {
-  ApiError,
-  getConsent,
-  type MerchantConsent,
-  type OrderDetail,
-} from '../apiClient.ts'
-import { consentStorageKey, resolveConsent } from '../consent.ts'
-import {
-  IN_TRANSIT_LOCK_REASON,
-  explainOrder,
-  generateOrderDraft,
-  getDraftOptions,
-  type DraftType,
-  type OrderExplanation,
-} from '../aiMock.ts'
+  useAiAdvisor,
+  useConsentStorage,
+  useRevenueRepository,
+} from '@/di/context'
+import type {
+  DraftType,
+  MerchantConsent,
+  OrderDetail,
+  OrderExplanation,
+} from '@/domain/types'
 import { AiBanner } from './AiBanner.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -45,6 +42,9 @@ function isAbortError(err: unknown): boolean {
 }
 
 export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
+  const revenueRepo = useRevenueRepository()
+  const aiAdvisor = useAiAdvisor()
+  const consentStorage = useConsentStorage()
   const idPrefix = useId()
   const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
   const [consentLoaded, setConsentLoaded] = useState<boolean>(false)
@@ -72,7 +72,8 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
   useEffect(() => {
     const controller = new AbortController()
 
-    getConsent(order.merchant_id, controller.signal)
+    revenueRepo
+      .getConsent(order.merchant_id, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return
         setApiConsent(data)
@@ -94,17 +95,13 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
       })
 
     return () => controller.abort()
-  }, [order.merchant_id])
+  }, [revenueRepo, order.merchant_id])
 
   useEffect(() => {
-    const key = consentStorageKey(order.merchant_id)
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== key) return
-      setConsentTick((n) => n + 1)
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [order.merchant_id])
+    return consentStorage.subscribe(order.merchant_id, () =>
+      setConsentTick((n) => n + 1),
+    )
+  }, [consentStorage, order.merchant_id])
 
   useEffect(() => {
     return () => {
@@ -119,9 +116,9 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
   const aiConsentAllowed =
     consentLoaded &&
     !consentLoadFailed &&
-    resolveConsent(order.merchant_id, apiConsent).ai_explanation
+    consentStorage.resolve(order.merchant_id, apiConsent).ai_explanation
   const isInTransit = order.root_cause_code === 'IN_TRANSIT'
-  const draftOptions = getDraftOptions(order)
+  const draftOptions = aiAdvisor.getDraftOptions(order)
   const disabledOptions = draftOptions.filter((option) => !option.enabled)
   const activeDraftOption = draftOptions.find(
     (option) => option.type === selectedDraftType,
@@ -140,7 +137,8 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
     setExplainLoading(true)
     setExplainError(null)
 
-    explainOrder(order, controller.signal)
+    aiAdvisor
+      .explainOrder(order, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
         setExplanation(result)
@@ -172,7 +170,8 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
     setCopied(false)
     setCopyError(null)
 
-    generateOrderDraft(order, draftType, controller.signal)
+    aiAdvisor
+      .generateOrderDraft(order, draftType, controller.signal)
       .then((content) => {
         if (controller.signal.aborted) return
         setDraftText(content)
@@ -405,7 +404,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
               >
                 <Lock className="text-amber-800" aria-hidden="true" />
                 <AlertDescription className="text-sm font-medium text-amber-950">
-                  {IN_TRANSIT_LOCK_REASON}
+                  {aiAdvisor.inTransitLockReason}
                 </AlertDescription>
               </Alert>
             )}

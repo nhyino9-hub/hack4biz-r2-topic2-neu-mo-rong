@@ -1,4 +1,4 @@
-import type { OrderSummary } from './apiClient.ts'
+import type { OrderSummary } from './types.ts'
 import { isActionNeededOrder } from './overviewMetrics.ts'
 import { rootCauseName } from './rootCauses.ts'
 

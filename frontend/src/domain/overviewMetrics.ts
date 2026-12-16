@@ -1,4 +1,4 @@
-import type { OrderSummary } from './apiClient.ts'
+import type { OrderSummary } from './types.ts'
 
 export type CashflowRange = '8w' | '12w' | 'all'
 

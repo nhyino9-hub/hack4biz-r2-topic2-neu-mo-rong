@@ -1,4 +1,4 @@
-import type { DashboardChannelSummary, OrderSummary } from './apiClient.ts'
+import type { DashboardChannelSummary, OrderSummary } from './types.ts'
 import { isActionNeededOrder } from './overviewMetrics.ts'
 
 export type HealthLevel = 'stable' | 'watch' | 'action' | 'insufficient'

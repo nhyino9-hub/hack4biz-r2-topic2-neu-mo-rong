@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { OrderSummary } from './apiClient.ts'
+import type { OrderSummary } from './types.ts'
 import { summarizePeriodOpenIssues } from './periodReport.ts'
 
 function ord(overrides: Partial<OrderSummary> = {}): OrderSummary {

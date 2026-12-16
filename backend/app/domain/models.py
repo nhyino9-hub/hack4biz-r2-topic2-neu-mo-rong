@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Mapping
 
-from app.ingest.quarantine import QuarantineReport
+from app.domain.quarantine import QuarantineReport
 
 
 @dataclass(frozen=True)

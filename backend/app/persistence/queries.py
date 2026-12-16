@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from app.application.errors import StorageUnavailableError
 from app.domain.kpi import AGEING_BUCKETS, API_NON_REVENUE_KINDS
 from app.pii import mask_text
 
@@ -50,6 +51,18 @@ class ReadQueries:
             "SELECT 1 FROM merchants WHERE merchant_id = ?", (merchant_id,)
         ).fetchone()
         return row is not None
+
+    def ensure_ready(self) -> None:
+        if not self.db_path.is_file():
+            raise StorageUnavailableError(
+                "output database not initialized; run `python -m app.cli run`"
+            )
+        try:
+            self.merchant_exists("__probe__")
+        except sqlite3.Error as exc:
+            raise StorageUnavailableError(
+                "output database not initialized or unreadable; run `python -m app.cli run`"
+            ) from exc
 
     def merchant_exists(self, merchant_id: str) -> bool:
         with closing(self._connect()) as connection:

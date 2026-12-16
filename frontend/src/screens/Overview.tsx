@@ -4,12 +4,7 @@ import {
   CircleAlert,
   CircleCheck,
   Clock,
-  Globe,
-  LayoutGrid,
-  ShoppingBag,
-  Store,
   TriangleAlert,
-  Truck,
   Wallet,
 } from 'lucide-react'
 import {
@@ -25,14 +20,13 @@ import {
   YAxis,
   type TooltipContentProps,
 } from 'recharts'
-import {
-  ApiError,
-  getDashboard,
-  getOrders,
-  type Merchant,
-  type MerchantDashboard,
-  type OrderSummary,
-} from '../apiClient.ts'
+import { ApiError } from '@/application/errors'
+import { useRevenueRepository } from '@/di/context'
+import type {
+  Merchant,
+  MerchantDashboard,
+  OrderSummary,
+} from '@/domain/types'
 import {
   buildWeeklyCashflow,
   channelDisplayName,
@@ -43,8 +37,11 @@ import {
   type CashflowRange,
   type OverviewOrderKind,
   type WeeklyCashflowPoint,
-} from '../overviewMetrics.ts'
-import { formatVnd, rootCauseName } from '../rootCauses.ts'
+} from '@/domain/overviewMetrics'
+import { formatVnd, rootCauseName } from '@/domain/rootCauses'
+import { CHART_COLORS } from '@/lib/designTokens'
+import { ChannelBadge } from '@/components/ui/channel-badge'
+import { StatusPill } from '@/components/ui/status-pill'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -65,8 +62,7 @@ interface ReconciliationSlice {
   color: string
 }
 
-const CARD_BASE =
-  'rounded-[16px] shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)]'
+const CARD_BASE = 'dosana-card'
 
 const CASHFLOW_RANGES: readonly { id: CashflowRange; label: string }[] = [
   { id: '8w', label: '8 tuần' },
@@ -74,13 +70,7 @@ const CASHFLOW_RANGES: readonly { id: CashflowRange; label: string }[] = [
   { id: 'all', label: 'Tất cả' },
 ]
 
-const CHANNEL_BAR_COLORS = [
-  '#0e7a5a',
-  '#25b482',
-  '#6ad7ae',
-  '#a4e6cb',
-  '#ccefe0',
-] as const
+const CHANNEL_BAR_COLORS = CHART_COLORS
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 const oneDecimalFormatter = new Intl.NumberFormat('vi-VN', {
@@ -184,124 +174,8 @@ function renderCashflowTooltip(props: TooltipContentProps) {
   )
 }
 
-function ChannelIcon({ channelCode }: { channelCode: string }) {
-  switch (channelCode.toUpperCase()) {
-    case 'SHOPEE':
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#ee4d2d] text-white"
-          aria-hidden="true"
-        >
-          <ShoppingBag className="size-3" strokeWidth={2.2} />
-        </span>
-      )
-    case 'TIKTOK':
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#111827] text-white"
-          aria-hidden="true"
-        >
-          <svg viewBox="0 0 16 16" className="size-3 fill-current">
-            <path d="M10.8 2.5c.3 1.4 1.3 2.4 2.7 2.6v1.9a4.7 4.7 0 0 1-2.7-.9v4.1a3.8 3.8 0 1 1-3.3-3.8v2a1.9 1.9 0 1 0 1.4 1.8V2.5h1.9Z" />
-          </svg>
-        </span>
-      )
-    case 'LAZADA':
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#0f146d] text-white"
-          aria-hidden="true"
-        >
-          <ShoppingBag className="size-3" strokeWidth={2.2} />
-        </span>
-      )
-    case 'GRAB':
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#00b14f] text-white"
-          aria-hidden="true"
-        >
-          <Truck className="size-3" strokeWidth={2} />
-        </span>
-      )
-    case 'SFOOD':
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#ee4d2d] text-white"
-          aria-hidden="true"
-        >
-          <Truck className="size-3" strokeWidth={2} />
-        </span>
-      )
-    case 'WEB':
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#e3f6ee] text-[#0e7a5a]"
-          aria-hidden="true"
-        >
-          <Globe className="size-3" strokeWidth={2} />
-        </span>
-      )
-    case 'POS':
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#e3f6ee] text-[#0e7a5a]"
-          aria-hidden="true"
-        >
-          <Store className="size-3" strokeWidth={2} />
-        </span>
-      )
-    default:
-      return (
-        <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-[#e3f6ee] text-[#0e7a5a]"
-          aria-hidden="true"
-        >
-          <LayoutGrid className="size-3" strokeWidth={2} />
-        </span>
-      )
-  }
-}
-
-export function StatusPill({ kind }: { kind: OverviewOrderKind }) {
-  switch (kind) {
-    case 'overpaid':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#feeceb] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[#b91c1c]">
-          <CircleAlert
-            className="size-3 shrink-0"
-            strokeWidth={2.2}
-            aria-hidden="true"
-          />
-          Thu thừa của khách
-        </span>
-      )
-    case 'underpaid':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#fff3e0] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[#9a4a0c]">
-          <TriangleAlert
-            className="size-3 shrink-0"
-            strokeWidth={2.2}
-            aria-hidden="true"
-          />
-          Chưa nhận đủ
-        </span>
-      )
-    case 'in_transit':
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#e7f1ff] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[#1d4ed8]">
-          <Clock
-            className="size-3 shrink-0"
-            strokeWidth={2.2}
-            aria-hidden="true"
-          />
-          Đang về
-        </span>
-      )
-  }
-}
-
 export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
+  const revenueRepo = useRevenueRepository()
   const [dashboard, setDashboard] = useState<MerchantDashboard | null>(null)
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState<boolean>(true)
@@ -316,8 +190,8 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
     const controller = new AbortController()
 
     Promise.all([
-      getDashboard(merchant.merchant_id, controller.signal),
-      getOrders(merchant.merchant_id, controller.signal),
+      revenueRepo.getDashboard(merchant.merchant_id, controller.signal),
+      revenueRepo.getOrders(merchant.merchant_id, controller.signal),
     ])
       .then(([dashData, ordersData]) => {
         if (controller.signal.aborted) return
@@ -349,7 +223,7 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
       })
 
     return () => controller.abort()
-  }, [merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, retryCount])
 
   if (loading) {
     return (
@@ -1070,7 +944,7 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
                         </td>
                         <td className="px-2 py-2.5 whitespace-nowrap text-[#12231d]">
                           <span className="inline-flex items-center gap-1.5">
-                            <ChannelIcon channelCode={order.channel_code} />
+                            <ChannelBadge channelCode={order.channel_code} />
                             <span>{channelDisplayName(order.channel_code)}</span>
                           </span>
                         </td>
@@ -1147,7 +1021,7 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
                     className="flex items-center gap-2"
                   >
                     <span className="flex min-w-[96px] shrink-0 items-center gap-2">
-                      <ChannelIcon channelCode={channel.channel_code} />
+                      <ChannelBadge channelCode={channel.channel_code} />
                       <span className="text-[13px] font-medium whitespace-nowrap text-[#12231d]">
                         {channelDisplayName(channel.channel_code)}
                       </span>

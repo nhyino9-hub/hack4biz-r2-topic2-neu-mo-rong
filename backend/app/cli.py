@@ -5,12 +5,12 @@ import sys
 from collections import Counter
 
 from app.config import Config
+from app.container import build_container
 from app.domain.payout import PayoutEngine
 from app.domain.practice import report_lines, run_practice
 from app.domain.reconciliation import ReconciliationEngine
-from app.ingest.loader import TABLES, DatasetLoader
+from app.ingest.loader import TABLES
 from app.pii import mask_text
-from app.pipeline import run_pipeline
 
 DEMO_ORDERS = ("ORD-00047", "ORD-00373", "ORD-02186", "ORD-01646")
 NON_REVENUE_KINDS = {
@@ -146,7 +146,8 @@ def main(argv: list[str] | None = None) -> int:
         return _serve(args.host, args.port)
 
     config = Config.from_env()
-    dataset = DatasetLoader(config).load()
+    container = build_container(config)
+    dataset = container.get_dataset_source().load()
     _print_dataset(dataset)
 
     if dataset.quarantine.entries:
@@ -159,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "run":
-        outcome = run_pipeline(config, dataset=dataset)
+        outcome = container.get_pipeline_service().run(dataset=dataset)
         _print_reconcile(outcome.engine, outcome.results)
         _print_persist(outcome)
         _print_demo(outcome.engine, outcome.results)

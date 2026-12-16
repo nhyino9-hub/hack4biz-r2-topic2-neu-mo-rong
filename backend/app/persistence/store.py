@@ -2,35 +2,15 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
+from app.application.ports import PersistMeta, PersistStats
 from app.domain.joins import OrderEvidence
 from app.domain.kpi import KpiBundle
 from app.domain.reconciliation import ReconciledOrder
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
-
-
-@dataclass(frozen=True)
-class PersistStats:
-    batch_id: str
-    computed_at: str
-    results: int
-    evidence_links: int
-    proposals: int
-    kpi_rows: int
-    ageing_rows: int
-    non_revenue_rows: int
-
-
-@dataclass(frozen=True)
-class PersistMeta:
-    dataset_hash: str
-    as_of_date: date
-    contract_version: str
-    rule_version: str
 
 
 class ReconciliationStore:

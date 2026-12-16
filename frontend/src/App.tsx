@@ -13,21 +13,18 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from 'lucide-react'
-import {
-  getMerchants,
-  getOrders,
-  type Merchant,
-  type OrderSummary,
-} from './apiClient.ts'
-import { formatVnd, rootCauseName } from './rootCauses.ts'
+import { useRevenueRepository } from '@/di/context'
+import type { Merchant, OrderSummary } from '@/domain/types'
+import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import {
   channelDisplayName,
   getOrderDisplayAmount,
   getOverviewOrderKind,
   getSortedOpenOrders,
   isActionNeededOrder,
-} from './overviewMetrics.ts'
-import { Overview, StatusPill } from './screens/Overview.tsx'
+} from '@/domain/overviewMetrics'
+import { Overview } from './screens/Overview.tsx'
+import { StatusPill } from '@/components/ui/status-pill'
 import { Home } from './screens/Home.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
 import { Orders } from './screens/Orders.tsx'
@@ -90,6 +87,7 @@ function getMerchantInitials(tradeName: string): string {
 }
 
 function App() {
+  const revenueRepo = useRevenueRepository()
   const [merchants, setMerchants] = useState<Merchant[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
   const [activeNav, setActiveNav] = useState<NavId>('overview')
@@ -111,7 +109,8 @@ function App() {
   useEffect(() => {
     const controller = new AbortController()
 
-    getMerchants(controller.signal)
+    revenueRepo
+      .getMerchants(controller.signal)
       .then((data) => {
         setMerchants(data)
         setSelectedId((prev) => {
@@ -139,13 +138,14 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [retryCount])
+  }, [revenueRepo, retryCount])
 
   useEffect(() => {
     if (!selectedId) return
     const controller = new AbortController()
 
-    getOrders(selectedId, controller.signal)
+    revenueRepo
+      .getOrders(selectedId, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return
         setShellOrders(data)
@@ -157,7 +157,7 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [selectedId, retryCount])
+  }, [revenueRepo, selectedId, retryCount])
 
   useEffect(() => {
     if (!bellOpen) return
@@ -235,24 +235,16 @@ function App() {
         {/* Left Sidebar (Desktop) / Scrollable Top Bar (Mobile & Tablet) */}
         <aside
           aria-label="Thanh điều hướng DOSANA"
-          className="relative overflow-hidden rounded-[20px] text-white print:hidden shadow-[0_12px_32px_-16px_rgb(10_90_67/0.45)] lg:flex lg:w-[188px] lg:shrink-0 lg:flex-col lg:self-stretch"
-          style={{
-            background:
-              'linear-gradient(180deg, #064d38 0%, #096248 56%, #0c7455 100%)',
-          }}
+          className="dosana-sidebar relative overflow-hidden rounded-[20px] text-white print:hidden lg:flex lg:w-[188px] lg:shrink-0 lg:flex-col lg:self-stretch"
         >
           {/* Decorative soft lighter-green concentric arcs + radial glow in bottom ~40% */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[44%] lg:block"
-            style={{
-              background:
-                'radial-gradient(ellipse 115% 85% at 18% 100%, rgba(74, 222, 168, 0.36) 0%, rgba(31, 154, 114, 0.16) 52%, transparent 78%)',
-            }}
+            className="dosana-sidebar-glow pointer-events-none absolute inset-x-0 bottom-0 hidden h-[44%] lg:block"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-[60px] -left-[150px] hidden size-[380px] rounded-full bg-[#1f9a72]/55 ring-1 ring-white/20 lg:block"
+            className="pointer-events-none absolute -bottom-[60px] -left-[150px] hidden size-[380px] rounded-full bg-brand-accent/55 ring-1 ring-white/20 lg:block"
           />
           <div
             aria-hidden="true"
@@ -260,7 +252,7 @@ function App() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-[150px] left-[40px] hidden size-[240px] rounded-full bg-[#38c996]/40 ring-1 ring-white/15 lg:block"
+            className="pointer-events-none absolute -bottom-[150px] left-[40px] hidden size-[240px] rounded-full bg-chart-3/40 ring-1 ring-white/15 lg:block"
           />
 
           {/* Brand Logo */}
@@ -311,7 +303,7 @@ function App() {
                   />
                   <span>{item.label}</span>
                   {badgeCount !== null && (
-                    <span className="ml-1 inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-full bg-[#dc2626] px-1.5 text-[11px] leading-none font-semibold text-white tabular-nums lg:ml-auto">
+                    <span className="ml-1 inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-full bg-status-danger-solid px-1.5 text-[11px] leading-none font-semibold text-white tabular-nums lg:ml-auto">
                       {badgeCount}
                     </span>
                   )}
@@ -344,26 +336,26 @@ function App() {
         </aside>
 
         {/* Main White-to-Mint Rounded Panel */}
-        <div className="relative flex min-w-0 flex-1 flex-col self-stretch overflow-clip rounded-[24px] print:rounded-none print:bg-none print:bg-white print:p-0 print:shadow-none bg-gradient-to-br from-white via-[#f7fcfa] to-[#edf8f3] px-3.5 py-3.5 shadow-[0_1px_3px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(16_80_60/0.14)] xl:px-5 xl:py-4">
+        <div className="dosana-shell relative flex min-w-0 flex-1 flex-col self-stretch overflow-clip rounded-[24px] px-3.5 py-3.5 print:rounded-none print:bg-white print:bg-none print:p-0 print:shadow-none xl:px-5 xl:py-4">
           {/* Subtle diagonal mint light accent in top-right */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-12 right-20 hidden h-56 w-72 -skew-x-24 bg-gradient-to-b from-[#d8f3e7]/50 to-transparent lg:block"
+            className="pointer-events-none absolute -top-12 right-20 hidden h-56 w-72 -skew-x-24 bg-gradient-to-b from-status-success-bg/60 to-transparent lg:block"
           />
 
           {/* Persistent Header Row */}
-          <header className="relative z-30 mb-3.5 print:hidden flex flex-wrap items-start justify-between gap-3">
+          <header className="relative z-30 mb-3.5 flex flex-wrap items-start justify-between gap-3 print:hidden">
             <div className="min-w-0">
-              <h1 className="text-[22px] leading-tight font-bold tracking-tight text-[#12231d] sm:text-[24px]">
+              <h1 className="text-[22px] leading-tight font-bold tracking-tight text-ink sm:text-[24px]">
                 {selectedMerchant
                   ? `Chào bạn, ${selectedMerchant.trade_name} 👋`
                   : 'Chào bạn 👋'}
               </h1>
-              <p className="mt-1 text-[13px] text-[#5c6d67]">
+              <p className="mt-1 text-[13px] text-ink-muted">
                 Dưới đây là bức tranh dòng tiền và đối soát của cửa hàng.
               </p>
               {activeNav === 'overview' && (
-                <div className="mt-0.5 [&_p]:text-[11px] [&_p]:text-[#5c6d67]">
+                <div className="mt-0.5 [&_p]:text-[11px] [&_p]:text-ink-muted">
                   <MockNotice />
                 </div>
               )}
@@ -371,9 +363,9 @@ function App() {
 
             <div className="flex flex-wrap items-center gap-2.5">
               {/* Static Data Cut-off Label (non-interactive) */}
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#52635c] tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-subtle tabular-nums">
                 <Calendar
-                  className="size-3.5 shrink-0 text-[#5c6d67]"
+                  className="size-3.5 shrink-0 text-ink-muted"
                   aria-hidden="true"
                 />
                 <span className="whitespace-nowrap">
@@ -394,12 +386,12 @@ function App() {
                 aria-haspopup="dialog"
                 aria-controls={bellOpen ? 'notifications-popover' : undefined}
                 onClick={() => setBellOpen((prev) => !prev)}
-                className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-[#dbe7e1] bg-white text-[#12231d] shadow-[0_1px_2px_rgb(0_0_0/0.03)] transition-colors hover:bg-[#f2f9f6]"
+                className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.03)] transition-colors hover:bg-surface-hover"
               >
                 <Bell className="size-4" aria-hidden="true" />
                 {urgentOrders.length > 0 && (
                   <span
-                    className="absolute top-2 right-2 size-2 rounded-full bg-[#ef4444] ring-2 ring-white"
+                    className="absolute top-2 right-2 size-2 rounded-full bg-status-danger-dot ring-2 ring-white"
                     aria-hidden="true"
                   />
                 )}
@@ -418,11 +410,11 @@ function App() {
                     <SelectTrigger
                       id="merchant-select"
                       aria-label={`Chọn cửa hàng, hiện tại: ${selectedMerchant.trade_name}`}
-                      className="h-9! gap-1 rounded-full border-0! bg-transparent py-0! pl-0! pr-1! shadow-none hover:bg-[#e3f2eb]/70"
+                      className="h-9! gap-1 rounded-full border-0! bg-transparent py-0! pr-1! pl-0! shadow-none hover:bg-status-success-bg/70"
                     >
                       <span
                         aria-hidden="true"
-                        className="inline-flex size-9 items-center justify-center rounded-full bg-[#0a5a43] text-[13px] font-semibold tracking-wide text-white"
+                        className="inline-flex size-9 items-center justify-center rounded-full bg-brand-dark text-[13px] font-semibold tracking-wide text-white"
                       >
                         {getMerchantInitials(selectedMerchant.trade_name)}
                       </span>
@@ -459,21 +451,21 @@ function App() {
                 role="dialog"
                 tabIndex={-1}
                 aria-label="Giao dịch cần chú ý"
-                className="absolute top-full right-0 z-40 mt-2 w-full max-w-[340px] rounded-2xl border border-[#dbe7e1] bg-white p-3 shadow-[0_12px_32px_-8px_rgb(16_80_60/0.22)] focus:outline-none"
+                className="dosana-popover absolute top-full right-0 z-40 mt-2 w-full max-w-[340px] rounded-2xl p-3 focus:outline-none"
               >
                 <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[13px] font-semibold text-[#12231d]">
+                  <h2 className="text-[13px] font-semibold text-ink">
                     Giao dịch ưu tiên xử lý
                   </h2>
                   {openOrders.length > 0 && (
-                    <span className="text-[11.5px] font-medium text-[#5c6d67] tabular-nums">
+                    <span className="text-[11.5px] font-medium text-ink-muted tabular-nums">
                       Top {urgentOrders.length}/{openOrders.length}
                     </span>
                   )}
                 </div>
 
                 {urgentOrders.length === 0 ? (
-                  <p className="rounded-xl bg-[#f7faf9] px-3 py-4 text-center text-[12.5px] text-[#5c6d67]">
+                  <p className="rounded-xl bg-surface-subtle px-3 py-4 text-center text-[12.5px] text-ink-muted">
                     Không có giao dịch cần chú ý.
                   </p>
                 ) : (
@@ -486,21 +478,21 @@ function App() {
                           <button
                             type="button"
                             onClick={() => handleOpenOrder(order.order_id)}
-                            className="w-full rounded-xl border border-transparent bg-[#f7faf9] p-2.5 text-left transition-colors hover:border-[#bfe3d4] hover:bg-[#eef8f4]"
+                            className="w-full rounded-xl border border-transparent bg-surface-subtle p-2.5 text-left transition-colors hover:border-surface-border-hover hover:bg-surface-hover"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[12px] font-semibold text-[#12231d] tabular-nums">
+                              <span className="font-mono text-[12px] font-semibold text-ink tabular-nums">
                                 {order.order_id}
-                                <span className="ml-1.5 font-sans font-normal text-[#5c6d67]">
+                                <span className="ml-1.5 font-sans font-normal text-ink-muted">
                                   · {channelDisplayName(order.channel_code)}
                                 </span>
                               </span>
-                              <span className="shrink-0 text-[12px] font-semibold text-[#12231d] tabular-nums">
+                              <span className="shrink-0 text-[12px] font-semibold text-ink tabular-nums">
                                 {formatVnd(amount)}
                               </span>
                             </div>
                             <div className="mt-1.5 flex items-center justify-between gap-2">
-                              <span className="min-w-0 truncate text-[11.5px] text-[#455650]">
+                              <span className="min-w-0 truncate text-[11.5px] text-ink-secondary">
                                 {rootCauseName(order.root_cause_code)}
                               </span>
                               <StatusPill kind={kind} />
@@ -513,11 +505,11 @@ function App() {
                 )}
 
                 {selectedMerchant && openOrders.length > 0 && (
-                  <div className="mt-2.5 border-t border-[#edf2f0] pt-2">
+                  <div className="mt-2.5 border-t border-surface-border-subtle pt-2">
                     <button
                       type="button"
                       onClick={() => handleNavigate('orders')}
-                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[12px] font-semibold text-[#0a664b] transition-colors hover:bg-[#f2fbf7]"
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[12px] font-semibold text-brand-dark transition-colors hover:bg-surface-hover"
                     >
                       Xem tất cả giao dịch
                       <ArrowRight className="size-3.5" aria-hidden="true" />

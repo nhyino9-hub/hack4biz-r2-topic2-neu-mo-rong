@@ -16,7 +16,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["app", "app.domain", "app.ingest", "app.persistence", "app.api"]
+packages = ["app", "app.domain", "app.application", "app.ingest", "app.persistence", "app.api"]
 
 [build-system]
 requires = ["setuptools>=68"]
