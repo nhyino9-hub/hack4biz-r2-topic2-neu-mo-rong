@@ -11,6 +11,7 @@ AI Merchant Revenue Assurance Agent · Hack4Biz 2026 Vòng 2 · Chủ đề 2
 |---|---|
 | [research/](research/README.md) | Hồ sơ nghiên cứu nền (00–08), kiểm chứng nguồn, phản biện, rà soát mâu thuẫn số liệu |
 | [brd/](brd/00_dan_y_BRD.md) | Dàn ý BRD |
+| [specs/](specs/API_SPEC.md) | Bộ đặc tả kỹ thuật: [API Spec & khung JSON](specs/API_SPEC.md), [Sequence Diagram (#06)](specs/SEQUENCE_DIAGRAM.md) ([diễn giải bằng lời](specs/SEQUENCE_DIAGRAM_GIAI_THICH.md)), [Prompt Doc](specs/PROMPT_DOC.md) |
 
 ## Slide và mô hình sau feedback 12/12/2026
 
