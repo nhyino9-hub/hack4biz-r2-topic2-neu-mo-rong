@@ -1,0 +1,35 @@
+[
+  {
+    "at": "2026-09-17T10:15:00+07:00",
+    "actor": "Phạm Thị D (mock)",
+    "action": "Lập đề xuất hoàn tiền và điều chỉnh sổ kế toán cho đơn hủy chưa hoàn (cấp 2)",
+    "order_id": "ORD-00373",
+    "source_record_ids": [
+      "OMS-20260914-00373",
+      "RFD-PENDING-00373",
+      "GL-202609-1180",
+      "TKT-2026-1422"
+    ]
+  },
+  {
+    "at": "2026-10-02T15:00:00+07:00",
+    "actor": "Hoàng Văn E (mock)",
+    "action": "Ghi nhận chênh lệch tỷ lệ hoa hồng sàn SHOPEE và tạo yêu cầu kiểm tra",
+    "order_id": "ORD-00504",
+    "source_record_ids": [
+      "OMS-20260929-00504",
+      "STL-SHOPEE-20261001-11"
+    ]
+  },
+  {
+    "at": "2026-10-16T09:45:00+07:00",
+    "actor": "Vũ Thị F (mock)",
+    "action": "Phê duyệt cấp 2 (Maker–Checker) yêu cầu truy thu thiếu hụt COD",
+    "order_id": "ORD-00618",
+    "source_record_ids": [
+      "OMS-20261012-00618",
+      "COD-20261014-6180",
+      "BNK-20261015-4410"
+    ]
+  }
+]

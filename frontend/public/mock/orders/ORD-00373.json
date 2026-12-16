@@ -1,0 +1,59 @@
+{
+  "order_id": "ORD-00373",
+  "merchant_id": "MCH-011",
+  "channel_code": "WEB",
+  "order_time": "2026-09-14T10:40:00+07:00",
+  "gmv_vnd": 950000,
+  "seller_basis_vnd": 931000,
+  "customer_payable_vnd": 931000,
+  "fees": {
+    "processing_fee_vnd": 0,
+    "commission_vnd": 0,
+    "withholding_vnd": 0,
+    "shipping_merchant_vnd": 0
+  },
+  "contractual_net_vnd": 0,
+  "expected_payout_date": null,
+  "root_cause_code": "CANCEL_NOT_REFUNDED",
+  "open_exposure_vnd": -922807,
+  "approval_level": 2,
+  "changes_books": true,
+  "owner_team": "Kế toán & Hoàn tiền",
+  "evidence": [
+    {
+      "source": "OMS",
+      "record_id": "OMS-20260914-00373",
+      "summary": "Đơn WEB bị hủy trước khi bàn giao vận chuyển ngày 2026-09-14; giá trị khách đã thanh toán 931.000 ₫."
+    },
+    {
+      "source": "Payment",
+      "record_id": "PAY-914-77312",
+      "summary": "Cổng thanh toán ghi nhận thu thành công 931.000 ₫ trước thời điểm hủy đơn."
+    },
+    {
+      "source": "Refund",
+      "record_id": "RFD-PENDING-00373",
+      "summary": "Chưa phát sinh giao dịch hoàn tiền về kênh thanh toán; trạng thái yêu cầu hoàn vẫn mở."
+    },
+    {
+      "source": "Settlement",
+      "record_id": "STL-WEB-20260916-11",
+      "summary": "Lô đối soát ngày 2026-09-16 vẫn giải ngân 922.807 ₫ (sau khi trừ phí xử lý 8.193 ₫) dù đơn đã hủy."
+    },
+    {
+      "source": "BankStatement",
+      "record_id": "BNK-20260916-3309",
+      "summary": "Sao kê đã nhận 922.807 ₫ thuộc lô giải ngân ngày 2026-09-16."
+    },
+    {
+      "source": "GL",
+      "record_id": "GL-202609-1180",
+      "summary": "Cần bút toán điều chỉnh giảm doanh thu và ghi nhận phải trả hoàn tiền 922.807 ₫ (ảnh hưởng sổ kế toán)."
+    },
+    {
+      "source": "Ticket",
+      "record_id": "TKT-2026-1422",
+      "summary": "Đã lập đề xuất hoàn tiền và điều chỉnh sổ sách, trình phê duyệt cấp 2."
+    }
+  ]
+}
