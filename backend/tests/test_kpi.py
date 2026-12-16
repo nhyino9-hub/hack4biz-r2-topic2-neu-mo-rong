@@ -174,5 +174,16 @@ class KpiTests(unittest.TestCase):
             self.assertEqual(row.kind, "adjustment")
 
 
+class KpiUnitTests(unittest.TestCase):
+    def test_ageing_bucket_boundaries_without_dataset(self) -> None:
+        self.assertEqual(ageing_bucket(0), "0-7")
+        self.assertEqual(ageing_bucket(7), "0-7")
+        self.assertEqual(ageing_bucket(8), "8-14")
+        self.assertEqual(ageing_bucket(14), "8-14")
+        self.assertEqual(ageing_bucket(15), "15-30")
+        self.assertEqual(ageing_bucket(30), "15-30")
+        self.assertEqual(ageing_bucket(31), ">30")
+
+
 if __name__ == "__main__":
     unittest.main()

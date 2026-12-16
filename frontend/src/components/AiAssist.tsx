@@ -8,7 +8,13 @@ import {
   Lock,
   Sparkles,
 } from 'lucide-react'
-import type { OrderDetail } from '../apiClient.ts'
+import {
+  ApiError,
+  getConsent,
+  type MerchantConsent,
+  type OrderDetail,
+} from '../apiClient.ts'
+import { consentStorageKey, resolveConsent } from '../consent.ts'
 import {
   IN_TRANSIT_LOCK_REASON,
   explainOrder,
@@ -31,14 +37,20 @@ import {
 
 export interface AiAssistProps {
   order: OrderDetail
+  onOpenConsent?: () => void
 }
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
 }
 
-export function AiAssist({ order }: AiAssistProps) {
+export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
   const idPrefix = useId()
+  const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
+  const [consentLoaded, setConsentLoaded] = useState<boolean>(false)
+  const [consentLoadFailed, setConsentLoadFailed] = useState<boolean>(false)
+  const [, setConsentTick] = useState<number>(0)
+
   const [explanation, setExplanation] = useState<OrderExplanation | null>(null)
   const [explainLoading, setExplainLoading] = useState<boolean>(false)
   const [explainError, setExplainError] = useState<string | null>(null)
@@ -58,6 +70,43 @@ export function AiAssist({ order }: AiAssistProps) {
   const copyTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
+    const controller = new AbortController()
+
+    getConsent(order.merchant_id, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setApiConsent(data)
+        setConsentLoadFailed(false)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setApiConsent(null)
+        if (err instanceof ApiError && err.status === 404) {
+          setConsentLoadFailed(false)
+        } else {
+          setConsentLoadFailed(true)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setConsentLoaded(true)
+        }
+      })
+
+    return () => controller.abort()
+  }, [order.merchant_id])
+
+  useEffect(() => {
+    const key = consentStorageKey(order.merchant_id)
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== key) return
+      setConsentTick((n) => n + 1)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [order.merchant_id])
+
+  useEffect(() => {
     return () => {
       explainAbortRef.current?.abort()
       draftAbortRef.current?.abort()
@@ -67,6 +116,10 @@ export function AiAssist({ order }: AiAssistProps) {
     }
   }, [])
 
+  const aiConsentAllowed =
+    consentLoaded &&
+    !consentLoadFailed &&
+    resolveConsent(order.merchant_id, apiConsent).ai_explanation
   const isInTransit = order.root_cause_code === 'IN_TRANSIT'
   const draftOptions = getDraftOptions(order)
   const disabledOptions = draftOptions.filter((option) => !option.enabled)
@@ -79,6 +132,7 @@ export function AiAssist({ order }: AiAssistProps) {
   const draftTextareaId = `${idPrefix}-draft-textarea`
 
   const handleExplain = () => {
+    if (!aiConsentAllowed) return
     explainAbortRef.current?.abort()
     const controller = new AbortController()
     explainAbortRef.current = controller
@@ -107,6 +161,7 @@ export function AiAssist({ order }: AiAssistProps) {
   }
 
   const handleGenerateDraft = (draftType: DraftType) => {
+    if (!aiConsentAllowed) return
     draftAbortRef.current?.abort()
     const controller = new AbortController()
     draftAbortRef.current = controller
@@ -190,13 +245,44 @@ export function AiAssist({ order }: AiAssistProps) {
         </CardHeader>
 
         <CardContent className="space-y-5">
+          {!aiConsentAllowed && (
+            <Alert
+              role="status"
+              className="border-amber-300 bg-amber-50 px-3.5 py-2.5 text-amber-950"
+            >
+              <Lock className="text-amber-800" aria-hidden="true" />
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-amber-950">
+                <span>
+                  {!consentLoaded
+                    ? 'Đang kiểm tra trạng thái đồng ý sử dụng AI giải thích...'
+                    : consentLoadFailed
+                      ? 'Không thể xác minh trạng thái đồng ý từ hệ thống — AI giải thích tạm khóa.'
+                      : apiConsent?.status === 'REVOKED'
+                        ? 'Đồng ý dữ liệu đã bị thu hồi phía hệ thống — AI giải thích đang khóa.'
+                        : 'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong mục Hồ sơ & chứng từ trước khi chạy AI.'}
+                </span>
+                {onOpenConsent && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onOpenConsent}
+                    className="h-7 border-amber-400 bg-white text-xs text-amber-950 hover:bg-amber-100"
+                  >
+                    Mở Hồ sơ &amp; chứng từ
+                  </Button>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+
           {/* Section 1: Explain Order */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
                 type="button"
                 onClick={handleExplain}
-                disabled={explainLoading}
+                disabled={explainLoading || !aiConsentAllowed}
                 className="h-9 rounded-full bg-[#0e7a5a] px-4 text-sm font-semibold text-white hover:bg-[#0a5a43]"
               >
                 {explainLoading ? (
@@ -341,12 +427,12 @@ export function AiAssist({ order }: AiAssistProps) {
                   <button
                     key={option.type}
                     type="button"
-                    disabled={!option.enabled || draftLoading}
-                    aria-pressed={option.enabled ? isSelected : undefined}
+                    disabled={!aiConsentAllowed || !option.enabled || draftLoading}
+                    aria-pressed={option.enabled && aiConsentAllowed ? isSelected : undefined}
                     aria-describedby={describedBy}
                     onClick={() => handleGenerateDraft(option.type)}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      !option.enabled
+                      !aiConsentAllowed || !option.enabled
                         ? 'cursor-not-allowed bg-transparent text-[#6b7a74] opacity-60'
                         : isSelected
                           ? 'bg-[#0e7a5a] text-white shadow-xs'

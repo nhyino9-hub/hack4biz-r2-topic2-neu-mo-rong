@@ -3,9 +3,11 @@ import { ArrowLeft, CircleAlert, TriangleAlert } from 'lucide-react'
 import {
   ApiError,
   getOrder,
+  isLiveApiMode,
   type EvidenceSource,
   type OrderDetail as OrderDetailData,
 } from '../apiClient.ts'
+import { ownerTeamLabel } from '../ownerTeams.ts'
 import { formatVnd, rootCauseName } from '../rootCauses.ts'
 import { AiBanner } from '../components/AiBanner.tsx'
 import { AiAssist } from '../components/AiAssist.tsx'
@@ -39,9 +41,14 @@ const EVIDENCE_SOURCE_LABEL: Record<EvidenceSource, string> = {
 interface OrderDetailProps {
   orderId: string
   onBack: () => void
+  onOpenConsent?: () => void
 }
 
-export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
+export function OrderDetail({
+  orderId,
+  onBack,
+  onOpenConsent,
+}: OrderDetailProps) {
   const [order, setOrder] = useState<OrderDetailData | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -54,6 +61,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
 
     getOrder(orderId, controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return
         setOrder(result)
         setNotFound(false)
         setError(null)
@@ -117,7 +125,9 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            Chưa có dữ liệu mock cho đơn hàng {orderId}.
+            {isLiveApiMode()
+              ? `Không tìm thấy dữ liệu đơn hàng ${orderId}.`
+              : `Chưa có dữ liệu mock cho đơn hàng ${orderId}.`}
           </CardContent>
         </Card>
       )}
@@ -163,16 +173,18 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
               <span className="sr-only"> — đơn {order.order_id}</span>
             </h2>
             <p className="mt-2 text-3xl font-semibold tracking-tight whitespace-nowrap tabular-nums">
-              {formatVnd(Math.abs(order.open_exposure_vnd))}
+              {order.root_cause_code === 'IN_TRANSIT'
+                ? formatVnd(order.customer_payable_vnd)
+                : formatVnd(Math.abs(order.open_exposure_vnd))}
             </p>
             <p className="text-sm text-muted-foreground">
               {order.root_cause_code === 'IN_TRANSIT'
-                ? 'Không cần hành động — chờ hết hạn'
+                ? 'Tiền đang về trong hạn quyết toán — chưa cần hành động'
                 : order.open_exposure_vnd < 0
                   ? 'Shop đang giữ thừa tiền của khách'
                   : order.open_exposure_vnd > 0
                     ? 'Shop chưa nhận được'
-                    : 'Không lệch tiền'}
+                    : 'Không lệch tiền (điều chỉnh sổ / kiểm tra)'}
             </p>
             </div>
           </header>
@@ -210,7 +222,7 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                                   </span>
                                 )}
                               </p>
-                              {item.amount_vnd !== undefined && (
+                              {typeof item.amount_vnd === 'number' && (
                                 <p className="font-semibold tabular-nums">{formatVnd(item.amount_vnd)}</p>
                               )}
                             </div>
@@ -226,7 +238,10 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
 
               <details className="surface p-4">
                 <summary className="cursor-pointer font-semibold">
-                  Thực nhận theo hợp đồng: {formatVnd(order.contractual_net_vnd)}
+                  Thực nhận theo hợp đồng:{' '}
+                  {typeof order.contractual_net_vnd === 'number'
+                    ? formatVnd(order.contractual_net_vnd)
+                    : 'Chưa xác định'}
                 </summary>
                 <div className="mt-3">
                 <Table>
@@ -310,7 +325,9 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                         Thực nhận theo hợp đồng
                       </th>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        {formatVnd(order.contractual_net_vnd)}
+                        {typeof order.contractual_net_vnd === 'number'
+                          ? formatVnd(order.contractual_net_vnd)
+                          : 'Chưa xác định'}
                       </TableCell>
                     </TableRow>
                     <TableRow>
@@ -326,7 +343,11 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                 </div>
               </details>
 
-              <AiAssist key={order.order_id} order={order} />
+              <AiAssist
+                key={order.order_id}
+                order={order}
+                onOpenConsent={onOpenConsent}
+              />
               <VpbankSuggestion key={order.order_id} order={order} />
             </div>
 
@@ -344,7 +365,9 @@ export function OrderDetail({ orderId, onBack }: OrderDetailProps) {
                     <dt className="text-muted-foreground">Sửa sổ kế toán</dt>
                     <dd className="text-right font-semibold">{order.changes_books ? 'Có' : 'Không'}</dd>
                     <dt className="text-muted-foreground">Phụ trách</dt>
-                    <dd className="text-right font-semibold break-all">{order.owner_team}</dd>
+                    <dd className="text-right font-semibold break-words">
+                      {ownerTeamLabel(order.owner_team)}
+                    </dd>
                     <dt className="text-muted-foreground">Dự kiến chi trả</dt>
                     <dd className="text-right font-semibold">{order.expected_payout_date ?? 'Chưa xác định'}</dd>
                     <dt className="text-muted-foreground">Mã lỗi</dt>

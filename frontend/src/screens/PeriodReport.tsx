@@ -5,6 +5,7 @@ import {
   CircleCheck,
   Clock,
   FileText,
+  Lock,
   Printer,
   Sparkles,
   TriangleAlert,
@@ -12,13 +13,18 @@ import {
 } from 'lucide-react'
 import {
   ApiError,
+  getConsent,
   getDashboard,
   getOrders,
+  isLiveApiMode,
   type Merchant,
+  type MerchantConsent,
   type MerchantDashboard,
   type OrderSummary,
 } from '../apiClient.ts'
-import { formatVnd, rootCauseName } from '../rootCauses.ts'
+import { consentStorageKey, resolveConsent } from '../consent.ts'
+import { summarizePeriodOpenIssues } from '../periodReport.ts'
+import { formatVnd } from '../rootCauses.ts'
 import { AiBanner } from '@/components/AiBanner'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -78,55 +84,78 @@ const PERIOD_OPTIONS: readonly {
   },
 ]
 
-interface RootCauseGroup {
-  code: string
-  name: string
-  count: number
-  overpaidCount: number
-  overpaidVnd: number
-  underpaidCount: number
-  underpaidVnd: number
-  absExposureVnd: number
-}
-
-export function PeriodReport({ merchant }: { merchant: Merchant }) {
+export function PeriodReport({
+  merchant,
+  onOpenConsent,
+}: {
+  merchant: Merchant
+  onOpenConsent?: () => void
+}) {
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [dashboard, setDashboard] = useState<MerchantDashboard | null>(null)
+  const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
+  const [consentLoadFailed, setConsentLoadFailed] = useState<boolean>(false)
+  const [, setConsentTick] = useState<number>(0)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState<number>(0)
   const [period, setPeriod] = useState<PeriodKey>('all')
 
+  const aiConsentOn =
+    !consentLoadFailed &&
+    resolveConsent(merchant.merchant_id, apiConsent).ai_explanation
+
   useEffect(() => {
     const controller = new AbortController()
 
-    Promise.all([
+    Promise.allSettled([
       getDashboard(merchant.merchant_id, controller.signal),
       getOrders(merchant.merchant_id, controller.signal),
+      getConsent(merchant.merchant_id, controller.signal),
     ])
-      .then(([dashData, ordersData]) => {
+      .then(([dashResult, ordersResult, consentResult]) => {
         if (controller.signal.aborted) return
-        setDashboard(dashData)
-        setOrders(ordersData)
-        setNotFound(false)
-        setError(null)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        setDashboard(null)
-        setOrders([])
-        if (err instanceof ApiError && err.status === 404) {
-          setNotFound(true)
-          setError(null)
-          return
+
+        if (consentResult.status === 'fulfilled') {
+          setApiConsent(consentResult.value)
+          setConsentLoadFailed(false)
+        } else {
+          setApiConsent(null)
+          const err: unknown = consentResult.reason
+          setConsentLoadFailed(!(err instanceof ApiError && err.status === 404))
         }
-        setNotFound(false)
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải dữ liệu báo cáo đối soát theo kỳ.',
-        )
+
+        if (
+          dashResult.status === 'fulfilled' &&
+          ordersResult.status === 'fulfilled'
+        ) {
+          setDashboard(dashResult.value)
+          setOrders(ordersResult.value)
+          setNotFound(false)
+          setError(null)
+        } else {
+          setDashboard(null)
+          setOrders([])
+          const rejected: unknown[] = []
+          if (dashResult.status === 'rejected') rejected.push(dashResult.reason)
+          if (ordersResult.status === 'rejected') rejected.push(ordersResult.reason)
+          const all404 =
+            rejected.length > 0 &&
+            rejected.every((r) => r instanceof ApiError && r.status === 404)
+          if (all404) {
+            setNotFound(true)
+            setError(null)
+          } else {
+            const firstErr = rejected[0]
+            setNotFound(false)
+            setError(
+              firstErr instanceof Error
+                ? firstErr.message
+                : 'Không thể tải dữ liệu báo cáo đối soát theo kỳ.',
+            )
+          }
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -136,6 +165,16 @@ export function PeriodReport({ merchant }: { merchant: Merchant }) {
 
     return () => controller.abort()
   }, [merchant.merchant_id, retryCount])
+
+  useEffect(() => {
+    const key = consentStorageKey(merchant.merchant_id)
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== key) return
+      setConsentTick((n) => n + 1)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [merchant.merchant_id])
 
   const periodLabel =
     PERIOD_OPTIONS.find((opt) => opt.value === period)?.label ??
@@ -176,66 +215,15 @@ export function PeriodReport({ merchant }: { merchant: Merchant }) {
     0,
   )
 
-  const openOrders = orders.filter(
-    (o) =>
-      o.open_exposure_vnd !== 0 &&
-      o.root_cause_code !== 'IN_TRANSIT' &&
-      o.approval_status !== 'APPROVED' &&
-      o.approval_status !== 'REJECTED',
-  )
-  const overpaidOpenOrders = openOrders.filter((o) => o.open_exposure_vnd < 0)
-  const underpaidOpenOrders = openOrders.filter((o) => o.open_exposure_vnd > 0)
-
-  const overpaidOpenVnd = overpaidOpenOrders.reduce(
-    (sum, o) => sum + Math.abs(o.open_exposure_vnd),
-    0,
-  )
-  const underpaidOpenVnd = underpaidOpenOrders.reduce(
-    (sum, o) => sum + o.open_exposure_vnd,
-    0,
-  )
-  const totalOpenAbsVnd = overpaidOpenVnd + underpaidOpenVnd
-
-  // Group open issues by root cause code
-  const rootCauseMap = new Map<string, RootCauseGroup>()
-  for (const order of openOrders) {
-    const existing = rootCauseMap.get(order.root_cause_code)
-    const isOverpaid = order.open_exposure_vnd < 0
-    const absAmount = Math.abs(order.open_exposure_vnd)
-
-    if (existing) {
-      existing.count += 1
-      existing.absExposureVnd += absAmount
-      if (isOverpaid) {
-        existing.overpaidCount += 1
-        existing.overpaidVnd += absAmount
-      } else {
-        existing.underpaidCount += 1
-        existing.underpaidVnd += absAmount
-      }
-    } else {
-      rootCauseMap.set(order.root_cause_code, {
-        code: order.root_cause_code,
-        name: rootCauseName(order.root_cause_code),
-        count: 1,
-        overpaidCount: isOverpaid ? 1 : 0,
-        overpaidVnd: isOverpaid ? absAmount : 0,
-        underpaidCount: isOverpaid ? 0 : 1,
-        underpaidVnd: isOverpaid ? 0 : absAmount,
-        absExposureVnd: absAmount,
-      })
-    }
-  }
-
-  const openIssuesByRootCause = Array.from(rootCauseMap.values()).sort(
-    (a, b) => {
-      // Priority #1: overpaid-by-customer issues always first
-      const aHasOverpaid = a.overpaidCount > 0 ? 1 : 0
-      const bHasOverpaid = b.overpaidCount > 0 ? 1 : 0
-      if (bHasOverpaid !== aHasOverpaid) return bHasOverpaid - aHasOverpaid
-      return b.absExposureVnd - a.absExposureVnd
-    },
-  )
+  const {
+    openOrders,
+    overpaidOpenOrders,
+    underpaidOpenOrders,
+    overpaidOpenVnd,
+    underpaidOpenVnd,
+    totalOpenAbsVnd,
+    openIssuesByRootCause,
+  } = summarizePeriodOpenIssues(orders)
 
   const topOpenCause = openIssuesByRootCause[0] ?? null
 
@@ -344,7 +332,9 @@ export function PeriodReport({ merchant }: { merchant: Merchant }) {
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            Chưa có dữ liệu mock cho cửa hàng này
+            {isLiveApiMode()
+              ? 'Chưa có dữ liệu báo cáo cho cửa hàng này.'
+              : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>
         </Card>
       )}
@@ -665,11 +655,38 @@ export function PeriodReport({ merchant }: { merchant: Merchant }) {
 
             <AiBanner />
 
-            <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#12231d]">
-              {summaryPoints.map((point, index) => (
-                <li key={index}>{point}</li>
-              ))}
-            </ol>
+            {aiConsentOn ? (
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#12231d]">
+                {summaryPoints.map((point, index) => (
+                  <li key={index}>{point}</li>
+                ))}
+              </ol>
+            ) : (
+              <Alert
+                role="status"
+                className="border-amber-300 bg-amber-50 px-3.5 py-2.5 text-amber-950"
+              >
+                <Lock className="text-amber-800" aria-hidden="true" />
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-amber-950">
+                  <span>
+                    {consentLoadFailed
+                      ? 'Không thể xác minh trạng thái đồng ý từ hệ thống — tóm tắt AI tạm khóa.'
+                      : 'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong Hồ sơ & chứng từ để xem tóm tắt AI.'}
+                  </span>
+                  {onOpenConsent && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={onOpenConsent}
+                      className="h-7 border-amber-400 bg-white text-xs text-amber-950 hover:bg-amber-100"
+                    >
+                      Mở Hồ sơ &amp; chứng từ
+                    </Button>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
           </section>
 
           {/* Dashboard Non-Revenue & Channel Reference Note */}

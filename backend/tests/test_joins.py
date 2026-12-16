@@ -116,5 +116,72 @@ class TrustedJoinTests(unittest.TestCase):
             self.assertEqual(chosen.order_id, order_id)
 
 
+class TrustedJoinSyntheticTests(unittest.TestCase):
+    def test_unconfirmed_mismatched_and_cross_merchant_isolation(self) -> None:
+        from datetime import date, datetime
+        from app.config import load_timezone
+        from app.domain.models import Dataset, Merchant, Payment, SalesOrder, Settlement, SettlementLine
+        from app.ingest.quarantine import QuarantineReport
+
+        tz = load_timezone("Asia/Ho_Chi_Minh")
+        o1 = SalesOrder("O1", "M1", "WEB", "R1", datetime(2026, 10, 1, 10, 0, tzinfo=tz), "delivered", None, None, None, "paid", "", 100000, 100000, 0, 0, 0, 0, 100000, 100000, 0)
+        o2 = SalesOrder("O2", "M2", "WEB", "R2", datetime(2026, 10, 1, 10, 0, tzinfo=tz), "delivered", None, None, None, "paid", "", 100000, 100000, 0, 0, 0, 0, 100000, 100000, 0)
+        p1 = Payment("P1", "M1", "O1", "WEB", "VNPAY", "QR", "SHARED-TXN", "R1", o1.order_time, o1.order_time, "success", 100000, 0, 100000, "")
+        # Cross-merchant payment.order_id pointing at M1's order -> must be orphaned, not leaked to O1
+        p_leak = Payment("P-LEAK", "M2", "O1", "WEB", "VNPAY", "QR", "TXN-LEAK", "", o1.order_time, o1.order_time, "success", 50000, 0, 50000, "")
+        # Settlement lines: one from M2 sharing provider_txn_id -> must NOT attach to M1's O1
+        l_cross = SettlementLine("L-X", "S-PAID", "M2", "VNPAY", "", "SHARED-TXN", "sale", 100000)
+        l_unpaid = SettlementLine("L-U", "S-UNPAID", "M1", "VNPAY", "R1", "SHARED-TXN", "sale", 100000)
+        l_short = SettlementLine("L-S", "S-SHORT", "M1", "VNPAY", "R1", "SHARED-TXN", "sale", 100000)
+
+        s_unpaid = Settlement("S-UNPAID", "M1", "VNPAY", date(2026, 10, 2), "pending", 100000, "E2E-U", None)
+        s_short = Settlement("S-SHORT", "M1", "VNPAY", date(2026, 10, 2), "paid", 100000, " E2E-S ", None)
+        s_split = Settlement("S-SPLIT", "M2", "VNPAY", date(2026, 10, 2), "paid", 100000, "E2E-SPLIT", None)
+        bank = (
+            # Cross-merchant bank line with same E2E as M1's unpaid settlement
+            {"statement_line_id": "B-X", "merchant_id": "M2", "booking_date": date(2026, 10, 2), "amount_vnd": 100000, "description": "STL", "bank_ref": "", "end_to_end_id": "E2E-U"},
+            # Short-paid bank line for S-SHORT (90,000 vs 100,000)
+            {"statement_line_id": "B-S", "merchant_id": "M1", "booking_date": date(2026, 10, 2), "amount_vnd": 90000, "description": "STL", "bank_ref": "", "end_to_end_id": "E2E-S"},
+            # Split bank payout summing to 100,000 for S-SPLIT
+            {"statement_line_id": "B-SP1", "merchant_id": "M2", "booking_date": date(2026, 10, 2), "amount_vnd": 60000, "description": "STL", "bank_ref": "", "end_to_end_id": "E2E-SPLIT"},
+            {"statement_line_id": "B-SP2", "merchant_id": "M2", "booking_date": date(2026, 10, 2), "amount_vnd": 40000, "description": "STL", "bank_ref": "", "end_to_end_id": "E2E-SPLIT"},
+            # Orphan E2E bank line matching no settlement
+            {"statement_line_id": "B-ORPH", "merchant_id": "M1", "booking_date": date(2026, 10, 3), "amount_vnd": 12345, "description": "UNKNOWN", "bank_ref": "", "end_to_end_id": "E2E-NONE"},
+            # Chargeback debit + reversal credit cancelling out on O2
+            {"statement_line_id": "B-CB1", "merchant_id": "M2", "booking_date": date(2026, 10, 4), "amount_vnd": -50000, "description": "CHARGEBACK R2", "bank_ref": "", "end_to_end_id": ""},
+            {"statement_line_id": "B-CB2", "merchant_id": "M2", "booking_date": date(2026, 10, 5), "amount_vnd": 50000, "description": "CHARGEBACK R2", "bank_ref": "", "end_to_end_id": ""},
+        )
+        cash_days = (
+            {"merchant_id": "M1", "business_date": date(2026, 10, 6), "expected_cash_vnd": 100000, "counted_cash_vnd": 80000, "variance_vnd": -20000},
+        )
+        ds = Dataset(
+            counts={},
+            tables={"bank_statement": bank, "cash_drawer_daily": cash_days},
+            merchants={"M1": Merchant("M1", "M1", "company", ("WEB",), True), "M2": Merchant("M2", "M2", "company", ("WEB",), True)},
+            orders={"O1": o1, "O2": o2},
+            payments=(p1, p_leak),
+            cod_shipments={},
+            settlements={"S-UNPAID": s_unpaid, "S-SHORT": s_short, "S-SPLIT": s_split},
+            settlement_lines=(l_cross, l_unpaid, l_short),
+            contracts=(),
+            sla_policies={},
+            practice=(),
+            quarantine=QuarantineReport(),
+        )
+        idx = TrustedIndex(ds)
+        self.assertIn("P-LEAK", idx.stats.orphan_payments)
+        self.assertIn("L-X", idx.stats.orphan_lines)
+        self.assertNotIn("S-UNPAID", idx.confirmed_settlement_ids)
+        self.assertNotIn("S-SHORT", idx.confirmed_settlement_ids)
+        self.assertIn("S-SHORT", idx.stats.bank_amount_mismatches)
+        self.assertIn("S-SPLIT", idx.confirmed_settlement_ids)
+        self.assertIn("B-ORPH", idx.stats.unjoined_bank_lines)
+        self.assertEqual(idx.chargebacks_by_order.get("O2", 0), 0)
+        self.assertEqual(idx.stats.unallocated_cash_shortages, ["M1:2026-10-06"])
+        ev = idx.evidence("O1")
+        self.assertEqual(ev.settlement_lines, ())
+        self.assertEqual(len(ev.unconfirmed_settlement_lines), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

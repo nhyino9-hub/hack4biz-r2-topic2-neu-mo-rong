@@ -35,8 +35,8 @@ class DashboardChannelSummary(BaseModel):
     match_rate: float
     gross_vnd: int
     deductions_vnd: int
-    effective_fee_rate: float
-    avg_settlement_days: float
+    effective_fee_rate: float | None
+    avg_settlement_days: float | None
     open_discrepancies: int
     open_exposure_vnd: int
 

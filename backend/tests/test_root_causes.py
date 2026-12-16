@@ -53,8 +53,75 @@ class RootCauseDecisionTableTests(unittest.TestCase):
         self.assertEqual(exposure.approval_for("NONE", 0, False), 0)
         self.assertEqual(exposure.approval_for("IN_TRANSIT", 0, False), 0)
         self.assertEqual(exposure.approval_for("COD_NOT_REMITTED", 418460, False), 1)
+        self.assertEqual(exposure.approval_for("COD_NOT_REMITTED", 1_000_000, False), 1)
         self.assertEqual(exposure.approval_for("COD_NOT_REMITTED", 1_000_001, False), 2)
+        self.assertEqual(exposure.approval_for("COD_NOT_REMITTED", -1_000_001, False), 2)
         self.assertEqual(exposure.approval_for("DUPLICATE_CAPTURE", 922807, True), 2)
+
+    def test_multi_signal_tier_precedence_and_contributing_signals(self) -> None:
+        snap = snapshot_from_mapping(
+            {
+                "order_id": "SYN-MULTI",
+                "merchant_id": "MCH-X",
+                "provider_code": "VNPAY",
+                "method_code": "QR_GATEWAY",
+                "customer_payable_vnd": 500000,
+                "expected_net_vnd": 490000,
+                "actual_net_vnd": 980000,
+                "expected_payout_date": "2026-10-01",
+                "overdue": True,
+                "captured": True,
+                "capture_source": "payment_success",
+                "duplicate_capture": True,
+                "fee_not_accrued_vnd": 10000,
+                "chargeback_vnd": 500000,
+            }
+        )
+        decision = classify(snap)
+        self.assertEqual(decision.code, "DUPLICATE_CAPTURE")
+        self.assertEqual(decision.exposure_vnd, -490000)
+        self.assertEqual(decision.contributing_signals, ("CHARGEBACK", "FEE_NOT_ACCRUED"))
+
+    def test_same_tier_magnitude_tie_breaking(self) -> None:
+        snap = snapshot_from_mapping(
+            {
+                "order_id": "SYN-TIE",
+                "merchant_id": "MCH-X",
+                "provider_code": "VNPAY",
+                "method_code": "QR_GATEWAY",
+                "customer_payable_vnd": 500000,
+                "expected_net_vnd": 490000,
+                "actual_net_vnd": 400000,
+                "expected_payout_date": "2026-10-01",
+                "overdue": True,
+                "captured": True,
+                "capture_source": "payment_success",
+                "fee_overcharge_vnd": 15000,
+                "chargeback_vnd": 120000,
+            }
+        )
+        decision = classify(snap)
+        self.assertEqual(decision.code, "CHARGEBACK")
+        self.assertEqual(decision.exposure_vnd, 120000)
+        self.assertEqual(decision.contributing_signals, ("FEE_OVERCHARGE",))
+
+    def test_snapshot_from_mapping_handles_empty_date_string(self) -> None:
+        snap = snapshot_from_mapping(
+            {
+                "order_id": "SYN-EMPTY-DATE",
+                "merchant_id": "MCH-X",
+                "provider_code": "VNPAY",
+                "method_code": "QR_GATEWAY",
+                "customer_payable_vnd": 100000,
+                "expected_net_vnd": None,
+                "actual_net_vnd": 0,
+                "expected_payout_date": "",
+                "overdue": False,
+                "captured": False,
+                "capture_source": "none",
+            }
+        )
+        self.assertIsNone(snap.expected_payout_date)
 
     def test_accounting_only_exposure_zero_but_exception(self) -> None:
         for code in (

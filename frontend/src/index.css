@@ -89,20 +89,21 @@
   }
 }
 
-/* Unlayered on purpose: these must win over the utility classes inside components/ui. */
-.surface,
-[data-slot='card'] {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: none;
-}
-[data-slot='table-head'] {
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-}
-[data-slot='table-cell'] {
-  padding-block: 0.75rem;
+@layer components {
+  .surface,
+  [data-slot='card'] {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  [data-slot='table-head'] {
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+  [data-slot='table-cell'] {
+    padding-block: 0.75rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

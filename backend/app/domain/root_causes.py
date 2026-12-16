@@ -166,8 +166,11 @@ def classify(
 
 def snapshot_from_mapping(data: dict[str, object]) -> ReconciliationSnapshot:
     values = dict(data)
-    if isinstance(values.get("expected_payout_date"), str):
-        values["expected_payout_date"] = date.fromisoformat(values["expected_payout_date"])
+    raw_date = values.get("expected_payout_date")
+    if isinstance(raw_date, str):
+        values["expected_payout_date"] = (
+            date.fromisoformat(raw_date.strip()) if raw_date.strip() else None
+        )
     values.setdefault("evidence_ids", ())
     if isinstance(values.get("evidence_ids"), list):
         values["evidence_ids"] = tuple(values["evidence_ids"])

@@ -3,7 +3,8 @@ export function apiUrl(path: string, base?: string): string {
   const trimmedBase = base?.trim() ?? ''
 
   if (!trimmedBase) {
-    return `/mock/${cleanPath}.json`
+    const mockPath = cleanPath.split(/[?#]/)[0].replace(/\/+$/, '')
+    return `/mock/${mockPath}.json`
   }
 
   const cleanBase = trimmedBase.replace(/\/+$/, '')

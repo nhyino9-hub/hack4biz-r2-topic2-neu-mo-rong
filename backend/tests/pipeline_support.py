@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import tempfile
 import unittest
 from dataclasses import replace
@@ -20,6 +22,7 @@ def get_pipeline() -> PipelineOutcome:
     if not config.sqlite_path.exists():
         raise unittest.SkipTest(f"dataset missing: {config.sqlite_path}")
     output_dir = Path(tempfile.mkdtemp(prefix="b1-pipeline-"))
+    atexit.register(shutil.rmtree, output_dir, True)
     config = replace(config, output_db=output_dir / "reconciliation.sqlite")
     outcome = run_pipeline(config)
     os.environ["B1_OUTPUT_DB"] = str(config.output_db)

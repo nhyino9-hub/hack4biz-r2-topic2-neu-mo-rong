@@ -4,12 +4,14 @@ export function requiresSecondApprover(
   amount: number,
   changesBooks: boolean,
 ): boolean {
+  if (!Number.isFinite(amount)) return true
   return Math.abs(amount) > MAKER_CHECKER_THRESHOLD_VND || changesBooks
 }
 
 function normalizeApproverName(name: string): string {
   return name
     .normalize('NFC')
+    .replace(/\p{Cf}+/gu, '')
     .trim()
     .replace(/\s+/g, ' ')
     .toLocaleLowerCase('vi')

@@ -61,6 +61,7 @@ class PayoutEngine:
         self._book = ContractBook(dataset.contracts)
         self._payments_by_order = self._index_payments()
         self._sale_lines_by_ref = self._index_sale_lines()
+        self._recorded_missing_contracts: set[str] = set()
 
     def compute(self, order_id: str) -> PayoutResult:
         order = self.dataset.orders[order_id]
@@ -103,9 +104,24 @@ class PayoutEngine:
                 overdue=False,
             )
 
-        contract_date = transaction_at.date() if transaction_at is not None else order.order_time.date()
+        if seller_basis < 0 or customer_payable < 0:
+            self._record_missing_contract(
+                order.order_id,
+                "negative_basis",
+                f"seller_basis={seller_basis},customer_payable={customer_payable}",
+            )
+            return self._unknown_contract(
+                order, provider, method, transaction_at, seller_basis, customer_payable, shipping_merchant
+            )
+
+        contract_date = order.order_time.date()
         rows = self._book.effective(order.merchant_id, provider, method, contract_date)
         if not rows:
+            self._record_missing_contract(
+                order.order_id,
+                f"missing effective contract for {provider}/{method}",
+                f"{order.merchant_id}:{provider}:{method}:{contract_date.isoformat()}",
+            )
             return self._unknown_contract(
                 order, provider, method, transaction_at, seller_basis, customer_payable, shipping_merchant
             )
@@ -133,6 +149,8 @@ class PayoutEngine:
 
         policy = self.dataset.sla_policies.get((provider, method))
         grace = policy.grace_business_days if policy is not None else 1
+        if grace < 0:
+            raise ValueError(f"grace_business_days must be non-negative, got {grace}")
         overdue = expected is not None and is_overdue(self.as_of_date, expected, grace)
 
         return PayoutResult(
@@ -225,6 +243,18 @@ class PayoutEngine:
             - shipping_merchant
         )
 
+    def _record_missing_contract(self, order_id: str, reason: str, raw: str) -> None:
+        if order_id in self._recorded_missing_contracts:
+            return
+        self._recorded_missing_contracts.add(order_id)
+        self.dataset.quarantine.add(
+            "merchant_provider_contracts",
+            order_id,
+            "contract_id",
+            reason,
+            raw,
+        )
+
     def _select_card_rail(
         self,
         rows: tuple[Contract, ...],
@@ -234,34 +264,47 @@ class PayoutEngine:
         order: SalesOrder,
         shipping_merchant: int,
     ) -> tuple[Contract, int, int, bool]:
-        actual_fee = self._actual_card_fee(capture)
-        candidates = [(contract, self._processing_fee(contract, customer_payable)) for contract in rows]
+        actual_fee = self._actual_card_fee(order, capture)
+        latest_by_rail: dict[str, Contract] = {}
+        for contract in rows:
+            latest_by_rail[contract.rail_code] = contract
+        deduped = tuple(latest_by_rail.values())
+        candidates = [(contract, self._processing_fee(contract, customer_payable)) for contract in deduped]
         matches = [item for item in candidates if actual_fee is not None and item[1] == actual_fee]
 
-        if matches:
-            domestic = [item for item in matches if item[0].rail_code == "CARD_DOM"]
-            chosen, processing_fee = domestic[0] if domestic else matches[0]
+        if len(matches) == 1:
+            chosen, processing_fee = matches[0]
             net = self._net(seller_basis, order, processing_fee, chosen, shipping_merchant)
             return chosen, processing_fee, net, False
 
         domestic_candidates = [item for item in candidates if item[0].rail_code == "CARD_DOM"]
-        chosen, processing_fee = domestic_candidates[0] if domestic_candidates else candidates[0]
+        chosen, processing_fee = domestic_candidates[-1] if domestic_candidates else candidates[-1]
         net = self._net(seller_basis, order, processing_fee, chosen, shipping_merchant)
         return chosen, processing_fee, net, True
 
-    def _actual_card_fee(self, capture: _Capture) -> int | None:
+    def _actual_card_fee(self, order: SalesOrder, capture: _Capture) -> int | None:
         if capture.successes:
-            payment = min(capture.successes, key=self._payment_sort_key)
-            return payment.fee_vnd
-        if capture.sale_lines:
-            settlement_id = capture.sale_lines[0].settlement_id
-            fees = [
-                abs(line.amount_vnd or 0)
-                for line in self.dataset.settlement_lines
-                if line.settlement_id == settlement_id and line.line_type == "payment_fee"
-            ]
-            return sum(fees) if fees else None
-        return None
+            with_fee = [p for p in capture.successes if p.fee_vnd is not None]
+            if with_fee:
+                payment = min(with_fee, key=self._payment_sort_key)
+                return payment.fee_vnd
+        ref = order.channel_order_ref.strip()
+        txn_ids = {p.provider_txn_id for p in capture.payments if p.provider_txn_id}
+        settlement_ids = {line.settlement_id for line in capture.sale_lines}
+        if not settlement_ids and not txn_ids:
+            return None
+        fees = [
+            abs(line.amount_vnd or 0)
+            for line in self.dataset.settlement_lines
+            if line.line_type == "payment_fee"
+            and line.merchant_id == order.merchant_id
+            and (not settlement_ids or line.settlement_id in settlement_ids)
+            and (
+                (line.provider_txn_id and line.provider_txn_id in txn_ids)
+                or (ref and line.channel_order_ref.strip() == ref)
+            )
+        ]
+        return sum(fees) if fees else None
 
     @staticmethod
     def _payment_sort_key(payment: Payment):
@@ -272,7 +315,10 @@ class PayoutEngine:
         payments = tuple(self._payments_by_order.get(order.order_id, ()))
         successes = tuple(payment for payment in payments if payment.status == "success")
         cod = self.dataset.cod_shipments.get(order.order_id)
-        cod_confirmed = (cod is not None and cod.remittance_status == "remitted") or any(
+        cod_confirmed = (
+            cod is not None
+            and cod.remittance_status in {"remitted", "collected_by_carrier"}
+        ) or any(
             payment.status == "collected_by_carrier" for payment in payments
         )
         ref = order.channel_order_ref.strip()
@@ -293,6 +339,12 @@ class PayoutEngine:
         payments = capture.payments
         cod = capture.cod
         cod_payment = next((p for p in payments if p.method_code == "COD"), None)
+
+        non_cod_successes = [p for p in capture.successes if p.method_code != "COD"]
+        if non_cod_successes:
+            payment = min(non_cod_successes, key=self._payment_sort_key)
+            timestamp = payment.completed_at or payment.initiated_at or order.order_time
+            return payment.provider_code, payment.method_code, timestamp
 
         if cod is not None or cod_payment is not None:
             provider = cod.carrier if cod is not None else cod_payment.provider_code
@@ -324,20 +376,24 @@ class PayoutEngine:
         return next(iter(methods)) if len(methods) == 1 else ""
 
     def _index_payments(self) -> dict[str, list[Payment]]:
-        ref_map: dict[tuple[str, str], set[str]] = {}
-        for order in self.dataset.orders.values():
+        ref_map: dict[tuple[str, str], str] = {}
+        for order_id in sorted(self.dataset.orders):
+            order = self.dataset.orders[order_id]
             ref = order.channel_order_ref.strip()
             if ref:
-                ref_map.setdefault((order.merchant_id, ref), set()).add(order.order_id)
+                ref_map.setdefault((order.merchant_id, ref), order.order_id)
 
         by_order: dict[str, list[Payment]] = {}
         for payment in self.dataset.payments:
             ref = payment.provider_order_ref.strip()
-            targets = ref_map.get((payment.merchant_id, ref)) if ref else None
-            if targets:
-                for order_id in sorted(targets):
-                    by_order.setdefault(order_id, []).append(payment)
-            elif payment.order_id:
+            target = ref_map.get((payment.merchant_id, ref)) if ref else None
+            if target:
+                by_order.setdefault(target, []).append(payment)
+            elif (
+                payment.order_id
+                and payment.order_id in self.dataset.orders
+                and self.dataset.orders[payment.order_id].merchant_id == payment.merchant_id
+            ):
                 by_order.setdefault(payment.order_id, []).append(payment)
         return by_order
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from app.config import Config
 from app.domain.kpi import KpiBundle, compute_kpis
 from app.domain.reconciliation import ReconciliationEngine, ReconciledOrder
-from app.ingest.loader import DatasetLoader
+from app.ingest.loader import DatasetError, DatasetLoader
 from app.persistence.store import PersistMeta, PersistStats, ReconciliationStore
 
 
@@ -21,6 +21,8 @@ class PipelineOutcome:
 
 
 def dataset_hash(config: Config) -> str:
+    if not config.sqlite_path.exists():
+        return "in-memory"
     return hashlib.sha256(config.sqlite_path.read_bytes()).hexdigest()
 
 
@@ -28,8 +30,12 @@ def run_pipeline(
     config: Config, dataset=None, persist: bool = True
 ) -> PipelineOutcome:
     dataset = dataset if dataset is not None else DatasetLoader(config).load()
+    if dataset.quarantine.is_blocking:
+        raise DatasetError("blocking quarantine rows present")
     engine = ReconciliationEngine(dataset, config.as_of_date)
     results = engine.reconcile_all()
+    if dataset.quarantine.is_blocking:
+        raise DatasetError("blocking quarantine rows present")
     bundle = compute_kpis(results, engine, config.as_of_date)
 
     stats = None

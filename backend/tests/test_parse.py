@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
+from app.config import load_timezone
 from app.ingest.parse import (
     ParseError,
     parse_date,
@@ -14,7 +14,7 @@ from app.ingest.parse import (
     parse_value,
 )
 
-TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+TZ = load_timezone("Asia/Ho_Chi_Minh")
 
 
 class IntParsingTests(unittest.TestCase):
@@ -84,6 +84,10 @@ class DateTimeParsingTests(unittest.TestCase):
         parsed = parse_datetime("2026-09-03T03:00:00+00:00", TZ)
         self.assertEqual(parsed.hour, 10)
         self.assertIsInstance(parsed, datetime)
+
+    def test_datetime_rejects_bare_date_without_time(self) -> None:
+        with self.assertRaises(ParseError):
+            parse_datetime("2026-09-02", TZ)
 
 
 if __name__ == "__main__":

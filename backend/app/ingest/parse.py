@@ -7,8 +7,7 @@ Money and bps are integers; float and thousand separators are rejected.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, tzinfo
 
 _INT_RE = re.compile(r"^-?\d+$")
 
@@ -63,10 +62,12 @@ def parse_date(raw: object) -> date | None:
         raise ParseError("expected ISO date YYYY-MM-DD", raw) from exc
 
 
-def parse_datetime(raw: object, tz: ZoneInfo) -> datetime | None:
+def parse_datetime(raw: object, tz: tzinfo) -> datetime | None:
     text = _text(raw)
     if not text:
         return None
+    if "T" not in text and " " not in text:
+        raise ParseError("expected ISO datetime with time component", raw)
     try:
         value = datetime.fromisoformat(text)
     except ValueError as exc:
@@ -80,7 +81,7 @@ def parse_text(raw: object) -> str:
     return "" if raw is None else str(raw)
 
 
-def parse_value(raw: object, kind: str, tz: ZoneInfo) -> object:
+def parse_value(raw: object, kind: str, tz: tzinfo) -> object:
     if kind == "int":
         return parse_optional_int(raw)
     if kind == "bool":

@@ -1,5 +1,6 @@
 import type { OrderDetail } from './apiClient.ts'
 import { requiresSecondApprover } from './approval.ts'
+import { ownerTeamLabel } from './ownerTeams.ts'
 import { formatVnd, rootCauseName } from './rootCauses.ts'
 
 export const SIMULATED_AI_DELAY_MS = 600
@@ -79,11 +80,11 @@ function delayWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
     }
 
     const onAbort = () => {
-      window.clearTimeout(timerId)
+      globalThis.clearTimeout(timerId)
       reject(new DOMException('Đã hủy yêu cầu mô phỏng AI.', 'AbortError'))
     }
 
-    const timerId = window.setTimeout(() => {
+    const timerId = globalThis.setTimeout(() => {
       signal?.removeEventListener('abort', onAbort)
       resolve()
     }, ms)
@@ -195,24 +196,29 @@ export async function explainOrder(
   const causeLabel = rootCauseName(order.root_cause_code)
   const evidenceText = summarizeEvidence(order)
   const approvalText = formatApprovalRequirement(order)
+  const netText =
+    typeof order.contractual_net_vnd === 'number'
+      ? formatVnd(order.contractual_net_vnd)
+      : 'Chưa xác định'
+  const ownerLabel = ownerTeamLabel(order.owner_team)
 
   if (order.root_cause_code === 'IN_TRANSIT') {
     const payoutClause = order.expected_payout_date
       ? ` với ngày dự kiến chi trả ${order.expected_payout_date}`
       : ''
     return {
-      whatHappened: `Đơn ${order.order_id} (${order.channel_code}) có thực nhận theo hợp đồng ${formatVnd(order.contractual_net_vnd)} (khách phải trả ${formatVnd(order.customer_payable_vnd)}, tổng phí & khấu trừ ${formatVnd(totalFees)}) và giá trị sai lệch mở hiện bằng ${formatVnd(order.open_exposure_vnd)}.`,
+      whatHappened: `Đơn ${order.order_id} (${order.channel_code}) có thực nhận theo hợp đồng ${netText} (khách phải trả ${formatVnd(order.customer_payable_vnd)}, tổng phí & khấu trừ ${formatVnd(totalFees)}) và giá trị sai lệch mở hiện bằng ${formatVnd(order.open_exposure_vnd)}.`,
       why: `Đơn đang ở trạng thái "${causeLabel}" (${order.root_cause_code})${payoutClause} — đây là tiền đang về trong hạn, không phải tiền mất. Bằng chứng ghi nhận: ${evidenceText}.`,
-      nextStep: `Không cần khiếu nại hay lập bút toán lúc này (phụ trách: ${order.owner_team}). Chỉ theo dõi cho đến hết hạn quyết toán${order.expected_payout_date ? ` (${order.expected_payout_date})` : ''}.`,
+      nextStep: `Không cần khiếu nại hay lập bút toán lúc này (phụ trách: ${ownerLabel}). Chỉ theo dõi cho đến hết hạn quyết toán${order.expected_payout_date ? ` (${order.expected_payout_date})` : ''}.`,
     }
   }
 
   if (order.open_exposure_vnd < 0) {
     const overpaidAmount = formatVnd(Math.abs(order.open_exposure_vnd))
     return {
-      whatHappened: `Đơn ${order.order_id} (${order.channel_code}) phát sinh khoản shop đang giữ thừa của khách ${overpaidAmount} (sai lệch mở ${formatVnd(order.open_exposure_vnd)} so với thực nhận hợp đồng ${formatVnd(order.contractual_net_vnd)}).`,
+      whatHappened: `Đơn ${order.order_id} (${order.channel_code}) phát sinh khoản shop đang giữ thừa của khách ${overpaidAmount} (sai lệch mở ${formatVnd(order.open_exposure_vnd)} so với thực nhận hợp đồng ${netText}).`,
       why: `Nguyên nhân đối soát là "${causeLabel}" (${order.root_cause_code}). Bằng chứng lệch ghi nhận tại ${evidenceText}.`,
-      nextStep: `Ưu tiên số 1: soạn nháp hoàn tiền ${overpaidAmount} cho khách${order.changes_books ? ' kèm nháp bút toán điều chỉnh sổ kế toán' : ''}, sau đó trình qua biểu mẫu phê duyệt (${approvalText}, phụ trách: ${order.owner_team}).`,
+      nextStep: `Ưu tiên số 1: soạn nháp hoàn tiền ${overpaidAmount} cho khách${order.changes_books ? ' kèm nháp bút toán điều chỉnh sổ kế toán' : ''}, sau đó trình qua biểu mẫu phê duyệt (${approvalText}, phụ trách: ${ownerLabel}).`,
     }
   }
 
@@ -222,17 +228,17 @@ export async function explainOrder(
       ? `, hạn dự kiến chi trả là ${order.expected_payout_date}`
       : ''
     return {
-      whatHappened: `Đơn ${order.order_id} (${order.channel_code}) đang thiếu ${shortageAmount} chưa về so với thực nhận theo hợp đồng ${formatVnd(order.contractual_net_vnd)} (GMV ${formatVnd(order.gmv_vnd)}, tổng phí & khấu trừ ${formatVnd(totalFees)}).`,
+      whatHappened: `Đơn ${order.order_id} (${order.channel_code}) đang thiếu ${shortageAmount} chưa về so với thực nhận theo hợp đồng ${netText} (GMV ${formatVnd(order.gmv_vnd)}, tổng phí & khấu trừ ${formatVnd(totalFees)}).`,
       why: `Nguyên nhân đối soát là "${causeLabel}" (${order.root_cause_code})${payoutClause}. Bằng chứng lệch: ${evidenceText}.`,
-      nextStep: `Soạn nháp khiếu nại sàn/ĐVVC cho khoản thiếu ${shortageAmount}${order.changes_books ? ' và chuẩn bị nháp bút toán chỉnh sổ' : ''}, rồi gửi qua biểu mẫu phê duyệt (${approvalText}, phụ trách: ${order.owner_team}).`,
+      nextStep: `Soạn nháp khiếu nại sàn/ĐVVC cho khoản thiếu ${shortageAmount}${order.changes_books ? ' và chuẩn bị nháp bút toán chỉnh sổ' : ''}, rồi gửi qua biểu mẫu phê duyệt (${approvalText}, phụ trách: ${ownerLabel}).`,
     }
   }
 
   return {
-    whatHappened: `Đơn ${order.order_id} (${order.channel_code}) có thực nhận theo hợp đồng ${formatVnd(order.contractual_net_vnd)} và giá trị sai lệch mở hiện là ${formatVnd(order.open_exposure_vnd)}.`,
+    whatHappened: `Đơn ${order.order_id} (${order.channel_code}) có thực nhận theo hợp đồng ${netText} và giá trị sai lệch mở hiện là ${formatVnd(order.open_exposure_vnd)}.`,
     why: `Phân loại hiện tại là "${causeLabel}" (${order.root_cause_code}). Bằng chứng ghi nhận: ${evidenceText}.`,
     nextStep: order.changes_books
-      ? `Kiểm tra nhu cầu điều chỉnh sổ kế toán và thực hiện quy trình duyệt (${approvalText}, phụ trách: ${order.owner_team}).`
+      ? `Kiểm tra nhu cầu điều chỉnh sổ kế toán và thực hiện quy trình duyệt (${approvalText}, phụ trách: ${ownerLabel}).`
       : `Không có khoản tiền lệch mở cần khiếu nại hay hoàn trả.`,
   }
 }
@@ -257,12 +263,17 @@ export async function generateOrderDraft(
   const orderDate = order.order_time.slice(0, 10)
   const absExposure = formatVnd(Math.abs(order.open_exposure_vnd))
   const approvalText = formatApprovalRequirement(order)
+  const netText =
+    typeof order.contractual_net_vnd === 'number'
+      ? formatVnd(order.contractual_net_vnd)
+      : 'Chưa xác định'
+  const ownerLabel = ownerTeamLabel(order.owner_team)
   const evidenceLines =
     order.evidence.length > 0
       ? order.evidence
           .map(
             (item) =>
-              `- [${item.source}] ${item.record_id}: ${item.summary}${item.amount_vnd !== undefined ? ` (${formatVnd(item.amount_vnd)})` : ''}`,
+              `- [${item.source}] ${item.record_id}: ${item.summary}${typeof item.amount_vnd === 'number' ? ` (${formatVnd(item.amount_vnd)})` : ''}`,
           )
           .join('\n')
       : '- Chưa có mã bản ghi bằng chứng.'
@@ -279,7 +290,7 @@ export async function generateOrderDraft(
         `- GMV đơn hàng: ${formatVnd(order.gmv_vnd)}`,
         `- Khách hàng phải trả: ${formatVnd(order.customer_payable_vnd)}`,
         `- Tổng phí & khấu trừ theo hợp đồng: ${formatVnd(totalFees)}`,
-        `- Thực nhận theo hợp đồng: ${formatVnd(order.contractual_net_vnd)}`,
+        `- Thực nhận theo hợp đồng: ${netText}`,
         `- Hạn dự kiến chi trả: ${order.expected_payout_date ?? 'Chưa xác định'}`,
         `- Số tiền còn thiếu đề nghị bổ sung: ${absExposure}`,
         '',
@@ -294,12 +305,12 @@ export async function generateOrderDraft(
       return [
         `Tiêu đề: [Đề xuất hoàn tiền thu thừa — Ưu tiên #1] Đơn ${order.order_id} (${order.channel_code})`,
         '',
-        `Đơn vị phụ trách: ${order.owner_team} · Cửa hàng: ${order.merchant_id}`,
+        `Đơn vị phụ trách: ${ownerLabel} · Cửa hàng: ${order.merchant_id}`,
         `Thông tin đơn hàng: ${order.order_id} · Ngày đặt: ${orderDate} · Nguyên nhân: ${causeLabel} (${order.root_cause_code})`,
         '',
         'Số liệu đối soát:',
         `- Khách hàng phải trả theo đơn: ${formatVnd(order.customer_payable_vnd)}`,
-        `- Thực nhận theo hợp đồng: ${formatVnd(order.contractual_net_vnd)}`,
+        `- Thực nhận theo hợp đồng: ${netText}`,
         `- Khoản cửa hàng đang giữ thừa cần hoàn trả khách: ${absExposure}`,
         '',
         'Bằng chứng đối soát (không chứa thông tin cá nhân người mua):',
@@ -314,10 +325,10 @@ export async function generateOrderDraft(
         `Tiêu đề: [Nháp bút toán điều chỉnh sổ kế toán] Đơn ${order.order_id} — ${order.root_cause_code}`,
         '',
         `Cửa hàng: ${order.merchant_id} · Kênh: ${order.channel_code} · Ngày đơn: ${orderDate}`,
-        `Nguyên nhân: ${causeLabel} (${order.root_cause_code}) · Phụ trách: ${order.owner_team}`,
+        `Nguyên nhân: ${causeLabel} (${order.root_cause_code}) · Phụ trách: ${ownerLabel}`,
         '',
         'Giá trị tham chiếu từ bộ luật đối soát:',
-        `- Thực nhận theo hợp đồng: ${formatVnd(order.contractual_net_vnd)}`,
+        `- Thực nhận theo hợp đồng: ${netText}`,
         `- Tổng phí & khấu trừ: ${formatVnd(totalFees)}`,
         `- Giá trị sai lệch mở cần điều chỉnh: ${formatVnd(order.open_exposure_vnd)} (tuyệt đối: ${absExposure})`,
         `- Hướng điều chỉnh đề xuất: ${order.open_exposure_vnd < 0 ? 'Ghi nhận khoản phải trả hoàn tiền thu thừa cho khách hàng' : 'Điều chỉnh công nợ phải thu / chi phí theo chứng từ đối soát'}`,

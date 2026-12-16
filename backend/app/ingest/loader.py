@@ -192,7 +192,7 @@ class DatasetError(RuntimeError):
 def open_readonly(path: Path) -> sqlite3.Connection:
     if not path.exists():
         raise DatasetError(f"SQLite dataset not found: {path}")
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
 
 
 def _s(row: dict[str, object], key: str) -> str:
@@ -261,7 +261,7 @@ class DatasetLoader:
             present = tuple(
                 row[0]
                 for row in con.execute(
-                    "select name from sqlite_master where type='table' order by name"
+                    "select name from sqlite_master where type='table' and name not like 'sqlite_%' order by name"
                 )
             )
             missing = sorted(set(TABLES) - set(present))
@@ -305,10 +305,13 @@ class DatasetLoader:
     def _build_merchants(self, rows, quarantine: QuarantineReport) -> dict[str, Merchant]:
         result: dict[str, Merchant] = {}
         for row in rows:
-            merchant_id = _s(row, "merchant_id")
+            merchant_id = _s(row, "merchant_id").strip()
             record_id = merchant_id or _record_id("merchants", row)
             if not merchant_id:
                 quarantine.add("merchants", record_id, "merchant_id", "required value missing", "")
+                continue
+            if merchant_id in result:
+                quarantine.add("merchants", merchant_id, "merchant_id", "duplicate key", merchant_id)
                 continue
             channels = tuple(part for part in _s(row, "channels").split("|") if part)
             result[merchant_id] = Merchant(
@@ -323,21 +326,24 @@ class DatasetLoader:
     def _build_orders(self, rows, quarantine: QuarantineReport) -> dict[str, SalesOrder]:
         result: dict[str, SalesOrder] = {}
         for row in rows:
-            order_id = _s(row, "order_id")
+            order_id = _s(row, "order_id").strip()
             record_id = order_id or _record_id("sales_orders", row)
             missing = [
                 column
                 for column in ("order_id", "merchant_id", "channel_code", "order_time")
-                if not _s(row, column)
+                if not _s(row, column).strip()
             ]
             if missing:
                 for column in missing:
                     quarantine.add("sales_orders", record_id, column, "required value missing", "")
                 continue
+            if order_id in result:
+                quarantine.add("sales_orders", order_id, "order_id", "duplicate key", order_id)
+                continue
             result[order_id] = SalesOrder(
                 order_id=order_id,
-                merchant_id=_s(row, "merchant_id"),
-                channel_code=_s(row, "channel_code"),
+                merchant_id=_s(row, "merchant_id").strip(),
+                channel_code=_s(row, "channel_code").strip(),
                 channel_order_ref=_s(row, "channel_order_ref"),
                 order_time=_dt(row, "order_time"),
                 fulfillment_status=_s(row, "fulfillment_status"),
@@ -361,12 +367,12 @@ class DatasetLoader:
     def _build_payments(self, rows, quarantine: QuarantineReport) -> list[Payment]:
         result: list[Payment] = []
         for row in rows:
-            payment_id = _s(row, "payment_id")
+            payment_id = _s(row, "payment_id").strip()
             record_id = payment_id or _record_id("payments", row)
             missing = [
                 column
                 for column in ("payment_id", "merchant_id", "provider_code", "method_code", "status")
-                if not _s(row, column)
+                if not _s(row, column).strip()
             ]
             if missing:
                 for column in missing:
@@ -375,16 +381,16 @@ class DatasetLoader:
             result.append(
                 Payment(
                     payment_id=payment_id,
-                    merchant_id=_s(row, "merchant_id"),
-                    order_id=_s(row, "order_id"),
+                    merchant_id=_s(row, "merchant_id").strip(),
+                    order_id=_s(row, "order_id").strip(),
                     channel_code=_s(row, "channel_code"),
-                    provider_code=_s(row, "provider_code"),
-                    method_code=_s(row, "method_code"),
+                    provider_code=_s(row, "provider_code").strip(),
+                    method_code=_s(row, "method_code").strip(),
                     provider_txn_id=_s(row, "provider_txn_id"),
                     provider_order_ref=_s(row, "provider_order_ref"),
                     initiated_at=_dt(row, "initiated_at"),
                     completed_at=_dt(row, "completed_at"),
-                    status=_s(row, "status"),
+                    status=_s(row, "status").strip(),
                     amount_vnd=_i(row, "amount_vnd"),
                     fee_vnd=_i(row, "fee_vnd"),
                     net_vnd=_i(row, "net_vnd"),
@@ -396,26 +402,29 @@ class DatasetLoader:
     def _build_cod_shipments(self, rows, quarantine: QuarantineReport) -> dict[str, CodShipment]:
         result: dict[str, CodShipment] = {}
         for row in rows:
-            order_id = _s(row, "order_id")
-            record_id = _s(row, "shipment_id") or _record_id("cod_shipments", row)
+            order_id = _s(row, "order_id").strip()
+            record_id = _s(row, "shipment_id").strip() or _record_id("cod_shipments", row)
             missing = [
                 column
                 for column in ("shipment_id", "order_id", "merchant_id", "carrier", "remittance_status")
-                if not _s(row, column)
+                if not _s(row, column).strip()
             ]
             if missing:
                 for column in missing:
                     quarantine.add("cod_shipments", record_id, column, "required value missing", "")
                 continue
+            if order_id in result:
+                quarantine.add("cod_shipments", record_id, "order_id", "duplicate key", order_id)
+                continue
             result[order_id] = CodShipment(
-                shipment_id=_s(row, "shipment_id"),
+                shipment_id=_s(row, "shipment_id").strip(),
                 order_id=order_id,
-                merchant_id=_s(row, "merchant_id"),
-                carrier=_s(row, "carrier"),
+                merchant_id=_s(row, "merchant_id").strip(),
+                carrier=_s(row, "carrier").strip(),
                 cod_amount_vnd=_i(row, "cod_amount_vnd"),
                 carrier_fee_vnd=_i(row, "carrier_fee_vnd"),
                 expected_remit_date=row.get("expected_remit_date"),
-                remittance_status=_s(row, "remittance_status"),
+                remittance_status=_s(row, "remittance_status").strip(),
                 remitted_at=_dt(row, "remitted_at"),
             )
         return result
@@ -423,23 +432,26 @@ class DatasetLoader:
     def _build_settlements(self, rows, quarantine: QuarantineReport) -> dict[str, Settlement]:
         result: dict[str, Settlement] = {}
         for row in rows:
-            settlement_id = _s(row, "settlement_id")
+            settlement_id = _s(row, "settlement_id").strip()
             record_id = settlement_id or _record_id("settlements", row)
             missing = [
                 column
                 for column in ("settlement_id", "merchant_id", "provider_code", "status")
-                if not _s(row, column)
+                if not _s(row, column).strip()
             ]
             if missing:
                 for column in missing:
                     quarantine.add("settlements", record_id, column, "required value missing", "")
                 continue
+            if settlement_id in result:
+                quarantine.add("settlements", settlement_id, "settlement_id", "duplicate key", settlement_id)
+                continue
             result[settlement_id] = Settlement(
                 settlement_id=settlement_id,
-                merchant_id=_s(row, "merchant_id"),
-                provider_code=_s(row, "provider_code"),
+                merchant_id=_s(row, "merchant_id").strip(),
+                provider_code=_s(row, "provider_code").strip(),
                 settlement_date=row.get("settlement_date"),
-                status=_s(row, "status"),
+                status=_s(row, "status").strip(),
                 net_vnd=_i(row, "net_vnd"),
                 bank_reference=_s(row, "bank_reference"),
                 paid_out_at=_dt(row, "paid_out_at"),
@@ -449,12 +461,12 @@ class DatasetLoader:
     def _build_settlement_lines(self, rows, quarantine: QuarantineReport) -> list[SettlementLine]:
         result: list[SettlementLine] = []
         for row in rows:
-            line_id = _s(row, "line_id")
+            line_id = _s(row, "line_id").strip()
             record_id = line_id or _record_id("settlement_lines", row)
             missing = [
                 column
                 for column in ("line_id", "settlement_id", "merchant_id", "provider_code", "line_type")
-                if not _s(row, column)
+                if not _s(row, column).strip()
             ]
             if missing:
                 for column in missing:
@@ -463,12 +475,12 @@ class DatasetLoader:
             result.append(
                 SettlementLine(
                     line_id=line_id,
-                    settlement_id=_s(row, "settlement_id"),
-                    merchant_id=_s(row, "merchant_id"),
-                    provider_code=_s(row, "provider_code"),
+                    settlement_id=_s(row, "settlement_id").strip(),
+                    merchant_id=_s(row, "merchant_id").strip(),
+                    provider_code=_s(row, "provider_code").strip(),
                     channel_order_ref=_s(row, "channel_order_ref"),
                     provider_txn_id=_s(row, "provider_txn_id"),
-                    line_type=_s(row, "line_type"),
+                    line_type=_s(row, "line_type").strip(),
                     amount_vnd=_i(row, "amount_vnd"),
                 )
             )
@@ -477,12 +489,12 @@ class DatasetLoader:
     def _build_contracts(self, rows, quarantine: QuarantineReport) -> list[Contract]:
         result: list[Contract] = []
         for row in rows:
-            contract_id = _s(row, "contract_id")
+            contract_id = _s(row, "contract_id").strip()
             record_id = contract_id or _record_id("merchant_provider_contracts", row)
             missing = [
                 column
                 for column in ("contract_id", "merchant_id", "provider_code", "method_code", "effective_from")
-                if not _s(row, column)
+                if not _s(row, column).strip()
             ]
             if missing:
                 for column in missing:
@@ -490,22 +502,54 @@ class DatasetLoader:
                         "merchant_provider_contracts", record_id, column, "required value missing", ""
                     )
                 continue
+            effective_from = row.get("effective_from")
+            effective_to = row.get("effective_to")
+            percent_bps = _i(row, "percent_bps", 0)
+            fixed_fee_vnd = _i(row, "fixed_fee_vnd", 0)
+            commission_bps = _i(row, "commission_bps", 0)
+            payment_fee_bps = _i(row, "payment_fee_bps", 0)
+            withholding_bps = _i(row, "withholding_bps", 0)
+            sla_business_days = _i(row, "sla_business_days", 0)
+            cutoff_hour = _i(row, "cutoff_hour", 24)
+            if (
+                any(
+                    val < 0
+                    for val in (
+                        percent_bps,
+                        fixed_fee_vnd,
+                        commission_bps,
+                        payment_fee_bps,
+                        withholding_bps,
+                        sla_business_days,
+                    )
+                )
+                or not (0 <= cutoff_hour <= 24)
+                or (effective_to is not None and effective_from > effective_to)
+            ):
+                quarantine.add(
+                    "merchant_provider_contracts",
+                    record_id,
+                    "contract_terms",
+                    "invalid contract bounds",
+                    record_id,
+                )
+                continue
             result.append(
                 Contract(
                     contract_id=contract_id,
-                    merchant_id=_s(row, "merchant_id"),
-                    rail_code=_s(row, "rail_code"),
-                    provider_code=_s(row, "provider_code"),
-                    method_code=_s(row, "method_code"),
-                    effective_from=row.get("effective_from"),
-                    effective_to=row.get("effective_to"),
-                    percent_bps=_i(row, "percent_bps", 0),
-                    fixed_fee_vnd=_i(row, "fixed_fee_vnd", 0),
-                    commission_bps=_i(row, "commission_bps", 0),
-                    payment_fee_bps=_i(row, "payment_fee_bps", 0),
-                    withholding_bps=_i(row, "withholding_bps", 0),
-                    sla_business_days=_i(row, "sla_business_days", 0),
-                    cutoff_hour=_i(row, "cutoff_hour", 24),
+                    merchant_id=_s(row, "merchant_id").strip(),
+                    rail_code=_s(row, "rail_code").strip(),
+                    provider_code=_s(row, "provider_code").strip(),
+                    method_code=_s(row, "method_code").strip(),
+                    effective_from=effective_from,
+                    effective_to=effective_to,
+                    percent_bps=percent_bps,
+                    fixed_fee_vnd=fixed_fee_vnd,
+                    commission_bps=commission_bps,
+                    payment_fee_bps=payment_fee_bps,
+                    withholding_bps=withholding_bps,
+                    sla_business_days=sla_business_days,
+                    cutoff_hour=cutoff_hour,
                 )
             )
         return result
@@ -559,6 +603,8 @@ class DatasetLoader:
                         raw_date=raw_date,
                     )
                 )
+        if quarantine.by_table().get("practice_set"):
+            raise DatasetError("malformed practice_set rows")
         return rows
 
     def _check_manifest(self, counts: dict[str, int]) -> list[str]:

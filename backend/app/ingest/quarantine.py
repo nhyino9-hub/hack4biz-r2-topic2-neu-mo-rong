@@ -10,7 +10,16 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 CRITICAL_TABLES = frozenset(
-    {"sales_orders", "payments", "settlements", "settlement_lines"}
+    {
+        "sales_orders",
+        "payments",
+        "settlements",
+        "settlement_lines",
+        "bank_statement",
+        "merchant_provider_contracts",
+        "cod_shipments",
+        "refunds",
+    }
 )
 
 

@@ -132,6 +132,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
         if (controller.signal.aborted) return
 
         let fetchedConsent: MerchantConsent | null = null
+        let consentLoadFailed = false
 
         if (consentResult.status === 'fulfilled') {
           fetchedConsent = consentResult.value
@@ -145,6 +146,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
             setConsentNotFound(true)
             setConsentError(null)
           } else {
+            consentLoadFailed = true
             setConsentNotFound(false)
             setConsentError(
               err instanceof Error
@@ -154,7 +156,11 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
           }
         }
 
-        setPurposeState(resolveConsent(merchant.merchant_id, fetchedConsent))
+        setPurposeState(
+          consentLoadFailed
+            ? { vpbank_sharing: false, ai_explanation: false }
+            : resolveConsent(merchant.merchant_id, fetchedConsent),
+        )
 
         if (logsResult.status === 'fulfilled') {
           setAuditLogs(logsResult.value)
@@ -185,8 +191,8 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
     return () => controller.abort()
   }, [merchant.merchant_id, retryCount])
 
-  const bothNotFound = consentNotFound && logsNotFound
   const isApiConsentRevoked = consent?.status === 'REVOKED'
+  const isConsentLocked = isApiConsentRevoked || Boolean(consentError)
 
   const handleRetry = () => {
     setLoading(true)
@@ -203,7 +209,8 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
       id: `local-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
       at: now.toISOString(),
       actor:
-        consent?.representative_name ?? 'Đại diện cửa hàng (phiên hiện tại)',
+        consent?.representative_name?.trim() ||
+        'Đại diện cửa hàng (phiên hiện tại)',
       action,
       order_id: 'CONSENT',
       source_record_ids: [],
@@ -217,7 +224,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   }
 
   const handleToggleRequest = (purposeKey: ConsentPurposeKey) => {
-    if (isApiConsentRevoked) return
+    if (isConsentLocked) return
     const currentlyOn = purposeState[purposeKey]
     if (!currentlyOn) {
       if (pendingConfirmKey === purposeKey) {
@@ -231,7 +238,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   }
 
   const handleConfirmEnable = (purposeKey: ConsentPurposeKey) => {
-    if (isApiConsentRevoked) return
+    if (isConsentLocked) return
     const purpose = CONSENT_PURPOSES.find((p) => p.key === purposeKey)
     if (!purpose) return
     const nextState: ConsentState = {
@@ -279,15 +286,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
         </Card>
       )}
 
-      {!loading && bothNotFound && (
-        <Card role="status">
-          <CardContent className="text-sm text-muted-foreground">
-            Chưa có dữ liệu mock cho cửa hàng này
-          </CardContent>
-        </Card>
-      )}
-
-      {!loading && !bothNotFound && (
+      {!loading && (
         <>
           {/* Per-Purpose Consent Gate Controls (F-10) */}
           <section aria-label="Bật tắt đồng ý theo mục đích">
@@ -332,10 +331,23 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                   </Alert>
                 )}
 
+                {!isApiConsentRevoked && consentError && (
+                  <Alert
+                    role="note"
+                    className="border-amber-300 bg-amber-50 px-4 py-3 text-amber-950"
+                  >
+                    <ShieldOff className="text-amber-800" aria-hidden="true" />
+                    <AlertDescription className="text-sm font-medium text-amber-950">
+                      Không thể xác minh trạng thái đồng ý từ hệ thống — các công
+                      tắc tạm khóa để tránh vượt qua trạng thái thu hồi.
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 {CONSENT_PURPOSES.map((purpose) => {
-                  const isOn = !isApiConsentRevoked && purposeState[purpose.key]
+                  const isOn = !isConsentLocked && purposeState[purpose.key]
                   const isConfirming =
-                    !isApiConsentRevoked && pendingConfirmKey === purpose.key
+                    !isConsentLocked && pendingConfirmKey === purpose.key
                   const labelId = `consent-purpose-label-${purpose.key}`
                   const descId = `consent-purpose-desc-${purpose.key}`
 
@@ -389,15 +401,15 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                             aria-checked={isOn}
                             aria-labelledby={labelId}
                             aria-describedby={
-                              isApiConsentRevoked
+                              isConsentLocked
                                 ? `${descId} consent-revoked-note`
                                 : descId
                             }
-                            disabled={isApiConsentRevoked}
-                            aria-disabled={isApiConsentRevoked || undefined}
+                            disabled={isConsentLocked}
+                            aria-disabled={isConsentLocked || undefined}
                             onClick={() => handleToggleRequest(purpose.key)}
                             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e7a5a] ${
-                              isApiConsentRevoked
+                              isConsentLocked
                                 ? 'cursor-not-allowed bg-[#c8d2ce] opacity-60'
                                 : isOn
                                   ? 'cursor-pointer bg-[#0e7a5a]'

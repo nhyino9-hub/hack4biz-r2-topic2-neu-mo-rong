@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta, timezone, tzinfo
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_DATASET_DIR = BACKEND_DIR / "data"
@@ -17,15 +17,39 @@ DEFAULT_AS_OF = "2026-12-02"
 DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 
 
+def load_timezone(name: str) -> tzinfo:
+    try:
+        return ZoneInfo(name)
+    except ZoneInfoNotFoundError:
+        if name == DEFAULT_TIMEZONE:
+            return timezone(timedelta(hours=7), DEFAULT_TIMEZONE)
+        raise
+
+
+def _env_str(name: str, default: str) -> str:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip()
+
+
 def _env_path(name: str, default: Path) -> Path:
     raw = os.environ.get(name)
-    if not raw:
+    if raw is None or not raw.strip():
         return default
-    return Path(raw).expanduser().resolve()
+    return Path(raw.strip()).expanduser().resolve()
 
 
 def _env_date(name: str, default: str) -> date:
-    return date.fromisoformat(os.environ.get(name, default))
+    return date.fromisoformat(_env_str(name, default))
+
+
+def cors_origins_from_env() -> list[str]:
+    raw = os.environ.get("CORS_ORIGINS")
+    if raw is None or not raw.strip():
+        return ["*"]
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return origins or ["*"]
 
 
 @dataclass(frozen=True)
@@ -33,7 +57,7 @@ class Config:
     dataset_dir: Path
     output_db: Path
     as_of_date: date
-    timezone: ZoneInfo
+    timezone: tzinfo
     contract_version: str = CONTRACT_VERSION
     rule_version: str = RULE_VERSION
 
@@ -43,7 +67,7 @@ class Config:
             dataset_dir=_env_path("B1_DATASET_DIR", DEFAULT_DATASET_DIR),
             output_db=_env_path("B1_OUTPUT_DB", DEFAULT_OUTPUT_DB),
             as_of_date=_env_date("B1_AS_OF_DATE", DEFAULT_AS_OF),
-            timezone=ZoneInfo(os.environ.get("B1_TIMEZONE", DEFAULT_TIMEZONE)),
+            timezone=load_timezone(_env_str("B1_TIMEZONE", DEFAULT_TIMEZONE)),
         )
 
     @property

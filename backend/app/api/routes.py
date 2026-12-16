@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sqlite3
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api import schemas
@@ -11,17 +13,20 @@ router = APIRouter()
 
 def get_queries() -> ReadQueries:
     config = Config.from_env()
-    if not config.output_db.exists():
+    if not config.output_db.is_file():
         raise HTTPException(
             status_code=503,
             detail="output database not initialized; run `python -m app.cli run`",
         )
-    return ReadQueries(config.output_db)
-
-
-def _require_merchant(queries: ReadQueries, merchant_id: str) -> None:
-    if not queries.merchant_exists(merchant_id):
-        raise HTTPException(status_code=404, detail="merchant not found")
+    queries = ReadQueries(config.output_db)
+    try:
+        queries.merchant_exists("__probe__")
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="output database not initialized or unreadable; run `python -m app.cli run`",
+        ) from exc
+    return queries
 
 
 @router.get("/health", response_model=schemas.HealthResponse)

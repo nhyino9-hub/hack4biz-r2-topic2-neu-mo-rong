@@ -3,6 +3,7 @@ import { CircleAlert, X } from 'lucide-react'
 import {
   ApiError,
   getOrders,
+  isLiveApiMode,
   type ApprovalStatus,
   type Merchant,
   type OrderPriority,
@@ -65,9 +66,14 @@ const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
 interface OrdersProps {
   merchant: Merchant
   initialOrderId?: string
+  onOpenConsent?: () => void
 }
 
-export function Orders({ merchant, initialOrderId }: OrdersProps) {
+export function Orders({
+  merchant,
+  initialOrderId,
+  onOpenConsent,
+}: OrdersProps) {
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -136,6 +142,7 @@ export function Orders({ merchant, initialOrderId }: OrdersProps) {
         key={selectedOrderId}
         orderId={selectedOrderId}
         onBack={() => setSelectedOrderId(null)}
+        onOpenConsent={onOpenConsent}
       />
     )
   }
@@ -197,7 +204,9 @@ export function Orders({ merchant, initialOrderId }: OrdersProps) {
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            Chưa có dữ liệu mock cho cửa hàng này
+            {isLiveApiMode()
+              ? 'Chưa có dữ liệu đơn hàng cho cửa hàng này.'
+              : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>
         </Card>
       )}
@@ -275,7 +284,9 @@ export function Orders({ merchant, initialOrderId }: OrdersProps) {
                         <SelectItem value={ALL_FILTER_VALUE}>
                           Tất cả kênh
                         </SelectItem>
-                        {channelOptions.map((channel) => (
+                        {channelOptions
+                          .filter((v) => v.length > 0 && v !== ALL_FILTER_VALUE)
+                          .map((channel) => (
                           <SelectItem key={channel} value={channel}>
                             {channel}
                           </SelectItem>
@@ -309,7 +320,9 @@ export function Orders({ merchant, initialOrderId }: OrdersProps) {
                         <SelectItem value={ALL_FILTER_VALUE}>
                           Tất cả nguyên nhân
                         </SelectItem>
-                        {rootCauseOptions.map((code) => (
+                        {rootCauseOptions
+                          .filter((v) => v.length > 0 && v !== ALL_FILTER_VALUE)
+                          .map((code) => (
                           <SelectItem key={code} value={code}>
                             {rootCauseName(code)}
                           </SelectItem>
@@ -343,7 +356,13 @@ export function Orders({ merchant, initialOrderId }: OrdersProps) {
                         <SelectItem value={ALL_FILTER_VALUE}>
                           Tất cả trạng thái
                         </SelectItem>
-                        {approvalStatusOptions.map((status) => (
+                        {approvalStatusOptions
+                          .filter(
+                            (v) =>
+                              v.length > 0 &&
+                              (v as string) !== ALL_FILTER_VALUE,
+                          )
+                          .map((status) => (
                           <SelectItem key={status} value={status}>
                             {APPROVAL_STATUS_LABEL[status] ?? status} ({status})
                           </SelectItem>

@@ -86,8 +86,14 @@ def exposure_for(code: str, snapshot: ReconciliationSnapshot) -> int:
     expected = snapshot.expected_net_vnd or 0
     if code == "FEE_OVERCHARGE":
         return snapshot.fee_overcharge_vnd or 0
-    if code in {"SETTLEMENT_LATE", "COD_NOT_REMITTED", "PROVIDER_HOLD", "DUPLICATE_CAPTURE"}:
+    if code in {"SETTLEMENT_LATE", "COD_NOT_REMITTED", "PROVIDER_HOLD"}:
         return expected - snapshot.actual_net_vnd
+    if code == "DUPLICATE_CAPTURE":
+        return (
+            expected - snapshot.actual_net_vnd
+            if snapshot.actual_net_vnd > expected
+            else -expected
+        )
     if code == "PARTIAL_PAYMENT":
         return snapshot.partial_missing_vnd or 0
     if code == "SHIPPING_OMITTED":
@@ -95,7 +101,12 @@ def exposure_for(code: str, snapshot: ReconciliationSnapshot) -> int:
     if code == "CHARGEBACK":
         return snapshot.chargeback_vnd or 0
     if code == "CANCEL_NOT_REFUNDED":
-        return -expected
+        basis = (
+            snapshot.expected_net_vnd
+            if snapshot.expected_net_vnd is not None
+            else snapshot.actual_net_vnd
+        )
+        return -basis
     if code == "FALSE_PAYMENT_SUCCESS":
         return snapshot.customer_payable_vnd
     if code == "CASH_DRAWER_SHORT":

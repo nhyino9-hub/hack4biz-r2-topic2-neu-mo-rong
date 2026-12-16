@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, CircleAlert } from 'lucide-react'
-import { ApiError, getOrders, type Merchant, type OrderSummary } from '../apiClient.ts'
+import {
+  ApiError,
+  getOrders,
+  isLiveApiMode,
+  type Merchant,
+  type OrderSummary,
+} from '../apiClient.ts'
+import { isActionNeededOrder } from '../overviewMetrics.ts'
 import { formatVnd, rootCauseName } from '../rootCauses.ts'
 import { MockNotice } from '@/components/MockNotice'
 import { OrderDetail } from './OrderDetail.tsx'
@@ -36,7 +43,13 @@ function amountOf(order: OrderSummary): number {
 
 const RANK: Record<Kind, number> = { refund: 0, chase: 1, check: 2, transit: 3 }
 
-export function Home({ merchant }: { merchant: Merchant }) {
+export function Home({
+  merchant,
+  onOpenConsent,
+}: {
+  merchant: Merchant
+  onOpenConsent?: () => void
+}) {
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
@@ -51,6 +64,7 @@ export function Home({ merchant }: { merchant: Merchant }) {
 
     getOrders(merchant.merchant_id, controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return
         setOrders(result)
         setNotFound(false)
         setError(null)
@@ -60,8 +74,10 @@ export function Home({ merchant }: { merchant: Merchant }) {
         setOrders([])
         if (err instanceof ApiError && err.status === 404) {
           setNotFound(true)
+          setError(null)
           return
         }
+        setNotFound(false)
         setError(err instanceof Error ? err.message : 'Không thể tải việc cần làm.')
       })
       .finally(() => {
@@ -79,15 +95,18 @@ export function Home({ merchant }: { merchant: Merchant }) {
 
   if (selectedOrderId !== null) {
     return (
-      <OrderDetail key={selectedOrderId} orderId={selectedOrderId} onBack={() => setSelectedOrderId(null)} />
+      <OrderDetail
+        key={selectedOrderId}
+        orderId={selectedOrderId}
+        onBack={() => setSelectedOrderId(null)}
+        onOpenConsent={onOpenConsent}
+      />
     )
   }
 
   const tasks = orders
     .filter(
-      (o) =>
-        o.root_cause_code === 'IN_TRANSIT' ||
-        (o.approval_level > 0 && o.approval_status !== 'APPROVED' && o.approval_status !== 'REJECTED'),
+      (o) => o.root_cause_code === 'IN_TRANSIT' || isActionNeededOrder(o),
     )
     .sort((a, b) => RANK[kindOf(a)] - RANK[kindOf(b)] || amountOf(b) - amountOf(a))
 
@@ -97,7 +116,7 @@ export function Home({ merchant }: { merchant: Merchant }) {
   }))
   const grandTotal = totals.reduce((sum, t) => sum + t.amount, 0)
   const codes = [...new Set(tasks.map((o) => o.root_cause_code))]
-  const shown = filter ? tasks.filter((o) => o.root_cause_code === filter) : tasks
+  const shown = filter !== null ? tasks.filter((o) => o.root_cause_code === filter) : tasks
 
   return (
     <div className="space-y-5">
@@ -114,7 +133,11 @@ export function Home({ merchant }: { merchant: Merchant }) {
 
       {!loading && notFound && (
         <Card role="status">
-          <CardContent className="text-muted-foreground">Chưa có dữ liệu mock cho cửa hàng này</CardContent>
+          <CardContent className="text-muted-foreground">
+            {isLiveApiMode()
+              ? 'Chưa có dữ liệu đơn hàng cho cửa hàng này.'
+              : 'Chưa có dữ liệu mock cho cửa hàng này'}
+          </CardContent>
         </Card>
       )}
 

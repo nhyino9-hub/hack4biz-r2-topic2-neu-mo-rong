@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
+from app.config import load_timezone
 from app.domain.models import (
     CodShipment,
     Contract,
@@ -16,7 +16,7 @@ from app.domain.models import (
 from app.domain.payout import PayoutEngine
 from app.ingest.quarantine import QuarantineReport
 
-TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+TZ = load_timezone("Asia/Ho_Chi_Minh")
 AS_OF = date(2026, 12, 2)
 
 
@@ -64,7 +64,7 @@ def make_payment(
     provider_code: str = "VNPAY",
     method_code: str = "QR_GATEWAY",
     status: str = "success",
-    fee_vnd: int = 880,
+    fee_vnd: int | None = 880,
     amount_vnd: int = 100000,
     completed_at: datetime | None = datetime(2026, 9, 3, 10, 5, tzinfo=TZ),
     initiated_at: datetime | None = datetime(2026, 9, 3, 10, 0, tzinfo=TZ),
@@ -83,7 +83,7 @@ def make_payment(
         status=status,
         amount_vnd=amount_vnd,
         fee_vnd=fee_vnd,
-        net_vnd=amount_vnd - fee_vnd,
+        net_vnd=(amount_vnd - fee_vnd) if fee_vnd is not None else None,
         failure_reason="",
     )
 
@@ -394,6 +394,114 @@ class PayoutEngineTests(unittest.TestCase):
         engine = PayoutEngine(dataset, AS_OF)
         self.assertTrue(engine.compute(order.order_id).captured)
         self.assertFalse(engine.compute(other.order_id).captured)
+
+    def test_settlement_only_card_fee_filters_multi_order_batch(self) -> None:
+        order1 = make_order("ORD-C1", channel_order_ref="REF-C1", gmv_vnd=100000)
+        order2 = make_order("ORD-C2", channel_order_ref="REF-C2", gmv_vnd=200000)
+        dom = make_contract("CTR-DOM", provider_code="ONEPAY", method_code="CARD", rail_code="CARD_DOM", percent_bps=120)
+        intl = make_contract("CTR-INT", provider_code="ONEPAY", method_code="CARD", rail_code="CARD_INT", percent_bps=280)
+        sale1 = SettlementLine("LN-S1", "STL-BATCH", "MCH-T1", "ONEPAY", "REF-C1", "", "sale", 100000)
+        fee1 = SettlementLine("LN-F1", "STL-BATCH", "MCH-T1", "ONEPAY", "REF-C1", "", "payment_fee", -1200)
+        sale2 = SettlementLine("LN-S2", "STL-BATCH", "MCH-T1", "ONEPAY", "REF-C2", "", "sale", 200000)
+        fee2 = SettlementLine("LN-F2", "STL-BATCH", "MCH-T1", "ONEPAY", "REF-C2", "", "payment_fee", -5600)
+        dataset = make_dataset(
+            orders=(order1, order2),
+            sale_lines=(sale1, fee1, sale2, fee2),
+            contracts=(dom, intl),
+        )
+        engine = PayoutEngine(dataset, AS_OF)
+        res1 = engine.compute("ORD-C1")
+        res2 = engine.compute("ORD-C2")
+        self.assertEqual(res1.rail_code, "CARD_DOM")
+        self.assertFalse(res1.rail_assumption)
+        self.assertEqual(res1.contractual_net_vnd, 98800)
+        self.assertEqual(res2.rail_code, "CARD_INT")
+        self.assertFalse(res2.rail_assumption)
+        self.assertEqual(res2.contractual_net_vnd, 194400)
+
+    def test_card_payment_none_fee_falls_back_to_settlement_fee(self) -> None:
+        order = make_order("ORD-CNF", channel_order_ref="REF-CNF", gmv_vnd=100000)
+        payment = make_payment("PAY-CNF", order=order, provider_code="ONEPAY", method_code="CARD", fee_vnd=None)
+        dom = make_contract("CTR-DOM", provider_code="ONEPAY", method_code="CARD", rail_code="CARD_DOM", percent_bps=120)
+        intl = make_contract("CTR-INT", provider_code="ONEPAY", method_code="CARD", rail_code="CARD_INT", percent_bps=280)
+        fee_line = SettlementLine("LN-F", "STL-1", "MCH-T1", "ONEPAY", "REF-CNF", payment.provider_txn_id, "payment_fee", -2800)
+        dataset = make_dataset(orders=(order,), payments=(payment,), sale_lines=(fee_line,), contracts=(dom, intl))
+        res = PayoutEngine(dataset, AS_OF).compute("ORD-CNF")
+        self.assertEqual(res.rail_code, "CARD_INT")
+        self.assertFalse(res.rail_assumption)
+        self.assertEqual(res.contractual_net_vnd, 97200)
+
+    def test_missing_contract_returns_unknown_and_records_quarantine(self) -> None:
+        order = make_order("ORD-NOC")
+        payment = make_payment("PAY-NOC", order=order, provider_code="MOMO", method_code="EWALLET", fee_vnd=1000)
+        dataset = make_dataset(orders=(order,), payments=(payment,), contracts=())
+        res = PayoutEngine(dataset, AS_OF).compute("ORD-NOC")
+        self.assertTrue(res.captured)
+        self.assertEqual(res.capture_source, "contract_unknown")
+        self.assertIsNone(res.contract_id)
+        self.assertIsNone(res.processing_fee_vnd)
+        self.assertIsNone(res.contractual_net_vnd)
+        self.assertIsNone(res.expected_payout_date)
+        self.assertTrue(dataset.quarantine.is_blocking)
+        self.assertEqual(dataset.quarantine.by_table().get("merchant_provider_contracts"), 1)
+
+    def test_marketplace_bps_uses_correct_bases(self) -> None:
+        order = make_order(
+            "ORD-MKT",
+            channel_code="SHOPEE",
+            gmv_vnd=500000,
+            discount_merchant_vnd=50000,  # seller_basis = 450,000
+            discount_platform_vnd=30000,
+            shipping_customer_vnd=20000,  # customer_payable = 440,000
+            shipping_merchant_vnd=10000,
+        )
+        payment = make_payment("PAY-MKT", order=order, provider_code="SHOPEE", method_code="ESCROW", fee_vnd=0)
+        contract = make_contract(
+            "CTR-MKT",
+            provider_code="SHOPEE",
+            method_code="ESCROW",
+            percent_bps=100,        # 1% of 440,000 = 4,400
+            payment_fee_bps=200,    # 2% of 440,000 = 8,800 -> processing = 13,200
+            commission_bps=500,     # 5% of 450,000 = 22,500
+            withholding_bps=150,    # 1.5% of 450,000 = 6,750
+        )
+        dataset = make_dataset(orders=(order,), payments=(payment,), contracts=(contract,))
+        res = PayoutEngine(dataset, AS_OF).compute("ORD-MKT")
+        self.assertEqual(res.seller_basis_vnd, 450000)
+        self.assertEqual(res.customer_payable_vnd, 440000)
+        self.assertEqual(res.processing_fee_vnd, 13200)
+        self.assertEqual(res.commission_vnd, 22500)
+        self.assertEqual(res.withholding_vnd, 6750)
+        # contractual_net = 450,000 + 30,000 + 20,000 - 13,200 - 22,500 - 6,750 - 10,000 = 447,550
+        self.assertEqual(res.contractual_net_vnd, 447550)
+
+    def test_cod_collected_by_carrier_shipment_only_is_captured(self) -> None:
+        order = make_order("ORD-COD-S", channel_code="WEB", gmv_vnd=200000, order_time=datetime(2026, 11, 10, 10, 0, tzinfo=TZ))
+        cod = CodShipment("SHP-1", "ORD-COD-S", "MCH-T1", "GHN", 200000, 10000, date(2026, 11, 19), "collected_by_carrier", None)
+        contract = make_contract("CTR-COD", provider_code="GHN", method_code="COD", percent_bps=0, fixed_fee_vnd=10000, sla_business_days=7)
+        dataset = make_dataset(orders=(order,), cod=(cod,), contracts=(contract,))
+        res = PayoutEngine(dataset, AS_OF).compute("ORD-COD-S")
+        self.assertTrue(res.captured)
+        self.assertEqual(res.capture_source, "cod_collected")
+        self.assertTrue(res.overdue)
+        self.assertEqual(res.contractual_net_vnd, 190000)
+
+    def test_contract_selection_uses_order_date_not_completion_date(self) -> None:
+        order = make_order("ORD-MID", order_time=datetime(2026, 10, 14, 23, 55, tzinfo=TZ))
+        payment = make_payment(
+            "PAY-MID",
+            order=order,
+            provider_code="MOMO",
+            method_code="EWALLET",
+            fee_vnd=1100,
+            completed_at=datetime(2026, 10, 15, 0, 5, tzinfo=TZ),
+        )
+        old_c = make_contract("CTR-OLD", provider_code="MOMO", method_code="EWALLET", effective_to=date(2026, 10, 14), percent_bps=110)
+        new_c = make_contract("CTR-NEW", provider_code="MOMO", method_code="EWALLET", effective_from=date(2026, 10, 15), percent_bps=150)
+        dataset = make_dataset(orders=(order,), payments=(payment,), contracts=(old_c, new_c))
+        res = PayoutEngine(dataset, AS_OF).compute("ORD-MID")
+        self.assertEqual(res.contract_id, "CTR-OLD")
+        self.assertEqual(res.contractual_net_vnd, 98900)
 
 
 if __name__ == "__main__":

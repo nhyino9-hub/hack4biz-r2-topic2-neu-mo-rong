@@ -138,9 +138,10 @@ def _settlement_days(result: ReconciledOrder, engine) -> int | None:
     elif result.actual_source == "cash":
         evidence = engine.index.evidence(result.order_id)
         completed = [
-            payment.completed_at.date()
+            (payment.completed_at or payment.initiated_at).date()
             for payment in evidence.successes
-            if payment.completed_at is not None
+            if payment.method_code == "CASH"
+            and (payment.completed_at is not None or payment.initiated_at is not None)
         ]
         if completed:
             actual_date = max(completed)
@@ -256,9 +257,10 @@ def _non_revenue_rows(
         str(row.get("line_id")): str(row.get("description") or "").strip()
         for row in engine.dataset.tables.get("settlement_lines", ())
     }
+    period_adjustment_ids = set(engine.index.stats.period_adjustment_lines)
     adjustments: dict[tuple[str, str], int] = defaultdict(int)
     for line in engine.dataset.settlement_lines:
-        if line.line_type != "adjustment" or line.channel_order_ref.strip():
+        if line.line_id not in period_adjustment_ids:
             continue
         label = descriptions.get(line.line_id) or "period_adjustment"
         adjustments[(line.merchant_id, label)] += line.amount_vnd or 0

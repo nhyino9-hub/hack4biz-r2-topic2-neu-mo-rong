@@ -53,5 +53,59 @@ class LoaderTests(unittest.TestCase):
         self.assertNotIn("mismatch", joined)
 
 
+class SyntheticLoaderAndQuarantineTests(unittest.TestCase):
+    def test_quarantine_blocking_and_cli_exit_code_2(self) -> None:
+        import tempfile
+        from datetime import date
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from app.cli import main as cli_main
+        from app.config import load_timezone
+        from app.ingest.loader import DatasetError
+        from app.ingest.quarantine import CRITICAL_TABLES, QuarantineReport
+
+        report = QuarantineReport()
+        report.add("ops_tickets", "T1", "amount", "bad", "x")
+        self.assertFalse(report.is_blocking)
+        for critical in ("sales_orders", "bank_statement", "merchant_provider_contracts", "cod_shipments", "refunds"):
+            self.assertIn(critical, CRITICAL_TABLES)
+        report.add("bank_statement", "B1", "amount_vnd", "expected int", "12.5")
+        self.assertTrue(report.is_blocking)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db_path = root / "data" / "revenue_assurance.sqlite"
+            db_path.parent.mkdir(parents=True)
+            con = sqlite3.connect(db_path)
+            try:
+                for table in TABLES:
+                    if table == "sales_orders":
+                        con.execute('CREATE TABLE "sales_orders" (order_id TEXT, merchant_id TEXT, channel_code TEXT, order_time TEXT, gmv_vnd TEXT)')
+                        con.execute("INSERT INTO sales_orders VALUES ('ORD-1', 'M1', 'WEB', '2026-10-01T10:00:00+07:00', '12.5')")
+                    else:
+                        con.execute(f'CREATE TABLE "{table}" (id TEXT)')
+                con.commit()
+            finally:
+                con.close()
+
+            cfg = Config(root, root / "out.sqlite", date(2026, 12, 2), load_timezone("Asia/Ho_Chi_Minh"))
+            loader = DatasetLoader(cfg)
+            q = QuarantineReport()
+            counts, tables = loader._load_tables(q)
+            self.assertEqual(counts["sales_orders"], 1)
+            self.assertEqual(tables["sales_orders"], ())
+            self.assertTrue(q.is_blocking)
+
+            with self.assertRaises(DatasetError):
+                loader._validate_counts(counts)
+
+            with patch("app.cli.Config.from_env", return_value=cfg), patch(
+                "app.cli.DatasetLoader._validate_counts", return_value=None
+            ):
+                exit_code = cli_main(["check-dataset"])
+                self.assertEqual(exit_code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

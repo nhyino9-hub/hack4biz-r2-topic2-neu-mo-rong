@@ -19,8 +19,8 @@ export interface DashboardChannelSummary {
   match_rate: number
   gross_vnd: number
   deductions_vnd: number
-  effective_fee_rate: number
-  avg_settlement_days: number
+  effective_fee_rate: number | null
+  avg_settlement_days: number | null
   open_discrepancies: number
   open_exposure_vnd: number
 }
@@ -100,7 +100,7 @@ export interface OrderDetail {
   seller_basis_vnd: number
   customer_payable_vnd: number
   fees: OrderFees
-  contractual_net_vnd: number
+  contractual_net_vnd: number | null
   expected_payout_date: string | null
   root_cause_code: string
   open_exposure_vnd: number
@@ -130,31 +130,74 @@ export interface MerchantConsent {
 export class ApiError extends Error {
   readonly status: number
   readonly url: string
+  readonly detail?: string
 
-  constructor(status: number, statusText: string, url: string) {
-    super(`Lỗi tải dữ liệu (${status} ${statusText}): ${url}`)
+  constructor(status: number, statusText: string, url: string, detail?: string) {
+    const suffix = detail ? ` — ${detail}` : ''
+    super(`Lỗi tải dữ liệu (${status} ${statusText}): ${url}${suffix}`)
     this.name = 'ApiError'
     this.status = status
     this.url = url
+    this.detail = detail
   }
 }
 
-const API_BASE: string | undefined = import.meta.env.VITE_API_URL
+export function getApiBase(): string | undefined {
+  return (import.meta as { env?: Record<string, string | undefined> }).env
+    ?.VITE_API_URL
+}
 
-async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const url = apiUrl(path, API_BASE)
+export function isLiveApiMode(): boolean {
+  return Boolean(getApiBase()?.trim())
+}
+
+async function readErrorDetail(response: Response): Promise<string | undefined> {
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+  if (!contentType.includes('application/json')) return undefined
+  try {
+    const payload = (await response.json()) as {
+      detail?: unknown
+      error?: { message?: unknown }
+    }
+    if (typeof payload.detail === 'string' && payload.detail.trim()) {
+      return payload.detail.trim()
+    }
+    if (typeof payload.error?.message === 'string' && payload.error.message.trim()) {
+      return payload.error.message.trim()
+    }
+  } catch {
+    // Ignore malformed error bodies
+  }
+  return undefined
+}
+
+export async function fetchJson<T>(
+  path: string,
+  signal?: AbortSignal,
+  baseOverride?: string,
+): Promise<T> {
+  const base = baseOverride !== undefined ? baseOverride : getApiBase()
+  const url = apiUrl(path, base)
   const response = await fetch(url, { signal })
 
   if (!response.ok) {
-    throw new ApiError(response.status, response.statusText, url)
+    const detail = await readErrorDetail(response)
+    throw new ApiError(response.status, response.statusText, url, detail)
   }
 
-  const contentType = response.headers.get('content-type')
-  if (contentType && contentType.includes('text/html')) {
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+  if (contentType.includes('text/html')) {
     throw new ApiError(404, 'Not Found', url)
   }
+  if (response.status === 204 || (contentType && !contentType.includes('json'))) {
+    throw new ApiError(response.status, 'Invalid content type', url)
+  }
 
-  return (await response.json()) as T
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new ApiError(response.status, 'Invalid JSON', url)
+  }
 }
 
 export function getMerchants(signal?: AbortSignal): Promise<Merchant[]> {

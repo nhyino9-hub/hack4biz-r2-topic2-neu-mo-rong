@@ -17,4 +17,9 @@ describe('apiUrl', () => {
     assert.equal(apiUrl('/merchants', '/api/'), '/api/merchants')
     assert.equal(apiUrl('merchants', '/'), '/merchants')
   })
+
+  it('strips trailing slash and query string in mock mode', () => {
+    assert.equal(apiUrl('merchants/'), '/mock/merchants.json')
+    assert.equal(apiUrl('merchants?page=1'), '/mock/merchants.json')
+  })
 })

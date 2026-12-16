@@ -17,11 +17,16 @@ import {
   getConsent,
   getDashboard,
   getOrders,
+  isLiveApiMode,
   type Merchant,
   type MerchantConsent,
   type MerchantDashboard,
   type OrderSummary,
 } from '../apiClient.ts'
+import {
+  computeCashflowHealth,
+  type HealthLevel,
+} from '../cashflowHealth.ts'
 import { consentStorageKey, resolveConsent } from '../consent.ts'
 import { formatVnd } from '../rootCauses.ts'
 import { AiBanner } from '@/components/AiBanner'
@@ -51,15 +56,6 @@ const percentFormatter = new Intl.NumberFormat('vi-VN', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 })
-
-type HealthLevel = 'stable' | 'watch' | 'action' | 'insufficient'
-
-const LEVEL_RANK: Record<HealthLevel, number> = {
-  insufficient: 0,
-  stable: 1,
-  watch: 2,
-  action: 3,
-}
 
 const LEVEL_META: Record<
   HealthLevel,
@@ -115,10 +111,17 @@ function formatLocalTime(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`
 }
 
-export function CashflowHealth({ merchant }: { merchant: Merchant }) {
+export function CashflowHealth({
+  merchant,
+  onOpenConsent,
+}: {
+  merchant: Merchant
+  onOpenConsent?: () => void
+}) {
   const [dashboard, setDashboard] = useState<MerchantDashboard | null>(null)
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
+  const [consentLoadFailed, setConsentLoadFailed] = useState<boolean>(false)
   const [, setConsentTick] = useState(0)
 
   const [loading, setLoading] = useState<boolean>(true)
@@ -138,10 +141,11 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
   const simulatedSentAt =
     sentState?.merchantId === merchant.merchant_id ? sentState.at : null
 
-  const vpbankConsentOn = resolveConsent(
-    merchant.merchant_id,
-    apiConsent,
-  ).vpbank_sharing
+  const resolvedConsent = consentLoadFailed
+    ? { vpbank_sharing: false, ai_explanation: false }
+    : resolveConsent(merchant.merchant_id, apiConsent)
+  const vpbankConsentOn = resolvedConsent.vpbank_sharing
+  const aiConsentOn = resolvedConsent.ai_explanation
 
   useEffect(() => {
     const controller = new AbortController()
@@ -154,9 +158,14 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
       .then(([dashboardResult, ordersResult, consentResult]) => {
         if (controller.signal.aborted) return
 
-        const fetchedConsent =
-          consentResult.status === 'fulfilled' ? consentResult.value : null
-        setApiConsent(fetchedConsent)
+        if (consentResult.status === 'fulfilled') {
+          setApiConsent(consentResult.value)
+          setConsentLoadFailed(false)
+        } else {
+          setApiConsent(null)
+          const err: unknown = consentResult.reason
+          setConsentLoadFailed(!(err instanceof ApiError && err.status === 404))
+        }
 
         if (
           dashboardResult.status === 'fulfilled' &&
@@ -176,9 +185,11 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
           if (ordersResult.status === 'rejected') {
             rejectedReasons.push(ordersResult.reason)
           }
-          const is404 = rejectedReasons.some(
-            (reason) => reason instanceof ApiError && reason.status === 404,
-          )
+          const is404 =
+            rejectedReasons.length > 0 &&
+            rejectedReasons.every(
+              (reason) => reason instanceof ApiError && reason.status === 404,
+            )
           if (is404) {
             setNotFound(true)
             setError(null)
@@ -205,7 +216,7 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
   useEffect(() => {
     const key = consentStorageKey(merchant.merchant_id)
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== key) return
+      if (event.key !== null && event.key !== key) return
       setConsentTick((tick) => tick + 1)
     }
     window.addEventListener('storage', onStorage)
@@ -213,154 +224,32 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
   }, [merchant.merchant_id])
 
   const channels = dashboard?.channels ?? []
-  const totalOrders = channels.reduce((sum, ch) => sum + ch.orders, 0)
-  const totalRevenueVnd = channels.reduce((sum, ch) => sum + ch.gross_vnd, 0)
-
-  // CS1 (display-only): matched revenue M = Σ gross_vnd × match_rate
-  const cs1MatchedVnd = Math.round(
-    channels.reduce((sum, ch) => sum + ch.gross_vnd * ch.match_rate, 0),
-  )
-
-  const inTransitOrders = orders.filter(
-    (o) => o.root_cause_code === 'IN_TRANSIT',
-  )
-
-  // CS5: Σ customer_payable_vnd of IN_TRANSIT orders
-  const cs5InTransitVnd = inTransitOrders.reduce(
-    (sum, o) => sum + o.customer_payable_vnd,
-    0,
-  )
-
-  // CS2: (R − Σ max(0, ch.open_exposure_vnd) over dashboard.channels) / (R − CS5)
-  const overdueExposureVnd = channels.reduce(
-    (sum, ch) => sum + Math.max(0, ch.open_exposure_vnd),
-    0,
-  )
-  const cs2ExpectedVnd = Math.max(0, totalRevenueVnd - cs5InTransitVnd)
-  const cs2NumeratorVnd = Math.max(0, totalRevenueVnd - overdueExposureVnd)
-  const cs2Ratio: number | null =
-    cs2ExpectedVnd > 0
-      ? Math.min(1, cs2NumeratorVnd / cs2ExpectedVnd)
-      : null
-  const cs2Level: HealthLevel =
-    cs2Ratio === null
-      ? 'insufficient'
-      : cs2Ratio >= 0.98
-        ? 'stable'
-        : cs2Ratio >= 0.95
-          ? 'watch'
-          : 'action'
-
-  // CS3a: count(orders with open_exposure_vnd < 0) / N, any > 0 = "Cần xử lý"
-  const overpaidOrders = orders.filter((o) => o.open_exposure_vnd < 0)
-  const overpaidVnd = overpaidOrders.reduce(
-    (sum, o) => sum + Math.abs(o.open_exposure_vnd),
-    0,
-  )
-  const cs3aRatio: number | null =
-    totalOrders > 0 ? overpaidOrders.length / totalOrders : null
-  const cs3aLevel: HealthLevel =
-    cs3aRatio === null
-      ? 'insufficient'
-      : overpaidOrders.length > 0
-        ? 'action'
-        : 'stable'
-
-  // CS3b: (Σ channels.open_discrepancies − CS3a count) / N
-  const totalOpenDiscrepancies = channels.reduce(
-    (sum, ch) => sum + ch.open_discrepancies,
-    0,
-  )
-  const cs3bCount = Math.max(0, totalOpenDiscrepancies - overpaidOrders.length)
-  const totalChannelExposureVnd = channels.reduce(
-    (sum, ch) => sum + ch.open_exposure_vnd,
-    0,
-  )
-  // Assumption: channel open_exposure_vnd includes overpaid amounts as positive values.
-  const cs3bExposureVnd = Math.max(0, totalChannelExposureVnd - overpaidVnd)
-  const cs3bRatio: number | null =
-    totalOrders > 0 ? cs3bCount / totalOrders : null
-  const cs3bLevel: HealthLevel =
-    cs3bRatio === null
-      ? 'insufficient'
-      : cs3bRatio <= 0.02
-        ? 'stable'
-        : cs3bRatio <= 0.05
-          ? 'watch'
-          : 'action'
-
-  // CS4 (display-only): largest channel share of R, plus COD share if a channel code contains "COD"
-  let topChannelCode = '—'
-  let topChannelShare = 0
-  let codGrossVnd = 0
-  let hasCodChannel = false
-  for (const ch of channels) {
-    const share = totalRevenueVnd > 0 ? ch.gross_vnd / totalRevenueVnd : 0
-    if (share > topChannelShare) {
-      topChannelShare = share
-      topChannelCode = ch.channel_code
-    }
-    if (ch.channel_code.toUpperCase().includes('COD')) {
-      hasCodChannel = true
-      codGrossVnd += ch.gross_vnd
-    }
-  }
-  const codChannelShare: number | null =
-    hasCodChannel && totalRevenueVnd > 0 ? codGrossVnd / totalRevenueVnd : null
-
-  // Overall rating = worst of CS2, CS3a, CS3b with explicit reason
-  const scoredLevels: HealthLevel[] = [cs2Level, cs3aLevel, cs3bLevel]
-  const overallLevel: HealthLevel = scoredLevels.reduce(
-    (worst, current) =>
-      LEVEL_RANK[current] > LEVEL_RANK[worst] ? current : worst,
-    'insufficient' as HealthLevel,
-  )
-
-  const reasons: string[] = []
-  if (overallLevel === 'action') {
-    if (cs3aLevel === 'action' && cs3aRatio !== null) {
-      reasons.push(
-        `CS3a có ${intFormatter.format(overpaidOrders.length)}/${intFormatter.format(totalOrders)} đơn thu thừa của khách (${percentFormatter.format(cs3aRatio)} > 0%) — ưu tiên #1`,
-      )
-    }
-    if (cs2Level === 'action' && cs2Ratio !== null) {
-      reasons.push(
-        `CS2 tỷ lệ thực thu/kỳ vọng đạt ${percentFormatter.format(cs2Ratio)} (< 95%)`,
-      )
-    }
-    if (cs3bLevel === 'action' && cs3bRatio !== null) {
-      reasons.push(
-        `CS3b tỷ lệ đơn sai lệch khác ở mức ${percentFormatter.format(cs3bRatio)} (${intFormatter.format(cs3bCount)}/${intFormatter.format(totalOrders)} đơn, > 5%)`,
-      )
-    }
-  } else if (overallLevel === 'watch') {
-    if (cs2Level === 'watch' && cs2Ratio !== null) {
-      reasons.push(
-        `CS2 tỷ lệ thực thu/kỳ vọng đạt ${percentFormatter.format(cs2Ratio)} (trong vùng 95%–98%)`,
-      )
-    }
-    if (cs3bLevel === 'watch' && cs3bRatio !== null) {
-      reasons.push(
-        `CS3b tỷ lệ đơn sai lệch khác đạt ${percentFormatter.format(cs3bRatio)} (${intFormatter.format(cs3bCount)}/${intFormatter.format(totalOrders)} đơn, trong vùng >2% đến 5%)`,
-      )
-    }
-  } else if (overallLevel === 'stable') {
-    reasons.push(
-      'Cả 3 chỉ số xếp hạng (CS2 ≥ 98%, CS3a = 0%, CS3b ≤ 2%) đều đạt mức ổn định.',
-    )
-  } else {
-    reasons.push('Chưa đủ dữ liệu đơn hàng để tính xếp hạng sức khỏe dòng tiền.')
-  }
-
-  const overallReason = reasons.join('; ')
-
-  const openIssueCount = orders.filter(
-    (o) =>
-      o.open_exposure_vnd !== 0 &&
-      o.root_cause_code !== 'IN_TRANSIT' &&
-      o.approval_status !== 'APPROVED' &&
-      o.approval_status !== 'REJECTED',
-  ).length
+  const {
+    totalOrders,
+    totalRevenueVnd,
+    cs1MatchedVnd,
+    inTransitOrders,
+    cs5InTransitVnd,
+    overdueExposureVnd,
+    cs2ExpectedVnd,
+    cs2Ratio,
+    cs2Level,
+    overpaidOrders,
+    overpaidVnd,
+    cs3aRatio,
+    cs3aLevel,
+    totalOpenDiscrepancies,
+    cs3bCount,
+    cs3bExposureVnd,
+    cs3bRatio,
+    cs3bLevel,
+    topChannelCode,
+    topChannelShare,
+    codChannelShare,
+    overallLevel,
+    overallReason,
+    openIssueCount,
+  } = computeCashflowHealth(channels, orders)
 
   const aiSummaryBullets: string[] = [
     `Tình trạng chung: cửa hàng ${merchant.trade_name} xếp mức "${LEVEL_META[overallLevel].label}" trên ${intFormatter.format(totalOrders)} đơn đã đánh giá (đã khớp CS1 ${formatVnd(cs1MatchedVnd)} / tổng phải nhận ${formatVnd(totalRevenueVnd)}; CS2 đạt ${cs2Ratio !== null ? percentFormatter.format(cs2Ratio) : 'chưa đủ dữ liệu'}).`,
@@ -381,22 +270,23 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
 
   return (
     <div className="space-y-4">
-      {/* P1 Banner */}
-      <Alert
-        role="note"
-        className="border-[#bfe3d4] bg-[#eef9f4] text-[#0a5a43]"
-      >
-        <Info className="text-[#0e7a5a]" aria-hidden="true" />
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[#0a5a43]">
-          <span>Tính năng P1 — làm 19–20/12, đang dùng số liệu mock</span>
-          <Badge
-            variant="outline"
-            className="border-[#0e7a5a]/30 bg-white text-[#0a5a43]"
-          >
-            F-13 / F-14 · Mô phỏng
-          </Badge>
-        </AlertDescription>
-      </Alert>
+      {!isLiveApiMode() && (
+        <Alert
+          role="note"
+          className="border-[#bfe3d4] bg-[#eef9f4] text-[#0a5a43]"
+        >
+          <Info className="text-[#0e7a5a]" aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[#0a5a43]">
+            <span>Bản xem trước mô phỏng sức khỏe dòng tiền &amp; chia sẻ VPBank</span>
+            <Badge
+              variant="outline"
+              className="border-[#0e7a5a]/30 bg-white text-[#0a5a43]"
+            >
+              Mô phỏng
+            </Badge>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -422,7 +312,9 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            Chưa có dữ liệu mock cho cửa hàng này
+            {isLiveApiMode()
+              ? 'Chưa có dữ liệu sức khỏe dòng tiền cho cửa hàng này.'
+              : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>
         </Card>
       )}
@@ -864,11 +756,32 @@ export function CashflowHealth({ merchant }: { merchant: Merchant }) {
                   </Badge>
                 </div>
                 <AiBanner />
-                <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-[#12231d]">
-                  {aiSummaryBullets.map((line, index) => (
-                    <li key={index}>{line}</li>
-                  ))}
-                </ol>
+                {aiConsentOn ? (
+                  <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-[#12231d]">
+                    {aiSummaryBullets.map((line, index) => (
+                      <li key={index}>{line}</li>
+                    ))}
+                  </ol>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                    <span>
+                      {consentLoadFailed
+                        ? 'Không thể xác minh đồng ý AI từ hệ thống — tóm tắt AI tạm ẩn.'
+                        : 'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong Hồ sơ & chứng từ để hiển thị tóm tắt AI.'}
+                    </span>
+                    {onOpenConsent && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onOpenConsent}
+                        className="h-7 border-amber-400 bg-white text-xs text-amber-950 hover:bg-amber-100"
+                      >
+                        Mở Hồ sơ &amp; chứng từ
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Privacy & Scope Exclusion */}

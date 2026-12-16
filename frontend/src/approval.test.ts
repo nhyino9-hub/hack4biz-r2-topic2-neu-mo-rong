@@ -22,6 +22,11 @@ describe('requiresSecondApprover', () => {
   it('returns false when amount is 0 and books are unchanged', () => {
     assert.equal(requiresSecondApprover(0, false), false)
   })
+
+  it('fails safe and requires second approver on NaN or non-finite amount', () => {
+    assert.equal(requiresSecondApprover(Number.NaN, false), true)
+    assert.equal(requiresSecondApprover(Number.POSITIVE_INFINITY, false), true)
+  })
 })
 
 describe('sameApprover', () => {
@@ -42,5 +47,13 @@ describe('sameApprover', () => {
   it('returns false when inputs are empty or whitespace-only', () => {
     assert.equal(sameApprover('', ''), false)
     assert.equal(sameApprover('   ', ' '), false)
+  })
+
+  it('compares case-insensitively including Vietnamese Đ/đ and trims outer whitespace', () => {
+    assert.equal(sameApprover('  Đỗ Nguyễn Văn A  ', 'đỗ nguyễn văn a'), true)
+  })
+
+  it('strips zero-width Unicode format characters to prevent bypass', () => {
+    assert.equal(sameApprover('Nguyễn\u200b Văn A', 'Nguyễn Văn A'), true)
   })
 })

@@ -33,6 +33,7 @@ class ReconciledOrder:
     commission_vnd: int | None
     withholding_vnd: int | None
     shipping_merchant_vnd: int
+    contractual_net_vnd: int | None
     expected_net_vnd: int | None
     estimated_net_vnd: int | None
     rail_assumption: bool
@@ -77,27 +78,43 @@ class ReconciliationEngine:
         order = self.dataset.orders[order_id]
         evidence = self.index.evidence(order_id)
         payout = self.payout.compute(order_id)
-        expected_net = self._expected_net(order_id, payout, evidence)
+        held_payout = (
+            self.hold_payout.compute(order_id)
+            if evidence.held and payout.contractual_net_vnd is None
+            else None
+        )
+        expected_net = self._expected_net(payout, held_payout)
         actual_net, actual_source = self._actual(evidence)
-        snapshot = self._snapshot(order, payout, evidence, expected_net, actual_net)
+        effective_payout = held_payout if held_payout is not None else payout
+        snapshot = self._snapshot(order, effective_payout, evidence, expected_net, actual_net)
         decision = classify(snapshot, self.catalog)
-        return self._result(order, payout, expected_net, actual_net, actual_source, evidence, snapshot, decision)
+        return self._result(
+            order,
+            payout,
+            held_payout,
+            expected_net,
+            actual_net,
+            actual_source,
+            evidence,
+            snapshot,
+            decision,
+        )
 
     def reconcile_all(self) -> list[ReconciledOrder]:
         return [self.reconcile(order_id) for order_id in sorted(self.dataset.orders)]
 
+    @staticmethod
     def _expected_net(
-        self, order_id: str, payout: PayoutResult, evidence: OrderEvidence
+        payout: PayoutResult, held_payout: PayoutResult | None
     ) -> int | None:
         if payout.contractual_net_vnd is not None:
             return payout.contractual_net_vnd
         if payout.estimated_net_vnd is not None:
             return payout.estimated_net_vnd
-        if evidence.held:
-            held = self.hold_payout.compute(order_id)
-            if held.contractual_net_vnd is not None:
-                return held.contractual_net_vnd
-            return held.estimated_net_vnd
+        if held_payout is not None:
+            if held_payout.contractual_net_vnd is not None:
+                return held_payout.contractual_net_vnd
+            return held_payout.estimated_net_vnd
         return None
 
     @staticmethod
@@ -142,11 +159,11 @@ class ReconciliationEngine:
         lines = evidence.settlement_lines
         sale_lines = [line for line in lines if line.line_type == "sale"]
         sale_amount = sum(line.amount_vnd or 0 for line in sale_lines)
-        fee_amount = self._line_total(lines, "payment_fee")
-        commission_amount = self._line_total(lines, "commission")
-        withholding_amount = self._line_total(lines, "withholding")
-        subsidy_amount = self._line_total(lines, "platform_subsidy")
-        penalty_amount = self._line_total(lines, "penalty")
+        fee_amount = self._line_debit(lines, "payment_fee")
+        commission_amount = self._line_debit(lines, "commission")
+        withholding_amount = self._line_debit(lines, "withholding")
+        subsidy_amount = self._line_credit(lines, "platform_subsidy")
+        penalty_amount = self._line_debit(lines, "penalty")
 
         successes = evidence.successes
         duplicate_capture = len(successes) > 1
@@ -157,7 +174,17 @@ class ReconciliationEngine:
             or any(payment.status == "collected_by_carrier" for payment in evidence.payments)
         )
         cancelled = order.fulfillment_status == "cancelled" or order.cancelled_at is not None
-        refunded_completed = any(refund.status == "completed" for refund in evidence.refunds)
+        completed_refunds = [
+            refund for refund in evidence.refunds if refund.status == "completed"
+        ]
+        refunded_total = sum(refund.amount_vnd or 0 for refund in completed_refunds)
+        if payout.customer_payable_vnd > 0:
+            refunded_completed = (
+                bool(completed_refunds)
+                and refunded_total >= payout.customer_payable_vnd
+            )
+        else:
+            refunded_completed = bool(completed_refunds)
 
         false_payment_success = (
             not mapping_error
@@ -171,33 +198,45 @@ class ReconciliationEngine:
 
         partial_missing = None
         if evidence.partial:
-            collected = sum(payment.amount_vnd or 0 for payment in evidence.partial)
+            collected = sum(
+                payment.amount_vnd or 0
+                for payment in (*evidence.partial, *evidence.successes)
+            )
             partial_missing = max(0, payout.customer_payable_vnd - collected) or None
 
         settlement_late = (
-            payout.capture_source == "payment_success"
+            payout.capture_source in {"payment_success", "settlement_sale"}
             and payout.overdue
-            and actual_net == 0
+            and not evidence.settlement_lines
             and not evidence.held
             and not refunded_completed
             and payout.method_code not in {"CASH", "COD"}
         )
 
         cod_pending = (
-            cod is not None and cod.remittance_status != "remitted"
-        ) or any(
-            payment.method_code == "COD" and payment.status == "collected_by_carrier"
-            for payment in evidence.payments
+            cod.remittance_status != "remitted"
+            if cod is not None
+            else any(
+                payment.method_code == "COD"
+                and payment.status == "collected_by_carrier"
+                for payment in evidence.payments
+            )
         )
         cod_not_remitted = cod_pending and payout.overdue and actual_net == 0
 
+        has_pending_transfer = any(
+            payment.status == "pending"
+            and (
+                payment.method_code == "TRANSFER"
+                or payment.provider_code == "BANK_TRANSFER"
+            )
+            for payment in evidence.payments
+        )
         transfer_unmatched = (
             not payout.captured
-            and bool(evidence.payments)
-            and all(payment.status == "pending" for payment in evidence.payments)
+            and has_pending_transfer
             and order.oms_payment_status == "pending_transfer"
             and self.index.unapplied_transfer_count.get(order.merchant_id, 0) > 0
-            and (payout.method_code == "TRANSFER" or payout.provider_code == "BANK_TRANSFER")
         )
 
         fee_overcharge = None
@@ -212,7 +251,7 @@ class ReconciliationEngine:
         fee_not_accrued = None
         stale_fee = None
         if ar is not None and fee_amount > 0:
-            if ar.fee_booked_vnd == 0 and ar.open_ar_vnd == fee_amount:
+            if ar.fee_booked_vnd == 0 and ar.open_ar_vnd >= fee_amount:
                 fee_not_accrued = fee_amount
             elif (
                 not duplicate_capture
@@ -221,12 +260,13 @@ class ReconciliationEngine:
                 and ar.fee_booked_vnd != fee_amount
             ):
                 prior_fee = self._prior_contract_fee(order, payout)
+                diff = fee_amount - ar.fee_booked_vnd
                 if (
                     prior_fee is not None
                     and ar.fee_booked_vnd == prior_fee
-                    and ar.open_ar_vnd == fee_amount - ar.fee_booked_vnd
+                    and ar.open_ar_vnd == diff
                 ):
-                    stale_fee = fee_amount - ar.fee_booked_vnd
+                    stale_fee = abs(diff)
 
         commission_not_accrued = None
         if ar is not None and ar.commission_booked_vnd == 0 and commission_amount > 0:
@@ -300,23 +340,26 @@ class ReconciliationEngine:
         )
 
     @staticmethod
-    def _line_total(lines, line_type: str) -> int:
-        return abs(
-            sum(line.amount_vnd or 0 for line in lines if line.line_type == line_type)
+    def _line_debit(lines, line_type: str) -> int:
+        return max(
+            0, -sum(line.amount_vnd or 0 for line in lines if line.line_type == line_type)
+        )
+
+    @staticmethod
+    def _line_credit(lines, line_type: str) -> int:
+        return max(
+            0, sum(line.amount_vnd or 0 for line in lines if line.line_type == line_type)
         )
 
     def _prior_contract_fee(self, order: SalesOrder, payout: PayoutResult) -> int | None:
-        contract_date = (
-            payout.transaction_at.date()
-            if payout.transaction_at is not None
-            else order.order_time.date()
-        )
+        contract_date = order.order_time.date()
         rows = [
             contract
             for contract in self.dataset.contracts
             if contract.merchant_id == order.merchant_id
             and contract.provider_code == payout.provider_code
             and contract.method_code == payout.method_code
+            and (not payout.rail_code or contract.rail_code == payout.rail_code)
             and contract.effective_to is not None
             and contract.effective_to < contract_date
         ]
@@ -333,6 +376,7 @@ class ReconciliationEngine:
     def _result(
         order: SalesOrder,
         payout: PayoutResult,
+        held_payout: PayoutResult | None,
         expected_net: int | None,
         actual_net: int,
         actual_source: str,
@@ -340,30 +384,32 @@ class ReconciliationEngine:
         snapshot: ReconciliationSnapshot,
         decision: RootCauseDecision,
     ) -> ReconciledOrder:
+        fee_source = held_payout if held_payout is not None else payout
         return ReconciledOrder(
             order_id=order.order_id,
             merchant_id=order.merchant_id,
             channel_code=order.channel_code,
-            provider_code=payout.provider_code,
-            method_code=payout.method_code,
-            rail_code=payout.rail_code,
-            contract_id=payout.contract_id,
+            provider_code=fee_source.provider_code,
+            method_code=fee_source.method_code,
+            rail_code=fee_source.rail_code,
+            contract_id=fee_source.contract_id,
             order_time=order.order_time,
             gmv_vnd=order.gmv_vnd or 0,
             seller_basis_vnd=payout.seller_basis_vnd,
             customer_payable_vnd=payout.customer_payable_vnd,
-            processing_fee_vnd=payout.processing_fee_vnd,
-            commission_vnd=payout.commission_vnd,
-            withholding_vnd=payout.withholding_vnd,
+            processing_fee_vnd=fee_source.processing_fee_vnd,
+            commission_vnd=fee_source.commission_vnd,
+            withholding_vnd=fee_source.withholding_vnd,
             shipping_merchant_vnd=payout.shipping_merchant_vnd,
+            contractual_net_vnd=payout.contractual_net_vnd,
             expected_net_vnd=expected_net,
             estimated_net_vnd=payout.estimated_net_vnd,
             rail_assumption=payout.rail_assumption,
             actual_net_vnd=actual_net,
             actual_source=actual_source,
-            expected_payout_date=payout.expected_payout_date,
-            base_date=payout.base_date,
-            overdue=payout.overdue,
+            expected_payout_date=fee_source.expected_payout_date,
+            base_date=fee_source.base_date,
+            overdue=fee_source.overdue,
             captured=payout.captured,
             capture_source=payout.capture_source,
             root_cause_code=decision.code,

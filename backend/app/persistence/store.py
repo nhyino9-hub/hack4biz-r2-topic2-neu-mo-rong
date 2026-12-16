@@ -38,8 +38,9 @@ class ReconciliationStore:
         self.db_path = Path(db_path)
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.db_path)
+        connection = sqlite3.connect(self.db_path, timeout=5.0)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 5000")
         return connection
 
     def initialize(self) -> None:
@@ -63,20 +64,14 @@ class ReconciliationStore:
         batch_id = f"{meta.dataset_hash}:{meta.as_of_date.isoformat()}"
         as_of = meta.as_of_date.isoformat()
 
-        result_rows = [
-            self._result_row(result, meta, computed_at) for result in results
-        ]
+        result_rows: list[tuple] = []
         link_rows: list[tuple] = []
         for result in results:
             evidence = engine.index.evidence(result.order_id)
             link_rows.extend(
                 self._evidence_rows(result, evidence, engine, meta.as_of_date)
             )
-        proposal_rows = [
-            self._proposal_row(result, meta, computed_at)
-            for result in results
-            if result.is_exception
-        ]
+        proposal_rows: list[tuple] = []
         kpi_rows = [self._kpi_row(row) for row in bundle.channels]
         ageing_rows = [self._ageing_row(row) for row in bundle.ageing]
         non_revenue_rows = [
@@ -87,6 +82,46 @@ class ReconciliationStore:
         connection = self._connect()
         try:
             with connection:
+                existing_result_statuses = {
+                    row["order_id"]: row["approval_status"]
+                    for row in connection.execute(
+                        "SELECT order_id, approval_status FROM reconciliation_results "
+                        "WHERE as_of_date = ? AND rule_version = ? "
+                        "AND approval_status NOT IN ('NONE', 'PROPOSED')",
+                        (as_of, meta.rule_version),
+                    ).fetchall()
+                }
+                existing_proposal_statuses = {
+                    row["action_id"]: row["status"]
+                    for row in connection.execute(
+                        "SELECT action_id, status FROM action_proposals "
+                        "WHERE as_of_date = ? AND rule_version = ? "
+                        "AND status != 'PROPOSED'",
+                        (as_of, meta.rule_version),
+                    ).fetchall()
+                }
+                result_rows = [
+                    self._result_row(
+                        result,
+                        meta,
+                        computed_at,
+                        existing_result_statuses.get(result.order_id),
+                    )
+                    for result in results
+                ]
+                proposal_rows = [
+                    self._proposal_row(
+                        result,
+                        meta,
+                        computed_at,
+                        existing_proposal_statuses.get(
+                            f"{result.order_id}:{meta.rule_version}:{as_of}"
+                        ),
+                    )
+                    for result in results
+                    if result.is_exception
+                ]
+
                 self._upsert_merchants(connection, dataset)
                 connection.execute(
                     "INSERT OR REPLACE INTO import_batches "
@@ -189,8 +224,17 @@ class ReconciliationStore:
 
     @staticmethod
     def _result_row(
-        result: ReconciledOrder, meta: PersistMeta, computed_at: str
+        result: ReconciledOrder,
+        meta: PersistMeta,
+        computed_at: str,
+        preserved_status: str | None = None,
     ) -> tuple:
+        default_status = "PROPOSED" if result.is_exception else "NONE"
+        approval_status = (
+            preserved_status
+            if preserved_status is not None and result.is_exception
+            else default_status
+        )
         return (
             result.order_id,
             result.merchant_id,
@@ -207,7 +251,7 @@ class ReconciliationStore:
             result.commission_vnd,
             result.withholding_vnd,
             result.shipping_merchant_vnd,
-            result.expected_net_vnd,
+            result.contractual_net_vnd,
             result.estimated_net_vnd,
             int(result.rail_assumption),
             result.expected_payout_date.isoformat()
@@ -220,7 +264,7 @@ class ReconciliationStore:
             result.priority,
             result.owner_team,
             result.approval_level,
-            "PROPOSED" if result.is_exception else "NONE",
+            approval_status,
             int(result.changes_books),
             json.dumps(list(result.evidence_ids)),
             json.dumps(list(result.contributing_signals)),
@@ -276,7 +320,7 @@ class ReconciliationStore:
                 else ("channel_ref" if payment.provider_order_ref.strip() else "order_id")
             )
             add("payments", payment.payment_id, "payment", amount, method)
-        for line in evidence.settlement_lines:
+        for line in (*evidence.settlement_lines, *evidence.unconfirmed_settlement_lines):
             method = "provider_txn" if line.provider_txn_id else "channel_ref"
             add("settlement_lines", line.line_id, "settlement_line", line.amount_vnd, method)
             settlement = engine.dataset.settlements.get(line.settlement_id)
@@ -289,8 +333,9 @@ class ReconciliationStore:
                 settlement.net_vnd,
                 "bank_reference",
             )
+            e2e = settlement.bank_reference.strip()
             bank_id = engine.index.bank_line_by_e2e.get(
-                (settlement.merchant_id, settlement.bank_reference)
+                (settlement.merchant_id, e2e)
             )
             if bank_id:
                 add(
@@ -298,7 +343,7 @@ class ReconciliationStore:
                     bank_id,
                     "bank_credit",
                     engine.index.bank_amount_by_e2e.get(
-                        (settlement.merchant_id, settlement.bank_reference)
+                        (settlement.merchant_id, e2e)
                     ),
                     "end_to_end_id",
                 )
@@ -344,7 +389,10 @@ class ReconciliationStore:
 
     @staticmethod
     def _proposal_row(
-        result: ReconciledOrder, meta: PersistMeta, computed_at: str
+        result: ReconciledOrder,
+        meta: PersistMeta,
+        computed_at: str,
+        preserved_status: str | None = None,
     ) -> tuple:
         return (
             f"{result.order_id}:{meta.rule_version}:{meta.as_of_date.isoformat()}",
@@ -355,7 +403,7 @@ class ReconciliationStore:
             result.owner_team,
             result.approval_level,
             int(result.changes_books),
-            "PROPOSED",
+            preserved_status or "PROPOSED",
             json.dumps(list(result.evidence_ids)),
             computed_at,
             meta.rule_version,

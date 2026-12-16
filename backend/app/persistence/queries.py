@@ -36,16 +36,24 @@ class ReadQueries:
         self.db_path = Path(db_path)
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.db_path)
+        connection = sqlite3.connect(
+            f"{self.db_path.resolve().as_uri()}?mode=ro",
+            uri=True,
+            timeout=5.0,
+        )
         connection.row_factory = sqlite3.Row
         return connection
 
+    @staticmethod
+    def _merchant_exists(connection: sqlite3.Connection, merchant_id: str) -> bool:
+        row = connection.execute(
+            "SELECT 1 FROM merchants WHERE merchant_id = ?", (merchant_id,)
+        ).fetchone()
+        return row is not None
+
     def merchant_exists(self, merchant_id: str) -> bool:
         with closing(self._connect()) as connection:
-            row = connection.execute(
-                "SELECT 1 FROM merchants WHERE merchant_id = ?", (merchant_id,)
-            ).fetchone()
-        return row is not None
+            return self._merchant_exists(connection, merchant_id)
 
     def merchants(self) -> list[dict]:
         with closing(self._connect()) as connection:
@@ -64,26 +72,43 @@ class ReadQueries:
         ]
 
     def dashboard(self, merchant_id: str) -> dict | None:
-        if not self.merchant_exists(merchant_id):
-            return None
         with closing(self._connect()) as connection:
-            channel_rows = connection.execute(
-                "SELECT channel_code, orders, match_rate, gross_vnd, deductions_vnd, "
-                "effective_fee_rate, avg_settlement_days, open_discrepancies, "
-                "open_exposure_vnd "
-                "FROM merchant_channel_kpis WHERE merchant_id = ? ORDER BY channel_code",
-                (merchant_id,),
-            ).fetchall()
-            ageing_rows = connection.execute(
-                "SELECT bucket, exposure_vnd FROM merchant_ageing "
-                "WHERE merchant_id = ? ORDER BY bucket",
-                (merchant_id,),
-            ).fetchall()
-            non_revenue_rows = connection.execute(
-                "SELECT kind, label, amount_vnd FROM non_revenue_summary "
-                "WHERE merchant_id = ? ORDER BY kind, label",
-                (merchant_id,),
-            ).fetchall()
+            if not self._merchant_exists(connection, merchant_id):
+                return None
+            latest_row = connection.execute(
+                "SELECT max(as_of_date) AS as_of_date FROM ("
+                "SELECT as_of_date FROM merchant_channel_kpis WHERE merchant_id = ? "
+                "UNION ALL "
+                "SELECT as_of_date FROM merchant_ageing WHERE merchant_id = ? "
+                "UNION ALL "
+                "SELECT as_of_date FROM non_revenue_summary WHERE merchant_id = ?"
+                ")",
+                (merchant_id, merchant_id, merchant_id),
+            ).fetchone()
+            latest_as_of = latest_row["as_of_date"] if latest_row is not None else None
+            if latest_as_of is None:
+                channel_rows = []
+                ageing_rows = []
+                non_revenue_rows = []
+            else:
+                channel_rows = connection.execute(
+                    "SELECT channel_code, orders, match_rate, gross_vnd, deductions_vnd, "
+                    "effective_fee_rate, avg_settlement_days, open_discrepancies, "
+                    "open_exposure_vnd "
+                    "FROM merchant_channel_kpis "
+                    "WHERE merchant_id = ? AND as_of_date = ? ORDER BY channel_code",
+                    (merchant_id, latest_as_of),
+                ).fetchall()
+                ageing_rows = connection.execute(
+                    "SELECT bucket, exposure_vnd FROM merchant_ageing "
+                    "WHERE merchant_id = ? AND as_of_date = ? ORDER BY bucket",
+                    (merchant_id, latest_as_of),
+                ).fetchall()
+                non_revenue_rows = connection.execute(
+                    "SELECT kind, label, amount_vnd FROM non_revenue_summary "
+                    "WHERE merchant_id = ? AND as_of_date = ? ORDER BY kind, label",
+                    (merchant_id, latest_as_of),
+                ).fetchall()
 
         channels = [
             {
@@ -92,8 +117,16 @@ class ReadQueries:
                 "match_rate": round(row["match_rate"], 6),
                 "gross_vnd": row["gross_vnd"],
                 "deductions_vnd": row["deductions_vnd"],
-                "effective_fee_rate": round(row["effective_fee_rate"] or 0.0, 6),
-                "avg_settlement_days": round(row["avg_settlement_days"] or 0.0, 6),
+                "effective_fee_rate": (
+                    round(row["effective_fee_rate"], 6)
+                    if row["effective_fee_rate"] is not None
+                    else None
+                ),
+                "avg_settlement_days": (
+                    round(row["avg_settlement_days"], 6)
+                    if row["avg_settlement_days"] is not None
+                    else None
+                ),
                 "open_discrepancies": row["open_discrepancies"],
                 "open_exposure_vnd": row["open_exposure_vnd"],
             }
@@ -123,16 +156,25 @@ class ReadQueries:
         }
 
     def orders(self, merchant_id: str) -> list[dict] | None:
-        if not self.merchant_exists(merchant_id):
-            return None
         with closing(self._connect()) as connection:
+            if not self._merchant_exists(connection, merchant_id):
+                return None
+            latest = connection.execute(
+                "SELECT as_of_date, rule_version FROM reconciliation_results "
+                "WHERE merchant_id = ? "
+                "ORDER BY as_of_date DESC, rule_version DESC, computed_at DESC LIMIT 1",
+                (merchant_id,),
+            ).fetchone()
+            if latest is None:
+                return []
             rows = connection.execute(
                 "SELECT order_id, channel_code, order_time, customer_payable_vnd, "
                 "root_cause_code, priority, open_exposure_vnd, approval_level, "
                 "approval_status "
-                "FROM reconciliation_results WHERE merchant_id = ? "
+                "FROM reconciliation_results "
+                "WHERE merchant_id = ? AND as_of_date = ? AND rule_version = ? "
                 "ORDER BY order_time, order_id",
-                (merchant_id,),
+                (merchant_id, latest["as_of_date"], latest["rule_version"]),
             ).fetchall()
         return [
             {
@@ -153,22 +195,24 @@ class ReadQueries:
         with closing(self._connect()) as connection:
             row = connection.execute(
                 "SELECT * FROM reconciliation_results WHERE order_id = ? "
-                "ORDER BY as_of_date DESC LIMIT 1",
+                "ORDER BY as_of_date DESC, rule_version DESC, computed_at DESC LIMIT 1",
                 (order_id,),
             ).fetchone()
             if row is None:
                 return None
             evidence_rows = connection.execute(
                 "SELECT source_table, source_record_id, evidence_type, amount_vnd "
-                "FROM evidence_links WHERE order_id = ? "
+                "FROM evidence_links WHERE order_id = ? AND as_of_date = ? "
                 "ORDER BY source_table, source_record_id, evidence_type",
-                (order_id,),
+                (order_id, row["as_of_date"]),
             ).fetchall()
 
         evidence: list[dict] = []
         seen: set[tuple[str, str]] = set()
         for link in evidence_rows:
-            source = EVIDENCE_SOURCE.get(link["source_table"], link["source_table"])
+            source = EVIDENCE_SOURCE.get(link["source_table"])
+            if source is None:
+                continue
             record_id = link["source_record_id"]
             key = (source, record_id)
             if key in seen:
@@ -213,9 +257,9 @@ class ReadQueries:
         }
 
     def audit_logs(self, merchant_id: str) -> list[dict] | None:
-        if not self.merchant_exists(merchant_id):
-            return None
         with closing(self._connect()) as connection:
+            if not self._merchant_exists(connection, merchant_id):
+                return None
             rows = connection.execute(
                 "SELECT at, actor, action, order_id, source_record_ids_json "
                 "FROM audit_logs WHERE merchant_id = ? ORDER BY at",
@@ -233,9 +277,9 @@ class ReadQueries:
         ]
 
     def consent(self, merchant_id: str) -> dict | None:
-        if not self.merchant_exists(merchant_id):
-            return None
         with closing(self._connect()) as connection:
+            if not self._merchant_exists(connection, merchant_id):
+                return None
             row = connection.execute(
                 "SELECT representative_name, purpose, status, at "
                 "FROM merchant_consents WHERE merchant_id = ? "

@@ -9,7 +9,7 @@
 
 Luồng gọi: trình duyệt → Frontend (Vercel) → Backend → Database (Neon); Backend → AI (Render) khi cần đề xuất. Frontend **không** gọi thẳng AI hay database.
 
-API giữa frontend và backend theo `docs/api_contract_nhap.md` (phần A frontend đang dùng thật).
+API giữa frontend và backend theo `backend/CONTRACT.md` (mục 12 ánh xạ trực tiếp sang `frontend/src/apiClient.ts`).
 
 ## Cần chốt trong team
 
@@ -21,8 +21,8 @@ API giữa frontend và backend theo `docs/api_contract_nhap.md` (phần A front
 
 **Backend báo cho frontend:**
 - [ ] URL public của backend (vd. `https://h4b-api.onrender.com`).
-- [ ] Đường dẫn đúng bảng phần A của contract, không dấu `/` cuối, danh sách trả **mảng trần**, tiền là số nguyên VND, trường trống trả `null`.
-- [ ] Lỗi theo dạng `{ "error": { "code", "message" } }`, `404` khi không tìm thấy.
+- [ ] Đường dẫn dưới prefix `/api/*` theo `backend/CONTRACT.md` (`/api/merchants`, `/api/merchants/{id}/dashboard`, `/api/merchants/{id}/orders`, `/api/orders/{id}`, `/api/merchants/{id}/audit-logs`, `/api/merchants/{id}/consent`), không dấu `/` cuối, danh sách trả **mảng trần**, tiền là số nguyên VND, trường trống trả `null`.
+- [ ] Lỗi theo dạng chuẩn FastAPI `{ "detail": "..." }`, `404` khi không tìm thấy, `503` khi chưa khởi tạo DB.
 - [ ] Endpoint ghi (phần B: duyệt 2 cấp…) khi nào xong, để frontend bỏ mock.
 
 **Backend cần bật (nếu frontend gọi thẳng URL backend):** CORS cho domain frontend trên Vercel, kể cả bản preview:
@@ -37,13 +37,13 @@ app.add_middleware(
 )
 ```
 
-**Cách frontend nối backend (đề xuất, khỏi lo CORS):** Vercel chuyển tiếp `/api/*` sang backend. Thêm `frontend/vercel.json` khi có URL backend:
+**Cách frontend nối backend (đề xuất, khỏi lo CORS):** Vercel chuyển tiếp `/api/*` sang `/api/*` của backend (giữ nguyên prefix `/api` vì FastAPI gắn các route dưới `/api/...`). Thêm `frontend/vercel.json` khi có URL backend:
 
 ```json
-{ "rewrites": [{ "source": "/api/:path*", "destination": "https://<URL-backend>/:path*" }] }
+{ "rewrites": [{ "source": "/api/:path*", "destination": "https://<URL-backend>/api/:path*" }] }
 ```
 
-và đặt biến `VITE_API_URL=/api` trên Vercel. Nếu không dùng rewrite thì đặt `VITE_API_URL=https://<URL-backend>` và backend phải bật CORS như trên.
+và đặt biến `VITE_API_URL=/api` trên Vercel. Nếu không dùng rewrite thì đặt `VITE_API_URL=https://<URL-backend>/api` và cấu hình `CORS_ORIGINS` ở backend (backend đọc biến môi trường `CORS_ORIGINS`, ngăn cách bằng dấu phẩy).
 
 **Cấu hình project Vercel cho frontend:**
 - Root Directory: `frontend`; Framework: Vite; Build: `npm run build`; Output: `dist`; Node 22.

@@ -12,13 +12,26 @@ export interface StoredConsentMap {
   ai_explanation?: boolean
 }
 
+interface StorageLike {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+function getLocalStorage(): StorageLike | null {
+  const g = globalThis as {
+    localStorage?: StorageLike
+    window?: { localStorage?: StorageLike }
+  }
+  return g.window?.localStorage ?? g.localStorage ?? null
+}
+
 export function consentStorageKey(merchantId: string): string {
   return `dosana-consent-${merchantId}`
 }
 
 export function readStoredConsent(merchantId: string): StoredConsentMap {
   try {
-    const raw = window.localStorage.getItem(consentStorageKey(merchantId))
+    const raw = getLocalStorage()?.getItem(consentStorageKey(merchantId))
     if (!raw) return {}
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return {}
@@ -38,7 +51,7 @@ export function readStoredConsent(merchantId: string): StoredConsentMap {
 
 export function writeConsent(merchantId: string, state: ConsentState): void {
   try {
-    window.localStorage.setItem(
+    getLocalStorage()?.setItem(
       consentStorageKey(merchantId),
       JSON.stringify(state),
     )
@@ -52,7 +65,8 @@ export function apiDefaultForPurpose(
   purposeKey: ConsentPurposeKey,
 ): boolean {
   if (!consent || consent.status !== 'GRANTED') return false
-  const text = consent.purpose.toLocaleLowerCase('vi-VN')
+  const raw = typeof consent.purpose === 'string' ? consent.purpose : ''
+  const text = raw.toLocaleLowerCase('vi-VN')
   if (purposeKey === 'vpbank_sharing') {
     return (
       text.includes('vpbank') ||
@@ -64,7 +78,11 @@ export function apiDefaultForPurpose(
       text.includes('dòng tiền')
     )
   }
-  return /\bai\b/i.test(text) || text.includes('giải thích')
+  return (
+    /(^|[^\p{L}\p{N}_])AI($|[^\p{L}\p{N}_])/u.test(raw) ||
+    text.includes('giải thích') ||
+    text.includes('trí tuệ nhân tạo')
+  )
 }
 
 export function resolveConsent(

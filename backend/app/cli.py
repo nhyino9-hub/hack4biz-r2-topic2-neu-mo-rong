@@ -59,12 +59,14 @@ def _print_reconcile(engine: ReconciliationEngine, results=None) -> None:
 
     index = engine.index
     stats = index.stats.summary()
+    period_adj_ids = set(index.stats.period_adjustment_lines)
     adjustments = [
-        line for line in engine.dataset.settlement_lines if line.line_type == "adjustment"
+        line for line in engine.dataset.settlement_lines if line.line_id in period_adj_ids
     ]
     non_revenue = Counter()
     for line in index.non_revenue_bank_lines:
-        non_revenue[NON_REVENUE_KINDS.get(line.description, line.description)] += line.amount_vnd or 0
+        desc = line.description.strip()
+        non_revenue[NON_REVENUE_KINDS.get(desc, desc)] += line.amount_vnd or 0
     print("unmatched queues:")
     for key, value in stats.items():
         print(f"  {key}: {value}")
@@ -83,7 +85,14 @@ def _print_reconcile(engine: ReconciliationEngine, results=None) -> None:
 def _print_demo(engine: ReconciliationEngine, results=None) -> None:
     by_order = {result.order_id: result for result in results} if results is not None else None
     for order_id in DEMO_ORDERS:
-        result = by_order[order_id] if by_order is not None else engine.reconcile(order_id)
+        if by_order is not None:
+            if order_id not in by_order:
+                continue
+            result = by_order[order_id]
+        else:
+            if order_id not in engine.dataset.orders:
+                continue
+            result = engine.reconcile(order_id)
         print(
             f"{order_id} {result.merchant_id} {result.provider_code}/{result.method_code} "
             f"code={result.root_cause_code} expected={result.expected_net_vnd} "
@@ -172,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     if not report.passed:
         print("FAIL: practice set mismatch", file=sys.stderr)
         return 1
-    print("OK: practice 50/50 net and 50/50 date")
+    print(f"OK: practice {report.net_ok}/{report.total} net and {report.date_ok}/{report.total} date")
     return 0
 
 

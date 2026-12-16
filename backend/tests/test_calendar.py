@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timezone
 
+from app.config import load_timezone
 from app.domain.calendar import (
     add_business_days,
     base_date,
@@ -12,7 +12,7 @@ from app.domain.calendar import (
     next_business_day,
 )
 
-TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+TZ = load_timezone("Asia/Ho_Chi_Minh")
 
 
 class BusinessCalendarTests(unittest.TestCase):
@@ -49,6 +49,11 @@ class BusinessCalendarTests(unittest.TestCase):
         as_of = date(2026, 12, 2)
         self.assertFalse(is_overdue(as_of, date(2026, 12, 1), 1))
         self.assertTrue(is_overdue(as_of, date(2026, 11, 30), 1))
+
+    def test_base_date_converts_utc_to_local_tz(self) -> None:
+        # 2026-09-03 10:00 UTC == 17:00 Asia/Ho_Chi_Minh (>= cutoff 17 -> next business day)
+        utc_ts = datetime(2026, 9, 3, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(base_date(utc_ts, 17, tz=TZ), date(2026, 9, 4))
 
 
 if __name__ == "__main__":

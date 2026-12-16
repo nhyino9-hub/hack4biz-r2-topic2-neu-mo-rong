@@ -81,6 +81,7 @@ class JoinStats:
     unapplied_transfer_lines: list[str] = field(default_factory=list)
     bank_amount_mismatches: list[str] = field(default_factory=list)
     mapping_error_orders: set[str] = field(default_factory=set)
+    unallocated_cash_shortages: list[str] = field(default_factory=list)
 
     def summary(self) -> dict[str, int]:
         return {
@@ -93,6 +94,7 @@ class JoinStats:
             "unapplied_transfer_lines": len(self.unapplied_transfer_lines),
             "bank_amount_mismatches": len(self.bank_amount_mismatches),
             "mapping_error_orders": len(self.mapping_error_orders),
+            "unallocated_cash_shortages": len(self.unallocated_cash_shortages),
         }
 
 
@@ -101,7 +103,8 @@ class TrustedIndex:
         self.dataset = dataset
         self.stats = JoinStats()
         self.orders_by_ref: dict[tuple[str, str], str] = {}
-        for order in dataset.orders.values():
+        for order_id in sorted(dataset.orders):
+            order = dataset.orders[order_id]
             ref = order.channel_order_ref.strip()
             if ref:
                 self.orders_by_ref.setdefault((order.merchant_id, ref), order.order_id)
@@ -222,21 +225,22 @@ class TrustedIndex:
             )
             for row in self._rows("bank_statement")
         )
-        self.bank_e2e = {
-            (line.merchant_id, line.end_to_end_id)
-            for line in self.bank_lines
-            if line.end_to_end_id
+        settlement_refs = {
+            (settlement.merchant_id, settlement.bank_reference.strip())
+            for settlement in self.dataset.settlements.values()
+            if settlement.bank_reference.strip()
         }
-        self.bank_line_by_e2e = {
-            (line.merchant_id, line.end_to_end_id): line.statement_line_id
-            for line in self.bank_lines
-            if line.end_to_end_id
-        }
-        self.bank_amount_by_e2e = {
-            (line.merchant_id, line.end_to_end_id): line.amount_vnd or 0
-            for line in self.bank_lines
-            if line.end_to_end_id
-        }
+        self.bank_e2e: set[tuple[str, str]] = set()
+        self.bank_line_by_e2e: dict[tuple[str, str], str] = {}
+        self.bank_amount_by_e2e: dict[tuple[str, str], int] = defaultdict(int)
+        for line in self.bank_lines:
+            e2e = line.end_to_end_id.strip()
+            if not e2e:
+                continue
+            key = (line.merchant_id, e2e)
+            self.bank_e2e.add(key)
+            self.bank_line_by_e2e.setdefault(key, line.statement_line_id)
+            self.bank_amount_by_e2e[key] += line.amount_vnd or 0
         self.chargebacks_by_order: dict[str, int] = defaultdict(int)
         self.chargeback_lines_by_order: dict[str, list[BankStatementLine]] = defaultdict(list)
         self.unapplied_transfer_lines: dict[str, list[BankStatementLine]] = defaultdict(list)
@@ -244,13 +248,14 @@ class TrustedIndex:
         self.non_revenue_bank_lines: list[BankStatementLine] = []
         for line in self.bank_lines:
             description = line.description.strip()
-            if line.end_to_end_id:
+            e2e = line.end_to_end_id.strip()
+            if e2e and (line.merchant_id, e2e) in settlement_refs:
                 continue
             if description.startswith(CHARGEBACK_PREFIX):
                 ref = description[len(CHARGEBACK_PREFIX):].strip()
                 order_id = self.orders_by_ref.get((line.merchant_id, ref))
                 if order_id:
-                    self.chargebacks_by_order[order_id] += abs(line.amount_vnd or 0)
+                    self.chargebacks_by_order[order_id] -= line.amount_vnd or 0
                     self.chargeback_lines_by_order[order_id].append(line)
                 else:
                     self.unjoined_bank_lines.append(line)
@@ -264,6 +269,14 @@ class TrustedIndex:
                 self.unapplied_transfer_lines[line.merchant_id].append(line)
                 continue
             self.unjoined_bank_lines.append(line)
+        self.chargebacks_by_order = defaultdict(
+            int,
+            {
+                order_id: amount
+                for order_id, amount in self.chargebacks_by_order.items()
+                if amount > 0
+            },
+        )
         self.unapplied_transfer_count = {
             merchant_id: len(lines)
             for merchant_id, lines in self.unapplied_transfer_lines.items()
@@ -281,7 +294,7 @@ class TrustedIndex:
     def _load_payments(self) -> None:
         self.payments_by_order: dict[str, list[Payment]] = defaultdict(list)
         self.payments_by_txn: dict[str, list[Payment]] = defaultdict(list)
-        self.txn_to_order: dict[str, str] = {}
+        self.txn_to_order: dict[tuple[str, str, str], str] = {}
         self.mapping_error_orders: set[str] = set()
         for payment in self.dataset.payments:
             if payment.provider_txn_id:
@@ -291,10 +304,16 @@ class TrustedIndex:
             if target and payment.order_id and target != payment.order_id:
                 self.mapping_error_orders.update((payment.order_id, target))
             attributed = target or payment.order_id
-            if attributed in self.dataset.orders:
+            order = self.dataset.orders.get(attributed)
+            if order is not None and order.merchant_id == payment.merchant_id:
                 self.payments_by_order[attributed].append(payment)
                 if payment.provider_txn_id:
-                    self.txn_to_order.setdefault(payment.provider_txn_id, attributed)
+                    txn_key = (
+                        payment.merchant_id,
+                        payment.provider_code,
+                        payment.provider_txn_id,
+                    )
+                    self.txn_to_order.setdefault(txn_key, attributed)
             else:
                 self.stats.orphan_payments.append(payment.payment_id)
         self.stats.mapping_error_orders = set(self.mapping_error_orders)
@@ -302,7 +321,13 @@ class TrustedIndex:
     def _load_settlement_lines(self) -> None:
         self.lines_by_order: dict[str, list[SettlementLine]] = defaultdict(list)
         for line in self.dataset.settlement_lines:
-            target = self.txn_to_order.get(line.provider_txn_id) if line.provider_txn_id else None
+            target = (
+                self.txn_to_order.get(
+                    (line.merchant_id, line.provider_code, line.provider_txn_id)
+                )
+                if line.provider_txn_id
+                else None
+            )
             if not target:
                 ref = line.channel_order_ref.strip()
                 target = self.orders_by_ref.get((line.merchant_id, ref)) if ref else None
@@ -323,11 +348,13 @@ class TrustedIndex:
     def _confirm_settlements(self) -> None:
         self.confirmed_settlement_ids: set[str] = set()
         for settlement in self.dataset.settlements.values():
-            key = (settlement.merchant_id, settlement.bank_reference)
+            key = (settlement.merchant_id, settlement.bank_reference.strip())
             if settlement.status == "paid" and key in self.bank_e2e:
-                self.confirmed_settlement_ids.add(settlement.settlement_id)
                 if self.bank_amount_by_e2e.get(key, 0) != (settlement.net_vnd or 0):
                     self.stats.bank_amount_mismatches.append(settlement.settlement_id)
+                    self.stats.unconfirmed_settlements.append(settlement.settlement_id)
+                else:
+                    self.confirmed_settlement_ids.add(settlement.settlement_id)
             else:
                 self.stats.unconfirmed_settlements.append(settlement.settlement_id)
 
@@ -346,15 +373,29 @@ class TrustedIndex:
                 continue
             candidates = cash_orders_by_day.get((day.merchant_id, day.business_date), [])
             if not candidates:
+                self.stats.unallocated_cash_shortages.append(
+                    f"{day.merchant_id}:{day.business_date.isoformat()}"
+                )
                 continue
             chosen = max(
                 candidates,
                 key=lambda order_id: (
-                    self.dataset.orders[order_id].customer_payable_vnd or 0,
+                    self._computed_customer_payable(self.dataset.orders[order_id]),
                     order_id,
                 ),
             )
             self.cash_short_by_order[chosen] = (abs(day.variance_vnd), day)
+
+    @staticmethod
+    def _computed_customer_payable(order) -> int:
+        if order.customer_payable_vnd is not None:
+            return order.customer_payable_vnd
+        seller_basis = (order.gmv_vnd or 0) - (order.discount_merchant_vnd or 0)
+        return (
+            seller_basis
+            - (order.discount_platform_vnd or 0)
+            + (order.shipping_customer_vnd or 0)
+        )
 
     def settlement_for(self, settlement_id: str) -> Settlement | None:
         return self.dataset.settlements.get(settlement_id)
@@ -395,7 +436,7 @@ class TrustedIndex:
             settlement = self.dataset.settlements.get(line.settlement_id)
             if settlement is not None:
                 bank_id = self.bank_line_by_e2e.get(
-                    (settlement.merchant_id, settlement.bank_reference)
+                    (settlement.merchant_id, settlement.bank_reference.strip())
                 )
                 if bank_id:
                     ids.add(bank_id)

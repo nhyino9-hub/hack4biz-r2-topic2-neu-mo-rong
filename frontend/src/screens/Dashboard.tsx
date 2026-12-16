@@ -12,6 +12,7 @@ import {
 import {
   ApiError,
   getDashboard,
+  isLiveApiMode,
   type AgeingBucket,
   type BusinessType,
   type Merchant,
@@ -210,7 +211,9 @@ export function Dashboard({ merchant }: DashboardProps) {
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            Chưa có dữ liệu mock cho cửa hàng này
+            {isLiveApiMode()
+              ? 'Chưa có dữ liệu tổng quan cho cửa hàng này.'
+              : 'Chưa có dữ liệu mock cho cửa hàng này'}
           </CardContent>
         </Card>
       )}
@@ -309,9 +312,11 @@ export function Dashboard({ merchant }: DashboardProps) {
                                     Tỷ lệ phí thực tế
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
-                                    {percentFormatter.format(
-                                      ch.effective_fee_rate,
-                                    )}
+                                    {typeof ch.effective_fee_rate === 'number'
+                                      ? percentFormatter.format(
+                                          ch.effective_fee_rate,
+                                        )
+                                      : '—'}
                                   </dd>
                                 </div>
                                 <div className="flex items-baseline justify-between gap-3">
@@ -319,10 +324,9 @@ export function Dashboard({ merchant }: DashboardProps) {
                                     Đối soát trung bình
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
-                                    {daysFormatter.format(
-                                      ch.avg_settlement_days,
-                                    )}{' '}
-                                    ngày
+                                    {typeof ch.avg_settlement_days === 'number'
+                                      ? `${daysFormatter.format(ch.avg_settlement_days)} ngày`
+                                      : '—'}
                                   </dd>
                                 </div>
                                 <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-border pt-2">

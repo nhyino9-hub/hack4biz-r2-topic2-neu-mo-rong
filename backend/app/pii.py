@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-_PHONE = re.compile(r"(?<!\d)(?:\+?84|0)\d{9}(?!\d)")
+_PHONE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){9}(?!\d)")
 _ACCOUNT = re.compile(r"(?<!\d)\d{10,}(?!\d)")
 
 

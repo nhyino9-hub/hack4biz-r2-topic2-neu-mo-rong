@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 
 HOLIDAYS = frozenset({date(2026, 9, 2)})
 
@@ -27,9 +27,12 @@ def add_business_days(day: date, days: int) -> date:
     return candidate
 
 
-def base_date(timestamp: datetime, cutoff_hour: int) -> date:
-    day = timestamp.date()
-    if not is_business_day(day) or timestamp.hour >= cutoff_hour:
+def base_date(
+    timestamp: datetime, cutoff_hour: int, tz: tzinfo | None = None
+) -> date:
+    local = timestamp.astimezone(tz) if tz is not None and timestamp.tzinfo is not None else timestamp
+    day = local.date()
+    if not is_business_day(day) or local.hour >= cutoff_hour:
         return next_business_day(day)
     return day
 

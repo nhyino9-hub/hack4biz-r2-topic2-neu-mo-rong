@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS evidence_links (
 );
 
 CREATE INDEX IF NOT EXISTS idx_evidence_order ON evidence_links (order_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_order_asof ON evidence_links (order_id, as_of_date);
 
 CREATE TABLE IF NOT EXISTS merchant_channel_kpis (
     merchant_id          TEXT NOT NULL,
@@ -125,6 +126,9 @@ CREATE TABLE IF NOT EXISTS action_proposals (
     as_of_date      TEXT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_proposals_asof_rule
+    ON action_proposals (as_of_date, rule_version);
+
 -- Created empty for B2/B3 compatibility. B1 never writes invented rows.
 CREATE TABLE IF NOT EXISTS audit_logs (
     audit_id              TEXT PRIMARY KEY,
@@ -136,6 +140,9 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     source_record_ids_json TEXT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_audit_merchant_at
+    ON audit_logs (merchant_id, at);
+
 CREATE TABLE IF NOT EXISTS merchant_consents (
     consent_id          TEXT PRIMARY KEY,
     merchant_id         TEXT NOT NULL,
@@ -144,6 +151,9 @@ CREATE TABLE IF NOT EXISTS merchant_consents (
     status              TEXT NOT NULL,
     at                  TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_consent_merchant_at
+    ON merchant_consents (merchant_id, at);
 
 CREATE TABLE IF NOT EXISTS ai_analyses (
     analysis_id  TEXT PRIMARY KEY,

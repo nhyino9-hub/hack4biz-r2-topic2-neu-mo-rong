@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { ApiError, getOrders, type Merchant } from '../apiClient.ts'
+import { parseCsvContent, type CsvCheckResult } from '../csvCheck.ts'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -48,25 +49,6 @@ const FILE_KIND_OPTIONS: readonly { value: FileKind; label: string }[] = [
   { value: 'cod', label: 'COD' },
 ]
 
-interface CsvErrorRow {
-  lineNumber: number
-  recordId: string
-  reason: string
-}
-
-interface CsvCheckResult {
-  fileName: string
-  fileSizeBytes: number
-  fileKindLabel: string
-  headerColumns: string[]
-  totalRows: number
-  validRows: number
-  errorRows: number
-  duplicateRows: number
-  firstErrors: CsvErrorRow[]
-  duplicateFileWarning: boolean
-}
-
 // Remember checked file names across navigation switches within the browser session.
 const sessionCheckedFilesByMerchant = new Map<string, Set<string>>()
 
@@ -77,129 +59,6 @@ function getSessionSet(merchantId: string): Set<string> {
     sessionCheckedFilesByMerchant.set(merchantId, set)
   }
   return set
-}
-
-function parseCsvLine(line: string): string[] {
-  const fields: string[] = []
-  let current = ''
-  let inQuotes = false
-
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]
-    if (inQuotes) {
-      if (ch === '"') {
-        if (i + 1 < line.length && line[i + 1] === '"') {
-          current += '"'
-          i += 1
-        } else {
-          inQuotes = false
-        }
-      } else {
-        current += ch
-      }
-    } else if (ch === '"') {
-      inQuotes = true
-    } else if (ch === ',') {
-      fields.push(current)
-      current = ''
-    } else {
-      current += ch
-    }
-  }
-
-  fields.push(current)
-  return fields
-}
-
-function parseCsvContent(
-  rawText: string,
-  fileName: string,
-  fileSizeBytes: number,
-  fileKindLabel: string,
-  duplicateFileWarning: boolean,
-): CsvCheckResult | { error: string } {
-  const cleaned = rawText.replace(/^\uFEFF/, '')
-  // shortcut: no multi-line quoted fields; upgrade when backend fixes the file template
-  const rawLines = cleaned.split(/\r\n|\r|\n/)
-
-  let headerIndex = -1
-  for (let i = 0; i < rawLines.length; i += 1) {
-    if (rawLines[i].trim().length > 0) {
-      headerIndex = i
-      break
-    }
-  }
-
-  if (headerIndex === -1) {
-    return { error: 'File CSV trống — không có dòng tiêu đề hay dữ liệu.' }
-  }
-
-  const headerColumns = parseCsvLine(rawLines[headerIndex]).map((col) => col.trim())
-  const expectedColCount = headerColumns.length
-
-  let totalRows = 0
-  let validRows = 0
-  let errorRows = 0
-  let duplicateRows = 0
-  const firstErrors: CsvErrorRow[] = []
-  const seenFirstCols = new Set<string>()
-
-  for (let i = headerIndex + 1; i < rawLines.length; i += 1) {
-    const line = rawLines[i]
-    if (line.trim().length === 0) continue
-
-    totalRows += 1
-    const cols = parseCsvLine(line)
-    const firstCol = (cols[0] ?? '').trim()
-    const recordId =
-      firstCol.length > 40 ? `${firstCol.slice(0, 39)}…` : firstCol
-    const lineNumber = i + 1
-
-    if (cols.length !== expectedColCount) {
-      errorRows += 1
-      if (firstErrors.length < 5) {
-        firstErrors.push({
-          lineNumber,
-          recordId,
-          reason: `Sai số cột (có ${cols.length} cột, tiêu đề có ${expectedColCount} cột)`,
-        })
-      }
-      continue
-    }
-
-    if (firstCol.length === 0) {
-      errorRows += 1
-      if (firstErrors.length < 5) {
-        firstErrors.push({
-          lineNumber,
-          recordId: '',
-          reason: `Cột đầu tiên bị trống (${cols.length}/${expectedColCount} cột)`,
-        })
-      }
-      continue
-    }
-
-    if (seenFirstCols.has(firstCol)) {
-      duplicateRows += 1
-      continue
-    }
-
-    seenFirstCols.add(firstCol)
-    validRows += 1
-  }
-
-  return {
-    fileName,
-    fileSizeBytes,
-    fileKindLabel,
-    headerColumns,
-    totalRows,
-    validRows,
-    errorRows,
-    duplicateRows,
-    firstErrors,
-    duplicateFileWarning,
-  }
 }
 
 function formatFileSize(bytes: number): string {

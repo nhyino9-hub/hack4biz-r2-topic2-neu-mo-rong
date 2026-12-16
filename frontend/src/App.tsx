@@ -21,14 +21,13 @@ import {
 } from './apiClient.ts'
 import { formatVnd, rootCauseName } from './rootCauses.ts'
 import {
-  Overview,
-  StatusPill,
   channelDisplayName,
   getOrderDisplayAmount,
   getOverviewOrderKind,
   getSortedOpenOrders,
   isActionNeededOrder,
-} from './screens/Overview.tsx'
+} from './overviewMetrics.ts'
+import { Overview, StatusPill } from './screens/Overview.tsx'
 import { Home } from './screens/Home.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
 import { Orders } from './screens/Orders.tsx'
@@ -104,6 +103,7 @@ function App() {
     orderId: string
     nonce: number
   } | null>(null)
+  const [navResetNonce, setNavResetNonce] = useState<number>(0)
 
   const bellButtonRef = useRef<HTMLButtonElement>(null)
   const bellPopoverRef = useRef<HTMLDivElement>(null)
@@ -147,6 +147,7 @@ function App() {
 
     getOrders(selectedId, controller.signal)
       .then((data) => {
+        if (controller.signal.aborted) return
         setShellOrders(data)
       })
       .catch(() => {
@@ -156,7 +157,7 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [selectedId])
+  }, [selectedId, retryCount])
 
   useEffect(() => {
     if (!bellOpen) return
@@ -196,8 +197,9 @@ function App() {
   const selectedMerchant =
     merchants.find((m) => m.merchant_id === selectedId) ?? null
 
-  const actionNeededCount = shellOrders.filter(isActionNeededOrder).length
-  const openOrders = getSortedOpenOrders(shellOrders)
+  const activeShellOrders = selectedId ? shellOrders : []
+  const actionNeededCount = activeShellOrders.filter(isActionNeededOrder).length
+  const openOrders = getSortedOpenOrders(activeShellOrders)
   const urgentOrders = openOrders.slice(0, 3)
 
   const handleOpenOrder = (orderId: string) => {
@@ -213,6 +215,9 @@ function App() {
     setBellOpen(false)
     if (target === 'orders') {
       setOrderOpenRequest(null)
+    }
+    if (target === activeNav && (target === 'orders' || target === 'tasks')) {
+      setNavResetNonce((n) => n + 1)
     }
     setActiveNav(target)
   }
@@ -577,17 +582,26 @@ function App() {
                 )}
                 {activeNav === 'orders' && (
                   <Orders
-                    key={`${selectedMerchant.merchant_id}-${orderOpenRequest?.nonce ?? 0}`}
+                    key={`${selectedMerchant.merchant_id}-${orderOpenRequest?.nonce ?? 0}-${navResetNonce}`}
                     merchant={selectedMerchant}
                     initialOrderId={orderOpenRequest?.orderId}
+                    onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
                 {activeNav === 'cashflow' && (
-                  <CashflowHealth key={selectedMerchant.merchant_id} merchant={selectedMerchant} />
+                  <CashflowHealth
+                    key={selectedMerchant.merchant_id}
+                    merchant={selectedMerchant}
+                    onOpenConsent={() => handleNavigate('documents')}
+                  />
                 )}
                 {activeNav === 'reports' && (
                   <div className="space-y-4">
-                    <PeriodReport key={`${selectedMerchant.merchant_id}-report`} merchant={selectedMerchant} />
+                    <PeriodReport
+                      key={`${selectedMerchant.merchant_id}-report`}
+                      merchant={selectedMerchant}
+                      onOpenConsent={() => handleNavigate('documents')}
+                    />
                     <div className="print:hidden">
                       <Dashboard key={selectedMerchant.merchant_id} merchant={selectedMerchant} />
                     </div>
@@ -595,8 +609,9 @@ function App() {
                 )}
                 {activeNav === 'tasks' && (
                   <Home
-                    key={selectedMerchant.merchant_id}
+                    key={`${selectedMerchant.merchant_id}-${navResetNonce}`}
                     merchant={selectedMerchant}
+                    onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
                 {activeNav === 'documents' && (

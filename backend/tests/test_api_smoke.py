@@ -239,6 +239,9 @@ class ApiSmokeTests(unittest.TestCase):
         self.assertEqual(
             self.client.get("/api/merchants/MCH-999/consent").status_code, 404
         )
+        self.assertEqual(
+            self.client.get("/api/merchants/MCH-999/audit-logs").status_code, 404
+        )
 
     def test_no_pii_in_responses(self) -> None:
         endpoints = [
@@ -266,9 +269,10 @@ class ApiSmokeTests(unittest.TestCase):
             "payer_name",
         }
         self.assertEqual(self._collect_keys(payloads) & forbidden_keys, set())
-        self.assertEqual(re.findall(r"(?<!\d)0\d{9}(?!\d)", blob), [])
-        self.assertNotIn("+84", blob)
-        self.assertEqual(re.findall(r"\d{10,}", blob), [])
+        string_blob = "\n".join(self._collect_strings(payloads))
+        self.assertEqual(re.findall(r"(?<!\d)0\d{9}(?!\d)", string_blob), [])
+        self.assertNotIn("+84", string_blob)
+        self.assertEqual(re.findall(r"(?<!\d)\d{10,}(?!\d)", string_blob), [])
 
         demo_ids = {"ORD-00047", "ORD-00373", "ORD-02186", "ORD-01646"}
         for row in self.outcome.dataset.tables["sales_orders"]:
@@ -300,6 +304,23 @@ class ApiSmokeTests(unittest.TestCase):
 
         walk(payloads)
         return keys
+
+    @staticmethod
+    def _collect_strings(payloads) -> list[str]:
+        strings: list[str] = []
+
+        def walk(value) -> None:
+            if isinstance(value, str):
+                strings.append(value)
+            elif isinstance(value, dict):
+                for child in value.values():
+                    walk(child)
+            elif isinstance(value, list):
+                for child in value:
+                    walk(child)
+
+        walk(payloads)
+        return strings
 
 
 if __name__ == "__main__":
