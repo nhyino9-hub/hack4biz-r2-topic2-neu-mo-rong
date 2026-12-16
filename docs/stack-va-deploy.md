@@ -9,7 +9,7 @@
 
 Luồng gọi: trình duyệt → Frontend (Vercel) → Backend → Database (Neon); Backend → AI (Render) khi cần đề xuất. Frontend **không** gọi thẳng AI hay database.
 
-API giữa frontend và backend theo `backend/CONTRACT.md` (mục 12 ánh xạ trực tiếp sang `frontend/src/apiClient.ts`).
+API giữa frontend và backend theo `backend/CONTRACT.md` (mục 12 ánh xạ trực tiếp sang `frontend/src/domain/types.ts` và `frontend/src/infrastructure/httpRevenueRepository.ts`).
 
 ## Cần chốt trong team
 

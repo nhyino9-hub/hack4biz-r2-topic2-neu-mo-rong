@@ -68,7 +68,7 @@ GET /api/merchants/{merchant_id}/audit-logs   # [] trong B1
 GET /api/merchants/{merchant_id}/consent      # PENDING trong B1
 ```
 
-Field JSON khớp `frontend/src/apiClient.ts`. Chạy `run` trước khi `serve` để có output database. PII (tên khách/người trả, SĐT, số tài khoản) không được trả về hoặc ghi log. Tenant isolation theo `merchant_id` ở các endpoint merchant.
+Field JSON khớp `frontend/src/domain/types.ts` và `frontend/src/infrastructure/httpRevenueRepository.ts`. Chạy `run` trước khi `serve` để có output database. PII (tên khách/người trả, SĐT, số tài khoản) không được trả về hoặc ghi log. Tenant isolation theo `merchant_id` ở các endpoint merchant.
 
 Frontend dùng `VITE_API_URL` trỏ tới API, ví dụ:
 
