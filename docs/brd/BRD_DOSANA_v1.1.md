@@ -102,7 +102,7 @@ Danh mục hình: Hình 1 Sơ đồ ngữ cảnh (mục 4) · Hình 2 As-Is (m�
 
 ### 0.2 Lịch sử thay đổi
 
-Cột "Căn cứ" dẫn chiếu góp ý mentor ngày 16/12/2026 (GY-1: phân quyền theo vai trò và hai quy tắc duyệt; GY-2: điều kiện chuyển "Chờ xác nhận đóng", ca tiền về một phần; GY-3: tách mốc "Hãng đã phản hồi" khỏi mốc "khoản chênh đã được xử lý", quy định đóng hồ sơ; GY-4: bổ sung sơ đồ) hoặc mã quyết định ngày 16/12/2026 (A1–A6, B1–B5, C1–C3, D1–D3).
+Cột "Căn cứ" dẫn chiếu góp ý mentor ngày 16/12/2026 (GY-1: phân quyền theo vai trò và hai quy tắc duyệt; GY-2: điều kiện chuyển "Chờ xác nhận đóng", ca tiền về một phần; GY-3: tách mốc "Hãng đã phản hồi" khỏi mốc "khoản chênh đã được xử lý", quy định đóng hồ sơ; GY-4: bổ sung sơ đồ), mã quyết định ngày 16/12/2026 (A1–A6, B1–B5, C1–C3, D1–D3) hoặc Đánh giá khách quan 16/12/2026 (D-12, D-15 đến D-21; file `docs/review/danh_gia_khach_quan_2026-12-16.md`).
 
 | STT | Mục | Nội dung thay đổi so với v1.0 | Căn cứ |
 |---|---|---|---|
@@ -131,6 +131,15 @@ Cột "Căn cứ" dẫn chiếu góp ý mentor ngày 16/12/2026 (GY-1: phân quy
 | 23 | 14 | Ma trận truy vết cập nhật F, BR, UC, US, SC; thêm bảng truy vết theo tính năng; danh mục màn hình từ SC-0 đến SC-14, RM dùng màn hình chung ở chế độ chỉ xem | A6, C1 |
 | 24 | PL-B | Bảng kiểm thử demo thêm ca phân quyền, ma trận, vòng đời, cấu hình | D1, D2 |
 | 25 | PL-D | Bổ sung thuật ngữ: quyền, vai trò, tài khoản, mức sàn, mức của cửa hàng, ma trận phê duyệt, luật cứng, còn thiếu, chứng từ, chế độ chuẩn, chế độ mô phỏng | Quy ước v1.1, mục 2 |
+| 26 | 7, 10.8, 10.9, 8.3 | Vòng đời hồ sơ theo hướng dòng tiền (D-15): cập nhật BR-16; mục 10.8 thêm bảng ba hướng thu về, hoàn trả, chỉnh sổ kèm số theo dõi, ý nghĩa "Đã gửi" và chứng từ đóng; bảng C4 thêm dòng chỉnh sổ; US-09 thêm tiêu chí hoàn trả ORD-00373 (còn phải hoàn 931.000đ về 0 khi có chứng từ hoàn) | Đánh giá khách quan 16/12/2026 (D-15); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 27 | 6.3, 7, 10.7, 8.2, 8.3 | Hai mục đích đồng ý (D-16): BR-29, F-10, mục 10.7, UC-11, US-11 nêu MĐ1 "Chia sẻ bản tóm tắt với VPBank" và MĐ2 "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác"; MĐ2 chỉ là điểm ghi nhận đồng ý trong luồng | Đánh giá khách quan 16/12/2026 (D-16); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 28 | 8.4 | Dòng ORD-00373 bổ sung: cửa hàng giữ thừa 922.807đ sau phí; số phải hoàn cho khách 931.000đ vì phí cổng 8.193đ không được hoàn (D-12) | Đánh giá khách quan 16/12/2026 (D-12); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 29 | 10.1, 10.2 | Công thức đầy đủ: phí theo tỷ lệ `(số tiền × bps + 5000) // 10000`; phí xử lý trên số tiền khách trả, cộng `payment_fee_bps` nếu là sàn; hoa hồng và khấu trừ trên `seller_basis`; số tiền ròng theo hợp đồng; ngày gốc theo ngày làm việc và giờ chốt, dùng thời điểm thanh toán hoàn tất, thiếu thì thời điểm khởi tạo; ngày dự kiến và hạn; COD; không có ngày dự kiến khi chưa thanh toán thành công hoặc chưa xác nhận hãng thu COD; P-06 bằng 0đ kèm lý do | Đánh giá khách quan 16/12/2026; `docs/reconciliation-rules.md`; `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 30 | 3.1, 3.2, 10.5, 8.4 | Cửa hàng một tài khoản (D-17): phân khúc thí điểm có ít nhất hai người duyệt; hệ thống vẫn chạy với một tài khoản, hành động một cấp làm được, hành động cần hai cấp dừng ở "Chờ duyệt cấp 2"; tình huống 4 là ca minh họa giới hạn, không phải khách thí điểm | Đánh giá khách quan 16/12/2026 (D-17); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 31 | 9.5 | Giá trị AI (D-18): thêm câu kiến trúc AI trả văn bản cho Backend, Backend kiểm số và lưu nháp, AI không ghi dữ liệu; thêm đoạn ca mơ hồ minh họa TRANSFER_UNMATCHED, ghi rõ không lấy từ dữ liệu Ban tổ chức | Đánh giá khách quan 16/12/2026 (D-18); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 32 | 3.3, 6.3, 7 | Ưu tiên (D-19): BR-06 và F-21 đổi MoSCoW thành Must; F-02b ghi phạm vi 22 mã, CASH_DRAWER_SHORT chỉ hiển thị, sáu mã trọng tâm có luồng đầy đủ | Đánh giá khách quan 16/12/2026 (D-19); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 33 | 4, 10.4 | Tranh chấp thẻ (D-20): thêm bên ngân hàng nhận thanh toán thẻ xử lý tranh chấp, giả lập trong MVP; dòng CHARGEBACK ghi rõ | Đánh giá khách quan 16/12/2026 (D-20); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
+| 34 | 7, 11.3, 11.4, 8.3 | Phương án VPBank với sàn (D-21): BR-24, mục 11.3, 11.4 nêu EcomPay là dịch vụ VPBank gần nhất khi giữ kênh sàn, điều kiện tốt hơn và giới hạn không thay vai trò kéo khách của sàn; US-10 cập nhật theo | Đánh giá khách quan 16/12/2026 (D-21); `docs/review/danh_gia_khach_quan_2026-12-16.md` |
 
 ### 0.3 Quy ước mã và trình bày
 
@@ -225,7 +234,7 @@ Tần suất và mức tổn thất bình quân của từng nỗi đau chưa c�
 
 - Doanh nghiệp nhỏ và vừa bán lẻ hàng hóa, có ít nhất một kênh online tự vận hành và ít nhất một hãng COD hoặc sàn trả tiền theo đợt.
 - ERP hiện có chưa bao phủ đối soát xuyên kênh, hoặc doanh nghiệp chưa dùng ERP.
-- Doanh nghiệp cung cấp được dữ liệu đơn, quyết toán, sao kê và có ít nhất hai tài khoản có quyền duyệt (Q3) để đáp ứng mức sàn hai cấp (mục 10.5). Điều kiện này được kiểm tra ở từng doanh nghiệp.
+- Doanh nghiệp cung cấp được dữ liệu đơn, quyết toán, sao kê và có ít nhất hai người có thể duyệt (hai tài khoản có Q3 thuộc hai người khác nhau) để làm được hành động cần hai cấp theo mức sàn (mục 10.5). Hệ thống vẫn chạy với cửa hàng một tài khoản: hành động một cấp làm được; hành động cần hai cấp dừng ở "Chờ duyệt cấp 2" (luật cứng 2, 5). Điều kiện hai người duyệt là điều kiện của phân khúc thí điểm, kiểm tra ở từng doanh nghiệp.
 - Người dùng phía cửa hàng làm việc theo vai trò do cửa hàng cấu hình từ năm quyền Q1–Q5 (bộ mẫu: Kế toán, Quản lý, Chủ cửa hàng). Người dùng phía ngân hàng gồm hai vai trò định sẵn, chỉ xem: RM (nhân viên quan hệ khách hàng phụ trách cửa hàng) và Tuân thủ. Hãng vận chuyển, sàn, cổng thanh toán là bên nhận khiếu nại, không phải người dùng.
 
 ### 3.2 Các nhóm ngoài thí điểm đầu
@@ -234,7 +243,7 @@ Tần suất và mức tổn thất bình quân của từng nỗi đau chưa c�
 - F&B qua ứng dụng giao đồ ăn: cần đối chiếu phí và voucher theo hợp đồng riêng, cần thêm dữ liệu và nghiên cứu chuyên ngành. Có bằng chứng nhu cầu đối soát thực tế (Nguồn: ShopeeFood, đọc 12/12/2026; S-26).
 - Doanh nghiệp chỉ bán trên sàn: thiếu kênh online tự vận hành.
 - Doanh nghiệp lớn hoặc đã có ERP đối soát xuyên kênh; ngành dịch vụ và B2B có chu kỳ thanh toán khác.
-- Hộ kinh doanh đăng ký: lộ trình mở rộng. Hộ một chủ cần xác nhận cách cấp tài khoản duyệt thứ hai (GA-07). MCH-030 giữ làm ca kiểm thử luật cứng 2: một tài khoản không duyệt hai cấp của cùng một hồ sơ.
+- Hộ kinh doanh đăng ký: lộ trình mở rộng. Hộ một chủ cần xác nhận cách cấp tài khoản duyệt thứ hai (GA-07); cách cấp này thuộc lộ trình. MCH-030 (ORD-01646) là ca minh họa giới hạn của cửa hàng một tài khoản: hành động một cấp làm được, hành động cần hai cấp dừng ở "Chờ duyệt cấp 2" (luật cứng 2, 5); MCH-030 không phải khách thí điểm.
 
 Việc chưa ưu tiên một nhóm không chứng minh nhóm đó thiếu nhu cầu.
 
@@ -243,6 +252,8 @@ Việc chưa ưu tiên một nhóm không chứng minh nhóm đó thiếu nhu c�
 - **Tiền của khách** (web, QR) xử lý trước: giao dịch thu trùng (DUPLICATE_CAPTURE) và đơn hủy chưa hoàn (CANCEL_NOT_REFUNDED).
 - **Tiền ở bên thứ ba:** COD chưa nộp (COD_NOT_REMITTED), quyết toán trễ (SETTLEMENT_LATE), tiền bị giữ (PROVIDER_HOLD), khoản bù trừ (PAYOUT_NETTING).
 - **Khoản còn trong hạn (IN_TRANSIT)** có ngày kiểm lại. Chỉ lập khiếu nại khi đủ bằng chứng và đã qua hạn.
+- **Sáu mã trọng tâm** DUPLICATE_CAPTURE, CANCEL_NOT_REFUNDED, COD_NOT_REMITTED, SETTLEMENT_LATE, PROVIDER_HOLD, PAYOUT_NETTING có luồng hành động đầy đủ kèm nháp gửi bên thứ ba. Các mã còn lại dùng hành động mặc định theo bảng quyết định 22 mã (mục 10.4).
+- CASH_DRAWER_SHORT chỉ hiển thị chênh két, không mở hồ sơ trong MVP; NONE và IN_TRANSIT không mở hồ sơ.
 - Các kênh còn lại xử lý ở mức cơ bản trên cùng bộ luật.
 
 ### 3.4 Lý do chọn và giới hạn bằng chứng
@@ -284,6 +295,7 @@ Phía cửa hàng được mô tả theo quyền, không theo chức danh: tài 
 | Tuân thủ | Phía ngân hàng; vai trò định sẵn, chỉ xem | Lưu vết, che dữ liệu, ghi nhận đồng ý; cờ tín hiệu cần rà soát | Chế tài theo Luật Bảo vệ dữ liệu cá nhân | Cao · Trung bình | Nhật ký kiểm toán (SC-14) |
 | VPBank (đơn vị chủ quản) | Tổ chức; bên đặt mức sàn của ma trận phê duyệt | Kiểm soát rủi ro vận hành; CASA; dữ liệu khi cửa hàng đồng ý | Uy tín khi giải pháp sai; chi phí triển khai | Cao · Trung bình | Mức sàn chỉ đọc (C3); phương án VPBank (F-06); bản tóm tắt (F-14, P1) |
 | Bên giữ tiền (cổng, sàn, hãng vận chuyển, ngân hàng) | Bên nhận khiếu nại (giả lập) | Khiếu nại chính xác, có bằng chứng | Khiếu nại sai | Thấp · Thấp | Gói bằng chứng chuẩn, chỉ gửi sau khi đủ cấp duyệt |
+| Ngân hàng nhận thanh toán thẻ (acquirer) | Bên xử lý tranh chấp thẻ (CHARGEBACK); bên ngoài hệ thống, giả lập như bên thứ ba trong MVP | Nhận hồ sơ bằng chứng tranh chấp trong hạn phản hồi | Tranh chấp quá hạn, mất tiền | Trung bình · Trung bình | Hồ sơ bằng chứng tranh chấp thẻ, đếm ngược hạn phản hồi (P-09); cửa hàng duyệt và gửi theo ma trận |
 | Người mua | Chủ thể dữ liệu | Được hoàn tiền, không lộ dữ liệu | Tiền bị giữ | Thấp · Cao | Ưu tiên tiền của khách (QT-01); che dữ liệu (BR-30) |
 
 ## 5. Quy trình As-Is và To-Be
@@ -406,7 +418,7 @@ Bốn năng lực của đề bài mục 6.2 ánh xạ vào module: Phân tích 
 |---|---|---|---|---|---|
 | F-01 | Nạp và kiểm tra dữ liệu | M1 | P0 | Must | Một định dạng CSV mẫu; xử lý dòng lỗi, thiếu, trùng; nạp lại không cộng đúp |
 | F-02a | Số tiền ròng và ngày tiền về dự kiến từng đơn (Dự báo) | M2 | P0 | Must | Đủ 2.400 đơn, 40 cửa hàng |
-| F-02b | So khớp, phân loại, gán 22 mã nguyên nhân, xếp ưu tiên (Đánh giá) | M2 | P0 | Must | Đủ 2.400 đơn; IN_TRANSIT không bị coi là mất |
+| F-02b | So khớp, phân loại, gán 22 mã nguyên nhân, xếp ưu tiên (Đánh giá) | M2 | P0 | Must | Đủ 2.400 đơn; gán đủ 22 mã của Ban tổ chức: 21 mã ngoại lệ mở hồ sơ, CASH_DRAWER_SHORT chỉ hiển thị chênh két và không mở hồ sơ trong MVP; sáu mã trọng tâm DUPLICATE_CAPTURE, CANCEL_NOT_REFUNDED, COD_NOT_REMITTED, SETTLEMENT_LATE, PROVIDER_HOLD, PAYOUT_NETTING có luồng hành động đầy đủ kèm nháp gửi bên thứ ba, các mã còn lại dùng hành động mặc định theo mục 10.4; IN_TRANSIT không bị coi là mất |
 | F-12 | Chạy theo ngày đánh giá, chế độ mô phỏng (điểm nhấn B) | M2 | P1 | Should | Hai mốc: T2 02/12/2026 (chế độ chuẩn) và T3 04/12/2026 (mô phỏng); không ghi đè chế độ chuẩn; nạp sao kê bổ sung là phần cắt đầu tiên |
 | F-25 | Tín hiệu gian lận | M2 | P2 | Won't | Tầm nhìn |
 | F-04 | Chi tiết đơn và vòng đời hồ sơ đến khi đóng (điểm nhấn C) | M3 | P0; P1 | Must | P0: bảy trạng thái, "Hãng đã phản hồi", "Còn thiếu", vai trò phụ trách (C5), chứng từ khi đóng (C4). P1: tự tính lại "còn thiếu" khi nạp sao kê mới |
@@ -414,7 +426,7 @@ Bốn năng lực của đề bài mục 6.2 ánh xạ vào module: Phân tích 
 | F-17 | Đo hiệu quả thu hồi | M3 | P2 | Won't | Tầm nhìn |
 | F-08 | Duyệt theo ma trận phê duyệt hai tầng | M4 | P0 | Must | Đọc ma trận từ C3 (bộ mẫu); 5 luật cứng; người duyệt cấp cuối gửi |
 | F-03 | Tổng quan cửa hàng: 6 chỉ số đề bài, bản đồ tiền theo bên giữ (điểm nhấn A), danh sách việc | M5 | P0 | Must | Đủ 6 chỉ số theo cửa hàng và theo kênh; tách tiền không phải bán hàng |
-| F-21 | Báo cáo đối soát theo kỳ (AI tóm tắt L2) | M5 | P0 | Should | Dùng lại kết quả đối soát; số trùng màn tổng quan cùng kỳ |
+| F-21 | Báo cáo đối soát theo kỳ (AI tóm tắt L2) | M5 | P0 | Must | Dùng lại kết quả đối soát; số trùng màn tổng quan cùng kỳ |
 | F-13 | Sức khỏe dòng tiền CS1–CS5 (điểm nhấn D) | M5 | P1 | Should | MVP; không phải điểm tín dụng; CS3a giữ ngưỡng 0% |
 | F-23 | Lịch tiền về theo ngày, tuần | M5 | P1 | Should | Chỉ dùng luật; dùng lại kết quả F-02a |
 | F-15 | Dự báo nhiều kỳ | M5 | P2 | Won't | Tầm nhìn |
@@ -426,7 +438,7 @@ Bốn năng lực của đề bài mục 6.2 ánh xạ vào module: Phân tích 
 | F-18 | Kết nối nhu cầu tài chính (vay vốn, thấu chi, kết nối tư vấn) | M6 | P2 | Won't | Chỉ trình bày trong slide; không chấm điểm tín dụng, không đề xuất số tiền vay |
 | F-07 | Bộ quy tắc AI chung | N | P0 | Must | Che dữ liệu trước khi gửi AI; AI không có quyền ghi; luật kiểm lại đầu ra; AI lỗi vẫn hiện số liệu |
 | F-09 | Nhật ký kiểm toán | N | P0 | Must | Chỉ ghi thêm; gồm thay đổi cấu hình và lần bị chặn quyền |
-| F-10 | Ghi nhận và thu hồi đồng ý | N | P0 | Must | Mặc định tắt, thu hồi được |
+| F-10 | Ghi nhận và thu hồi đồng ý | N | P0 | Must | Mặc định tắt, thu hồi được; hai mục đích MĐ1 "Chia sẻ bản tóm tắt với VPBank" và MĐ2 "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác"; MVP chỉ ghi nhận MĐ2 trong luồng (SC-6 và hộp thoại khi lần đầu tạo bản tóm tắt), không có tính năng tín dụng |
 | F-11 | Che dữ liệu người mua, tách dữ liệu theo cửa hàng | N | P0 | Must | Bắt buộc |
 | F-26 | Phân quyền theo vai trò (RBAC) | N | P0; P1 | Must | P0: chạy bằng bộ mẫu Q1–Q5, ba vai trò mẫu, hai vai trò phía ngân hàng. P1: màn hình SC-12 |
 | F-27 | Bảng cấu hình | N | P0; P1 | Must | P0: đọc C1–C6 từ bộ mẫu. P1: màn hình SC-13 |
@@ -463,7 +475,7 @@ Ghi chú: mã F-02 của v1.0 tách thành F-02a và F-02b từ v1.1. Bảng đi
 
 ## 7. Yêu cầu nghiệp vụ và độ ưu tiên
 
-Độ ưu tiên theo MoSCoW: Must bắt buộc, Should nên có, Could có thể có, Won't không làm trong Vòng 2. Tầng P0, P1, P2 cho biết thời điểm phát triển. Cột Module chỉ module sở hữu yêu cầu (mục 6.2). Bảng sắp theo mã. Yêu cầu sửa ở v1.1: BR-03, BR-10, BR-15, BR-16, BR-18, BR-19, BR-21, BR-24, BR-26, BR-27, BR-31, BR-32; yêu cầu mới: BR-33, BR-34. Các yêu cầu còn lại giữ nội dung v1.0, chỉ chuẩn hóa thuật ngữ.
+Độ ưu tiên theo MoSCoW: Must bắt buộc, Should nên có, Could có thể có, Won't không làm trong Vòng 2. Tầng P0, P1, P2 cho biết thời điểm phát triển. Cột Module chỉ module sở hữu yêu cầu (mục 6.2). Bảng sắp theo mã. Yêu cầu sửa ở v1.1: BR-03, BR-06, BR-10, BR-15, BR-16, BR-18, BR-19, BR-21, BR-24, BR-26, BR-27, BR-29, BR-31, BR-32; yêu cầu mới: BR-33, BR-34. Các yêu cầu còn lại giữ nội dung v1.0, chỉ chuẩn hóa thuật ngữ.
 
 | Mã | Module | Yêu cầu | Ưu tiên | Tầng | Căn cứ | Cách kiểm |
 |---|---|---|---|---|---|---|
@@ -472,7 +484,7 @@ Ghi chú: mã F-02 của v1.0 tách thành F-02a và F-02b từ v1.1. Bảng đi
 | BR-03 | M2 | Nối khóa nhiều nguồn theo quy tắc đối soát của Ban tổ chức (mục 9.2): `settlements.bank_reference` = `bank_statement.end_to_end_id`; `settlement_lines.provider_txn_id` = `payments.provider_txn_id`; `settlement_lines.channel_order_ref` = `sales_orders.channel_order_ref` (bỏ khoảng trắng đầu, cuối); khi `payments.order_id` và `payments.provider_order_ref` trỏ hai đơn khác nhau thì mã phía cổng (`provider_order_ref`) là nguồn đúng | Must | P0 | Phụ lục C của đề bài; quy tắc đối soát của Ban tổ chức; ND-03, ND-06 | ORD-00373 nối đúng hai giao dịch cổng với một đơn; đơn có `order_id` lệch `provider_order_ref` được gán theo mã phía cổng (ORDER_MAPPING_ERROR) |
 | BR-04 | M2 | Tách tiền phi doanh thu (lãi, phí tài khoản, góp vốn, điều chỉnh không gắn đơn, tiền chủ tự nạp theo tài khoản đối ứng đã khai, P-18) khỏi doanh thu. Chuyển khoản chưa rõ nguồn được ghi nhận và phân loại, không loại bỏ; tự ghép theo số tiền và cửa sổ P-17, từ hai ứng viên trở lên thì chuyển người xử lý; cờ tuân thủ chỉ ghi nhật ký nội bộ, cửa hàng không thấy | Must | P0 | Ghi chú nghiệp vụ của đề bài; ND-08, ND-11 | Khoản phi doanh thu không vào tổng thực thu; hai ứng viên cùng số tiền không bị tự ghép |
 | BR-05 | M3 | Chi tiết đơn có dòng dữ liệu gốc, công thức, bằng chứng, nguyên nhân; mọi con số bấm xem được dòng gốc | Must | P0 | ND-03, ND-06 | Kiểm trên 4 tình huống demo |
-| BR-06 | M5 | Báo cáo đối soát theo kỳ: tổng quan, vấn đề còn tồn, việc đã xử lý; AI viết tóm tắt 3 ý | Should | P0 | Nhu cầu báo cáo định kỳ | Tổng báo cáo trùng màn tổng quan cùng kỳ (KPI-08) |
+| BR-06 | M5 | Báo cáo đối soát theo kỳ: tổng quan, vấn đề còn tồn, việc đã xử lý; AI viết tóm tắt 3 ý | Must | P0 | Nhu cầu báo cáo định kỳ; D-19 | Tổng báo cáo trùng màn tổng quan cùng kỳ (KPI-08) |
 | BR-07 | M2 | Tính số thực nhận theo hợp đồng cho mọi đơn (phí, hoa hồng, khấu trừ theo tỷ lệ và mức cố định, theo ngày hiệu lực), làm tròn đến đồng | Must | P0 | Đề bài mục 6.2, Phụ lục A; ND-03, ND-04 | Khớp 50/50 đơn practice_set (KPI-01); chạy trọn 2.400 đơn |
 | BR-08 | M2 | Tính ngày tiền về dự kiến từng đơn theo ngày làm việc (P-02), giờ chốt và SLA nhà cung cấp (P-04), ân hạn 1 ngày làm việc (P-03); xác định quá hạn theo ngày đánh giá | Must | P0 | Phụ lục A của đề bài; ND-01, ND-02 | Khớp ngày dự kiến của 4 tình huống và practice_set |
 | BR-09 | M5 | Lịch tiền về dự kiến theo ngày hoặc tuần bằng cùng công thức; đơn quá hạn tách riêng; đơn đã có dòng tiền không còn là "dự kiến"; AI không tham gia | Should | P1 | Mở rộng chức năng Dự báo; ND-02 | ORD-02186 nằm trong lịch, không bị coi là mất |
@@ -482,7 +494,7 @@ Ghi chú: mã F-02 của v1.0 tách thành F-02a và F-02b từ v1.1. Bảng đi
 | BR-13 | M6 | Bản tóm tắt gửi VPBank: xem trước, chỉ gửi khi cửa hàng bật đồng ý đúng mục đích, gửi mô phỏng, ghi nhật ký; có mã cửa hàng, kỳ, số tiền, CS1–CS5, xếp hạng kèm lý do, tóm tắt AI; không có dữ liệu cá nhân người mua, giao dịch chi tiết, điểm tín dụng hay đề xuất số tiền vay | Should | P1 | Điểm nhấn D | Đồng ý tắt thì bị chặn; kiểm nội dung theo danh sách có và không có |
 | BR-14 | M2 | Xếp ưu tiên theo QT-01 đến QT-05, rồi hạn chót gần nhất (hạn khiếu nại, hạn phản hồi tranh chấp thẻ do người xử lý nhập, P-09), tuổi nợ, số tiền; tiền thu thừa của khách luôn đứng đầu; đếm ngược hạn | Must | P0 | Đề bài phần ưu tiên tiền của khách; ND-05, ND-09, ND-10 | ORD-00373 đứng đầu danh sách MCH-011; hồ sơ có hạn xếp đúng thứ tự (KPI-09) |
 | BR-15 | M3 | Với mỗi ngoại lệ, đưa hành động, vai trò phụ trách, đường duyệt và bằng chứng theo bảng quyết định 22 mã (mục 10.4). Vai trò phụ trách lấy từ bảng cấu hình C5 (khởi tạo từ `default_owner` của bộ mã Ban tổ chức); nhóm việc giữ làm nhãn | Must | P0 | Đề bài mục 6.2 (Đề xuất); A4 | 4 tình huống có đủ hành động, vai trò phụ trách, đường duyệt, bằng chứng; đổi vai trò phụ trách trong C5 thì hồ sơ mở sau đó gán theo vai trò mới |
-| BR-16 | M3 | Vòng đời hồ sơ theo mục 10.8: bảy trạng thái Phát hiện, Chờ duyệt, Đã duyệt, Đã gửi, Đang theo dõi, Chờ xác nhận đóng, Đã đóng. Hồ sơ có hai trường: "Hãng đã phản hồi" (ngày, nội dung; người có Q2 ghi nhận; không đổi trạng thái) và "Còn thiếu" (luật tính = số cần thu − số đã về theo sao kê). Chuyển "Chờ xác nhận đóng" chỉ khi còn thiếu = 0, hoặc có quyết định xử lý phần còn thiếu (ví dụ xóa nợ) đã duyệt theo ma trận ở dòng thay đổi sổ sách. Chuyển "Đã đóng" khi người có Q4 xác nhận và đủ chứng từ theo bảng C4. Tiền về một phần giữ "Đang theo dõi". Không có đường tự đóng; khoản còn thiếu không rời danh sách việc trước khi "Đã đóng". P1: nạp sao kê mới thì "còn thiếu" được tính lại tự động | Must | P0, P1 | Điểm nhấn C; ND-12; GY-2, GY-3 | ORD-00047 (kịch bản 300.000đ về): còn thiếu 118.460đ, "Đang theo dõi"; ghi nhận "Hãng đã phản hồi" không đổi trạng thái; đóng thiếu chứng từ C4 bị chặn; không có đường tự đóng (KPI-15) |
+| BR-16 | M3 | Vòng đời hồ sơ theo mục 10.8: bảy trạng thái Phát hiện, Chờ duyệt, Đã duyệt, Đã gửi, Đang theo dõi, Chờ xác nhận đóng, Đã đóng. Hồ sơ có trường "Hướng xử lý" gán theo mã nguyên nhân: thu về, hoàn trả hoặc chỉnh sổ. Số theo dõi tương ứng: "Còn thiếu" (số cần thu − số đã về theo sao kê) với hướng thu về; "Còn phải hoàn" (số phải hoàn cho khách − số đã hoàn theo chứng từ hoàn) với hướng hoàn trả; "Còn chênh sổ" (chênh lệch giữa sổ và số theo luật) với hướng chỉnh sổ. Ý nghĩa "Đã gửi": đã gửi yêu cầu cho bên giữ tiền (thu về); đã gửi lệnh hoàn cho cổng thanh toán (hoàn trả); đã chuyển bút toán đề xuất cho người ghi sổ (chỉnh sổ; hệ thống và AI không ghi sổ). Hồ sơ có trường "Hãng đã phản hồi" (ngày, nội dung; người có Q2 ghi nhận; không đổi trạng thái). Chuyển "Chờ xác nhận đóng" chỉ khi số theo dõi = 0, hoặc có quyết định xử lý phần còn lại (ví dụ xóa nợ) đã duyệt theo ma trận ở dòng thay đổi sổ sách. Chuyển "Đã đóng" khi người có Q4 xác nhận và đủ chứng từ theo bảng C4 (thu về: dòng sao kê khớp; hoàn trả: chứng từ hoàn tiền + quyết định đã duyệt; chỉnh sổ: bút toán đã ghi khớp + quyết định đã duyệt; xóa nợ: quyết định đã duyệt + phản hồi của bên giữ tiền). Tiền về một phần giữ "Đang theo dõi". Không có đường tự đóng; khoản còn thiếu không rời danh sách việc trước khi "Đã đóng". P1: nạp sao kê mới thì số theo dõi được tính lại tự động | Must | P0, P1 | Điểm nhấn C; ND-12; GY-2, GY-3; D-15 | ORD-00047 (kịch bản 300.000đ về): còn thiếu 118.460đ, "Đang theo dõi"; ghi nhận "Hãng đã phản hồi" không đổi trạng thái; đóng thiếu chứng từ C4 bị chặn; không có đường tự đóng; ORD-00373: còn phải hoàn 931.000đ về 0 khi có chứng từ hoàn (KPI-15) |
 | BR-17 | M3 | AI giải thích nguyên nhân bằng tiếng Việt dễ hiểu và soạn nháp khiếu nại, đòi tiền, hoàn tiền hoặc chỉnh sổ kèm bằng chứng từ dữ kiện đã tính; ca mơ hồ thì đưa giả thuyết xếp hạng kèm bằng chứng và độ tin cậy; nháp không có tên, số điện thoại người mua; nháp chỉ được lưu, không được gửi | Must | P0 | Đề bài mục 6.2, 6.4; ND-01, ND-09 | Nháp ORD-00047 đủ trường bằng chứng; quét nháp không thấy dữ liệu cá nhân |
 | BR-18 | N | Luật kiểm lại mọi số tiền, ngày, mã trong đầu ra AI; lệch thì chặn nháp và hiện giá trị của luật; AI không được sửa số; AI lỗi thì màn hình vẫn hiện số liệu. AI chỉ có ba luồng cố định (mục 9.5): L1 giải thích và soạn nháp theo đơn; L2 tóm tắt (báo cáo theo kỳ, sức khỏe dòng tiền, bản tóm tắt gửi VPBank); L3 tư vấn phương án VPBank bằng RAG có trích nguồn. Không có chatbot tự do; không đưa cả bảng giao dịch vào AI | Must | P0 | Nguyên tắc luật tính, AI giải thích; đề bài mục 6.4 | Đổi số trong đầu ra AI thì bị chặn; tắt AI thì số liệu vẫn hiện (KPI-06) |
 | BR-19 | M2, M3 | Không bao giờ coi khoản IN_TRANSIT là mất: hiện "Chưa tới hạn, không đòi", khóa nút khiếu nại, không tính vào tiền đang rủi ro, hiện ngày kiểm lại. Quyết định "chờ" do một tài khoản có Q3 xác nhận (xác nhận, không phải duyệt; không cần cấp thứ hai), nhật ký ghi tên và thời điểm | Must | P0 | Phần C của đề bài (lỗi bị trừ nặng); ND-02; C3 | 0 đề xuất đòi tiền cho đơn còn trong hạn (KPI-02); ORD-02186 bị khóa nút khiếu nại; tài khoản thiếu Q3 xác nhận "chờ" nhận lỗi 403 |
@@ -490,12 +502,12 @@ Ghi chú: mã F-02 của v1.0 tách thành F-02a và F-02b từ v1.1. Bảng đi
 | BR-21 | M4 | Duyệt theo ma trận phê duyệt hai tầng (mục 10.5). Mức sàn do ngân hàng đặt: hành động thực thi trên 1.000.000đ cần 2 cấp; mọi thay đổi sổ sách (kể cả xóa nợ) cần 2 cấp ở mọi mức tiền; còn lại tối thiểu 1 cấp. Mức của cửa hàng chỉ được chặt hơn mức sàn (hạ ngưỡng, thêm cấp, thu hẹp vai trò được duyệt). Mỗi cấp chỉ định vai trò được duyệt. Người duyệt cấp cuối thực hiện gửi. Áp dụng 5 luật cứng không cấu hình: (1) AI không duyệt, không gửi; danh tính người duyệt lấy từ phiên đăng nhập; (2) các cấp của cùng một hồ sơ do các tài khoản khác nhau thực hiện; (3) khi hồ sơ cần từ hai cấp, tài khoản đã sửa nháp không duyệt cấp cuối; (4) mọi thao tác ghi nhật ký, chỉ ghi thêm; (5) không đủ người duyệt hợp lệ thì hồ sơ dừng ở "Chờ duyệt cấp N" và hiển thị trạng thái đó | Must | P0 | Đề bài mục 6.4; ND-09; GY-1; A1 | 100% hành động có người duyệt (KPI-03); ORD-00373, ORD-01646 cần hai tài khoản khác nhau; một tài khoản duyệt hai cấp bị chặn (KPI-04); tài khoản đã sửa nháp duyệt cấp cuối bị chặn; lưu cấu hình nâng ngưỡng sàn bị từ chối (KPI-19) |
 | BR-22 | N | Nhật ký kiểm toán chỉ ghi thêm; mỗi phát hiện, hành động và quyết định chờ gắn dòng gốc, người thực hiện, thời điểm, phiên bản luật | Must | P0 | Đề bài mục 6.4 | Không có API sửa, xóa; truy ngược một hành động về dòng gốc |
 | BR-23 | M6 | Khuyến nghị kênh thu tiền theo cửa hàng (giữ, đổi nhà cung cấp, thêm, bỏ kênh) bằng chấm bảy tiêu chí có trọng số (mục 11.1); chỉ so trên tiêu chí có bằng chứng ở cả hai phía, tiêu chí thiếu bằng chứng được đánh dấu, không tự điền | Must | P0 | Đề bài mục 6.2 (Đề xuất); ND-04, ND-07 | MCH-018, MCH-011 có điểm theo tiêu chí và kết luận một trong bốn loại; đổi trọng số thì điểm đổi |
-| BR-24 | M6 | Phương án VPBank có điều kiện: khi khuyến nghị kênh nêu dịch vụ không phải của VPBank, hoặc giữ cấu hình không phải VPBank, hiện dịch vụ VPBank gần nhất (EcomPay, MerchantQR, POS/SmartPOS, SoftPOS), so với lựa chọn hàng đầu và nêu điều gì làm nó tốt hơn; không áp dụng cho hành động cấp đơn. Với COD: gợi ý thu trước qua MerchantQR hoặc EcomPay cho đơn kênh web để giảm tỷ trọng COD. Với sàn: ghi "sàn tự thu tiền, VPBank không có dịch vụ thay thế trực tiếp". Phí chưa công bố ghi "Cần VPBank xác nhận" | Must | P0 | Đề bài mục 6.3; ND-07; A5 | SC-5 của MCH-018, MCH-011 hiện đúng theo điều kiện; dòng COD có gợi ý thu trước; dòng sàn có câu ghi trung thực |
+| BR-24 | M6 | Phương án VPBank có điều kiện: khi khuyến nghị kênh nêu dịch vụ không phải của VPBank, hoặc giữ cấu hình không phải VPBank, hiện dịch vụ VPBank gần nhất (EcomPay, MerchantQR, POS/SmartPOS, SoftPOS), so với lựa chọn hàng đầu và nêu điều gì làm nó tốt hơn; không áp dụng cho hành động cấp đơn. Với COD: gợi ý thu trước qua MerchantQR hoặc EcomPay cho đơn kênh web để giảm tỷ trọng COD. Với sàn: khi khuyến nghị giữ kênh sàn, vẫn hiện dịch vụ VPBank gần nhất là EcomPay (thanh toán trực tuyến cho kênh web hoặc mạng xã hội của chính cửa hàng), so với lựa chọn hàng đầu là sàn và nêu điều kiện EcomPay tốt hơn: cửa hàng có lượng đơn tự bán ngoài sàn, phí EcomPay thấp hơn tổng hoa hồng và phí sàn trên đơn đó; ghi rõ giới hạn EcomPay không thay vai trò kéo khách của sàn. Phí và thời gian tiền về chưa công bố ghi "Cần VPBank xác nhận" | Must | P0 | Đề bài mục 6.3; ND-07; A5; D-21 | SC-5 của MCH-018, MCH-011 hiện đúng theo điều kiện; dòng COD có gợi ý thu trước; dòng sàn hiện EcomPay kèm điều kiện tốt hơn và giới hạn |
 | BR-25 | M6 | Biểu phí VPBank (P-11, hiệu lực 01/08/2026, chưa VAT) do Backend giữ và tính phí; RAG chỉ trích tài liệu còn hiệu lực kèm nguồn, không có nguồn thì "chưa có thông tin"; chưa công bố thì "Cần VPBank xác nhận"; không dùng phí trong dữ liệu giả gán cho VPBank; chỉ nói "tiết kiệm phí" khi đủ biểu phí để so | Must | P0 | Đề bài mục 6.3; S-20 | Phí hiển thị khớp biểu phí công bố; câu hỏi ngoài tài liệu trả lời "chưa có thông tin" |
 | BR-26 | M6, N | Vai trò phía ngân hàng RM: chỉ xem; chỉ cửa hàng được phân công và đang bật đồng ý mục đích "chia sẻ với VPBank"; thu hồi đồng ý thì cửa hàng rời phạm vi ngay; dùng SC-1, SC-5, SC-10 ở chế độ chỉ xem, chọn cửa hàng tại SC-0, không có màn hình riêng; không thấy dữ liệu người mua, giao dịch chi tiết; xem tóm tắt AI và gợi ý sản phẩm VPBank có nguồn, không bịa phí | Should | P1 | Đề bài mục 3 (người dùng RM); A6 | Cửa hàng chưa đồng ý hoặc chưa phân công không xuất hiện trong danh sách chọn của RM; RM gọi API ghi nhận lỗi 403 (KPI-12) |
 | BR-27 | M6 | Kết nối nhu cầu tư vấn: chuyển sang tầm nhìn, thuộc F-18; không chấm điểm tín dụng, không đề xuất số tiền vay | Won't | P2 | Quyết định 16/12 (A6, B4) | Không phát triển trong Vòng 2 |
 | BR-28 | M1 | Nạp file CSV theo mẫu; báo dòng lỗi, thiếu, trùng, sai định dạng; một dòng lỗi không dừng cả lần nạp; chạy lại hoặc nạp lại cùng dữ liệu không tạo bản ghi, cảnh báo, số tiền trùng | Must | P0 | Đề bài mục 6.1 | File có 3 dòng lỗi cố ý báo đúng 3 dòng; chạy hai lần cho cùng kết quả |
-| BR-29 | N | Ghi nhận đồng ý theo từng mục đích: mặc định tắt, thu hồi được, Backend chặn mọi chia sẻ khi tắt, mọi thay đổi ghi nhật ký. Khi thu hồi: chặn lần gửi mới, ẩn cửa hàng khỏi RM, vô hiệu hóa kết quả AI đã lưu cho RM | Must | P0 | Luật 91/2025/QH15; GA-14 | Tắt đồng ý thì gửi bị chặn |
+| BR-29 | N | Ghi nhận đồng ý theo hai mục đích: MĐ1 "Chia sẻ bản tóm tắt với VPBank" (phạm vi RM, F-14); MĐ2 "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác". Mặc định tắt, thu hồi được, Backend chặn mọi chia sẻ khi tắt (`CONSENT_REQUIRED`), mọi thay đổi ghi nhật ký. Trong MVP, MĐ2 chỉ là điểm ghi nhận đồng ý trong luồng (SC-6 và hộp thoại xác nhận khi lần đầu tạo bản tóm tắt); không có tính năng tín dụng (F-18 là P2). Khi thu hồi: chặn lần gửi mới, ẩn cửa hàng khỏi RM, vô hiệu hóa kết quả AI đã lưu cho RM | Must | P0 | Luật 91/2025/QH15; GA-14; D-16 | Tắt đồng ý thì gửi bị chặn; MĐ2 tắt thì việc dùng doanh thu đã xác minh cho mục đích khác bị chặn |
 | BR-30 | N | Che dữ liệu cá nhân người mua trong prompt, log, màn hình, video (tên kể cả không dấu, số điện thoại, email; địa chỉ chỉ giữ tỉnh thành; tài khoản cá nhân giữ 4 số cuối; không đưa văn bản tự do vào AI); đăng nhập và phân quyền theo cửa hàng | Must | P0 | Đề bài (bảo vệ dữ liệu người mua); Luật 91/2025/QH15 | Quét prompt, log: 0 trường dữ liệu cá nhân (KPI-05); cửa hàng A truy cập B bị từ chối |
 | BR-31 | N | Sáu bảng cấu hình C1–C6 (mục 10.9) thay cho gắn cứng: quyền, vai trò và gán tài khoản, ma trận phê duyệt hai tầng, chứng từ khi đóng, mã nguyên nhân → vai trò phụ trách, tham số (ngưỡng duyệt, ân hạn, SLA, biểu phí, mốc đổi phí, trọng số chấm kênh, ngưỡng xếp hạng). Không gắn cứng theo mã đơn; mọi thay đổi ghi nhật ký kèm phiên bản | Must | P0 | Khả năng đáp ứng thay đổi yêu cầu; ND-04; P-05, P-12; C1 | Đổi giá trị cấu hình thì kết quả đổi mà không sửa mã nguồn; hạ ngưỡng của cửa hàng xuống 500.000đ thì hồ sơ 600.000đ cần 2 cấp |
 | BR-32 | – | Phạm vi tầm nhìn: F-15 đến F-20, F-25 và BR-27 (mục 6) | Won't | P2, Future | Mục 6 | Không phát triển trong Vòng 2 |
@@ -537,7 +549,7 @@ Actor phía cửa hàng được xác định theo quyền, không theo chức d
 | UC-08 | Duyệt theo ma trận và gửi | Người có Q3 | Duyệt hoặc từ chối từng cấp; người duyệt cấp cuối gửi tới bên thứ ba (giả lập) | SC-4 | BR-21, BR-33 | P0 |
 | UC-09 | Theo dõi đến khi đóng | Người có Q1; người có Q2; người có Q4 | Theo dõi "còn thiếu"; ghi nhận "Hãng đã phản hồi"; đóng khi đủ điều kiện và chứng từ C4 | SC-3 | BR-16 | P0, P1 |
 | UC-10 | Xem khuyến nghị kênh và phương án VPBank | Người có Q1; AI (L3) | Điểm từng kênh; kết luận giữ, đổi, thêm, bỏ; phương án VPBank khi đủ điều kiện | SC-5 | BR-23, BR-24, BR-25 | P0 |
-| UC-11 | Ghi nhận và thu hồi đồng ý | Người có Q5 | Bật hoặc thu hồi đồng ý theo mục đích | SC-6 | BR-29 | P0 |
+| UC-11 | Ghi nhận và thu hồi đồng ý | Người có Q5 | Bật hoặc thu hồi đồng ý theo hai mục đích: MĐ1 "Chia sẻ bản tóm tắt với VPBank"; MĐ2 "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác"; MĐ2 chỉ là điểm ghi nhận trong luồng (SC-6, hộp thoại khi lần đầu tạo bản tóm tắt), chưa có tính năng tín dụng | SC-6 | BR-29 | P0 |
 | UC-12 | Xem sức khỏe dòng tiền và gửi bản tóm tắt cho VPBank | Người có Q1; người có Q5 (gửi); AI (L2) | CS1–CS5, xếp hạng kèm lý do; xem trước và gửi mô phỏng khi đồng ý đang bật | SC-10; SC-6 | BR-12, BR-13 | P1 |
 | UC-13 | Tạo báo cáo đối soát theo kỳ | Người có Q1; AI (L2) | Chọn kỳ; tổng quan, vấn đề còn tồn, việc đã xử lý; tóm tắt 3 ý | SC-9 | BR-06 | P0 |
 | UC-14 | Theo dõi theo ngày đánh giá | Người có Q1 | Chọn mốc T2 hoặc T3; nhãn "Mô phỏng"; so trạng thái trước và sau | SC-1 | BR-10 | P1 |
@@ -610,17 +622,20 @@ Mẫu user story: **Vai trò** – **Nhu cầu** – **Mục đích**. Tiêu ch�
 - Cho trước hồ sơ "Chờ xác nhận đóng"; Khi tài khoản không có Q4 bấm đóng; Thì Backend trả lỗi 403. (ca lỗi)
 - Cho trước còn thiếu = 0 và không có tài khoản nào xác nhận; Khi qua bất kỳ khoảng thời gian nào; Thì hồ sơ giữ "Chờ xác nhận đóng"; không có đường tự đóng. (ca biên)
 - Cho trước hồ sơ tranh chấp thẻ đã nhập hạn phản hồi; Khi mở danh sách việc; Thì thấy đếm ngược và hồ sơ xếp theo hạn.
-- P1: Cho trước hồ sơ "Đang theo dõi"; Khi nạp sao kê mới tại SC-8; Thì "còn thiếu" được tính lại tự động.
+- Cho trước hồ sơ hoàn trả ORD-00373, hướng hoàn trả, còn phải hoàn 931.000đ; Khi có chứng từ hoàn ghi nhận đủ 931.000đ; Thì còn phải hoàn về 0đ, hồ sơ chuyển "Chờ xác nhận đóng", chứng từ hoàn tiền được gắn theo C4; khi chưa có chứng từ hoàn thì còn phải hoàn giữ 931.000đ và hồ sơ giữ "Đang theo dõi". (ca biên)
+- P1: Cho trước hồ sơ "Đang theo dõi"; Khi nạp sao kê mới tại SC-8; Thì số theo dõi được tính lại tự động.
 
 **US-10** (UC-10, P0). Vai trò: người có Q1. Nhu cầu: biết nên giữ, đổi, thêm hay bỏ kênh nào và lý do. Mục đích: chọn kênh thu phù hợp.
 - Cho trước khuyến nghị kênh web của MCH-018 có lựa chọn hàng đầu không phải VPBank; Khi mở phương án VPBank; Thì thấy EcomPay với phí thẻ ghi nợ nội địa 0,7% + 1.500đ/giao dịch (biểu phí hiệu lực 01/08/2026, chưa VAT), so với lựa chọn hàng đầu và điều làm nó tốt hơn.
 - Cho trước dòng tiền COD kênh web của MCH-018; Khi mở SC-5; Thì hiện gợi ý thu trước qua MerchantQR hoặc EcomPay cho đơn kênh web để giảm tỷ trọng COD.
-- Cho trước dòng tiền sàn của MCH-011 (Shopee, TikTok Shop); Khi mở SC-5; Thì ghi "sàn tự thu tiền, VPBank không có dịch vụ thay thế trực tiếp". (ca biên)
+- Cho trước dòng tiền sàn của MCH-011 (Shopee, TikTok Shop) được khuyến nghị giữ kênh sàn; Khi mở SC-5; Thì hiện EcomPay là dịch vụ VPBank gần nhất cho kênh web hoặc mạng xã hội của chính cửa hàng, so với lựa chọn hàng đầu là sàn, kèm điều kiện EcomPay tốt hơn và giới hạn "EcomPay không thay vai trò kéo khách của sàn"; phí và thời gian tiền về chưa công bố ghi "Cần VPBank xác nhận". (ca biên)
 - Cho trước một đơn COD hoặc sàn cần khiếu nại; Khi xem đề xuất cấp đơn; Thì không hiện phương án VPBank. (ca biên)
 - Cho trước một tiêu chí hoặc mức phí VPBank chưa có nguồn; Khi chấm điểm hoặc trả lời; Thì ghi "chưa đủ bằng chứng" hoặc "Cần VPBank xác nhận", không tự đoán. (ca lỗi)
 
 **US-11** (UC-11, P0). Vai trò: người có Q5. Nhu cầu: bật hoặc thu hồi đồng ý theo mục đích. Mục đích: chỉ chia sẻ dữ liệu khi cửa hàng cho phép.
-- Cho trước cửa hàng mới; Khi chưa thao tác; Thì mọi mục đích đồng ý đang tắt.
+- Cho trước cửa hàng mới; Khi chưa thao tác; Thì hai mục đích đồng ý (MĐ1 "Chia sẻ bản tóm tắt với VPBank", MĐ2 "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác") đang tắt.
+- Cho trước lần đầu tạo bản tóm tắt gửi VPBank; Khi mở hộp thoại xác nhận; Thì hộp thoại ghi nhận đồng ý MĐ2 trong luồng và liên kết sang SC-6; MĐ2 không mở tính năng tín dụng nào (F-18 là P2). (ca biên)
+- Cho trước MĐ2 đang tắt; Khi gọi API dùng doanh thu đã xác minh cho mục đích khác; Thì Backend trả `CONSENT_REQUIRED`. (ca lỗi)
 - Cho trước đồng ý đang bật; Khi thu hồi; Thì mọi lần chia sẻ mới bị Backend chặn, cửa hàng rời phạm vi của RM ngay, thay đổi được ghi nhật ký. (ca biên)
 - Cho trước tài khoản không có Q5; Khi bật đồng ý; Thì Backend trả lỗi 403. (ca lỗi)
 
@@ -664,9 +679,9 @@ Số liệu từ bộ dữ liệu của Ban tổ chức; ngày đánh giá chu�
 | Tình huống | Đơn · cửa hàng | Story | Kết quả mong đợi | Hành động · phê duyệt theo ma trận |
 |---|---|---|---|---|
 | 1. Tiền đang rủi ro | ORD-00047 · MCH-018 | US-02, US-06, US-07, US-09 | COD qua J&T thu 436.000đ, phí hãng 17.540đ; ngày dự kiến 14/09/2026, quá hạn từ 16/09/2026; số cần đòi 418.460đ; COD_NOT_REMITTED; nhóm việc carrier_ops, vai trò phụ trách Kế toán (C5) | Soạn yêu cầu đối soát gửi J&T; 1 cấp (dưới 1.000.000đ, không thay đổi sổ sách), vai trò cấp 1 Quản lý; tài khoản duyệt cấp 1 là người duyệt cấp cuối và gửi; theo dõi "còn thiếu" đến khi đóng |
-| 2. Tiền của khách | ORD-00373 · MCH-011 | US-04, US-07 | Hai giao dịch VNPAY QR thành công cùng đơn, mỗi giao dịch 931.000đ, cách nhau 3 phút ngày 14/09/2026; DUPLICATE_CAPTURE; cửa hàng giữ thừa 922.807đ sau phí; ưu tiên 1; nhóm việc payment_ops, vai trò phụ trách Kế toán (C5) | Đề xuất hoàn 931.000đ cho khách; 2 cấp vì có bút toán thay đổi sổ sách (Quản lý, rồi Chủ cửa hàng; hai tài khoản khác nhau) |
+| 2. Tiền của khách | ORD-00373 · MCH-011 | US-04, US-07 | Hai giao dịch VNPAY QR thành công cùng đơn, mỗi giao dịch 931.000đ, cách nhau 3 phút ngày 14/09/2026; DUPLICATE_CAPTURE; cửa hàng giữ thừa 922.807đ sau phí; số phải hoàn cho khách 931.000đ vì phí cổng 8.193đ không được hoàn; ưu tiên 1; nhóm việc payment_ops, vai trò phụ trách Kế toán (C5) | Đề xuất hoàn 931.000đ cho khách; 2 cấp vì có bút toán thay đổi sổ sách (Quản lý, rồi Chủ cửa hàng; hai tài khoản khác nhau) |
 | 3. Không làm gì, chờ | ORD-02186 · MCH-018 | US-02, US-05 | COD qua GHTK thu 134.000đ, phí hãng 13.010đ, 120.990đ đang về; ngày dự kiến 02/12/2026, ân hạn đến hết 03/12/2026; IN_TRANSIT; nhãn "Chưa tới hạn, không đòi" | Không đòi, không khiếu nại; một người có Q3 xác nhận "chờ" (không phải duyệt). Ngày đánh giá sau 03/12/2026 mà chưa có tiền thì chuyển Quá hạn (mô phỏng, F-12) |
-| 4. Tự chọn: hộ kinh doanh (ca kiểm thử phân quyền, thuộc lộ trình) | ORD-01646 · MCH-030 | US-07 | COD qua J&T thu 2.532.000đ, phí hãng 48.980đ; ngày dự kiến 11/11/2026; quá hạn; số cần đòi 2.483.020đ; COD_NOT_REMITTED | 2 cấp vì trên 1.000.000đ; cửa hàng chỉ có một tài khoản có Q3 thì hồ sơ dừng ở "Chờ duyệt cấp 2" (luật cứng 2, 5) |
+| 4. Tự chọn: hộ kinh doanh một tài khoản (ca minh họa giới hạn cửa hàng một tài khoản, không phải khách thí điểm; thuộc lộ trình) | ORD-01646 · MCH-030 | US-07 | COD qua J&T thu 2.532.000đ, phí hãng 48.980đ; ngày dự kiến 11/11/2026; quá hạn; số cần đòi 2.483.020đ; COD_NOT_REMITTED | 2 cấp vì trên 1.000.000đ; cửa hàng chỉ có một tài khoản có Q3: hành động một cấp làm được, hành động cần hai cấp dừng ở "Chờ duyệt cấp 2" (luật cứng 2, 5) |
 
 ## 9. Phương pháp đối soát và vai trò của AI
 
@@ -715,6 +730,7 @@ Dựa vào loại dòng, mốc thời gian, số tiền và mã giao dịch củ
 - **Luật làm:** tính tiền, tính ngày, so khớp, xếp ưu tiên, tính chỉ số, tính "còn thiếu", chấm điểm kênh, tra ma trận phê duyệt để xác định số cấp và vai trò từng cấp, kiểm lại mọi số tiền, ngày, mã trong đầu ra AI.
 - **AI làm:** giải thích dễ hiểu; xử lý ca mơ hồ có nhiều nguyên nhân khả dĩ (đưa giả thuyết xếp hạng kèm bằng chứng và độ tin cậy); soạn nháp khiếu nại, hoàn tiền, chỉnh sổ kèm bằng chứng; tóm tắt cho chủ cửa hàng và RM; tư vấn dịch vụ VPBank bằng RAG (truy xuất tài liệu VPBank còn hiệu lực, có trích nguồn).
 - **AI không bao giờ:** duyệt, gửi, hoàn tiền, sửa sổ, khiếu nại, đóng hồ sơ. Backend không cấp cho tài khoản dịch vụ AI quyền gọi API ghi (BR-20).
+- **Kiến trúc:** AI trả văn bản cho Backend, Backend kiểm số và lưu nháp, AI không ghi dữ liệu.
 
 AI chỉ chạy qua ba luồng cố định (BR-18); không có chatbot tự do:
 
@@ -725,6 +741,8 @@ AI chỉ chạy qua ba luồng cố định (BR-18); không có chatbot tự do:
 | L3 | Tư vấn phương án VPBank bằng RAG | SC-5 | Kết quả chấm kênh; tài liệu VPBank còn hiệu lực | Giải thích có trích nguồn; phí lấy từ Backend | M6 |
 
 Bộ quy tắc chung F-07 (module N) áp dụng cho cả ba luồng: che dữ liệu trước khi gửi AI; AI không có quyền ghi; luật kiểm lại mọi số tiền, ngày, mã trong đầu ra, lệch thì chặn nháp; AI không phản hồi thì màn hình vẫn hiện số liệu của luật; kết quả lưu theo cửa hàng, kỳ, phiên bản dữ liệu và luật để không gọi lại khi dữ liệu không đổi. Mô hình và tham số ghi theo cấu hình Backend; Cần xác nhận: đối chiếu tài liệu prompt với mã nguồn trước khi nộp (nhóm phát triển).
+
+**Ca mơ hồ minh họa (ví dụ minh họa, không lấy từ dữ liệu của Ban tổ chức).** Một khoản báo có chưa gắn đơn (TRANSFER_UNMATCHED) khớp số tiền với hai đơn trong cửa sổ P-17, nên luật không tự ghép. Luật liệt kê ứng viên và tín hiệu (số tiền, thời điểm, tên người chuyển); AI (L1) xếp hạng giả thuyết và giải thích bằng chứng, không đổi mã nguyên nhân, không tự ghép; độ tin cậy Cao, Vừa, Thấp do luật tính theo số tín hiệu khớp; người có Q2 chọn ghép; quyết định ghép là thay đổi sổ sách nên đi qua ma trận hai cấp.
 
 ![Hình 6. Các lớp logic và ranh giới AI](../overview/img/02_cac_lop.png)
 
@@ -752,10 +770,14 @@ Mục này nêu công thức, tham số, quy tắc ưu tiên, bảng quyết đ�
 
 ### 10.1 Công thức (theo Phụ lục A của đề bài)
 
-- **Ngày tiền về dự kiến:** lấy ngày giao dịch; nếu trùng hoặc sau giờ chốt của hợp đồng (cutoff_hour) hoặc không phải ngày làm việc thì dời sang ngày làm việc kế tiếp; rồi cộng số ngày làm việc theo SLA. Với COD, bắt đầu từ ngày đặt hàng, SLA 7 ngày làm việc.
-- **Quá hạn:** ngày đánh giá muộn hơn ngày dự kiến cộng 1 ngày làm việc ân hạn (so theo ngày).
-- **Số thực nhận theo hợp đồng** = cơ sở người bán + trợ giá của sàn + phí vận chuyển khách trả − phí xử lý − hoa hồng − khấu trừ khi trả tiền − phí vận chuyển người bán chịu. Cơ sở người bán = giá niêm yết − giảm giá do người bán chịu. Phí xử lý = tỷ lệ phí × số tiền khách trả + phí cố định; hoa hồng và khấu trừ tính trên cơ sở người bán; mọi khoản làm tròn đến đồng. Khấu trừ 1,5% của hộ trên sàn là điều khoản giả lập, không phải thuế suất theo luật.
-- **COD:** số cần đòi = tiền hãng đã thu − phí hãng (phí hãng = tỷ lệ × tiền thu + phí cố định).
+- **Phí theo tỷ lệ:** `phí theo tỷ lệ = (số tiền × bps + 5000) // 10000` (số nguyên VND, chia lấy phần nguyên). Mọi khoản phí, hoa hồng, khấu trừ dùng cùng công thức này với `bps` tương ứng.
+- **Số thực nhận theo hợp đồng:** `số tiền ròng theo hợp đồng = seller_basis + discount_platform + shipping_customer − phí xử lý − hoa hồng − khấu trừ payout − shipping_merchant`. Trong đó `seller_basis` là cơ sở người bán = giá niêm yết − giảm giá do người bán chịu; `discount_platform` là trợ giá của sàn; `shipping_customer` là phí vận chuyển khách trả; `shipping_merchant` là phí vận chuyển người bán chịu. Phí xử lý = phí theo tỷ lệ trên số tiền khách trả với `percent_bps` cộng `fixed_fee_vnd`; nếu là sàn thì cộng thêm phí theo tỷ lệ với `payment_fee_bps`. Hoa hồng = phí theo tỷ lệ trên `seller_basis` với `commission_bps`; khấu trừ payout = phí theo tỷ lệ trên `seller_basis` với `withholding_bps`. Khấu trừ 1,5% của hộ trên sàn là điều khoản giả lập, không phải thuế suất theo luật.
+- **Ngày gốc:** ngày gốc là ngày giao dịch nếu ngày giao dịch là ngày làm việc và thời điểm giao dịch trước giờ chốt (`cutoff_hour`); ngược lại là ngày làm việc kế tiếp. Thời điểm dùng để xác định ngày giao dịch là thời điểm thanh toán hoàn tất; thiếu thì dùng thời điểm khởi tạo.
+- **Ngày tiền về dự kiến và hạn:** ngày tiền về dự kiến = ngày gốc + `sla_business_days` (ngày làm việc theo P-02, SLA theo P-04). Hạn = ngày tiền về dự kiến + ân hạn 1 ngày làm việc (P-03).
+- **Quá hạn:** ngày đánh giá muộn hơn hạn (so theo ngày).
+- **COD:** thời điểm dùng là thời điểm đặt đơn, SLA 7 ngày làm việc, cùng quy tắc giờ chốt; số cần truy là số ròng sau phí hãng: số cần đòi = tiền hãng đã thu − phí hãng, trong đó phí hãng = phí theo tỷ lệ trên tiền hãng đã thu với `bps` của hợp đồng cộng `fixed_fee_vnd`.
+- **Không có ngày tiền về dự kiến:** đơn chưa có thanh toán thành công hoặc chưa có xác nhận hãng đã thu COD thì không tính ngày tiền về dự kiến.
+- **Dung sai P-06:** bằng 0đ; mọi số tiền là VND nguyên và phí làm tròn bằng cùng công thức số nguyên, nên so tiền là so tuyệt đối, không có sai số làm tròn.
 - **Thẻ:** dùng đường nội địa hoặc quốc tế có mức phí khớp với phí thực tế đã bị tính; không có thì dùng nội địa.
 
 **Ví dụ (ORD-00047, dữ liệu của Ban tổ chức).** Đơn COD qua J&T, đặt ngày 02/09/2026 (ngày nghỉ nên tính từ ngày làm việc kế tiếp 03/09), hãng thu 436.000đ, hợp đồng phí 1,5% + 11.000đ, SLA 7 ngày làm việc. Ngày dự kiến: đếm 7 ngày làm việc từ 03/09 được 14/09/2026. Ân hạn đến hết 15/09, quá hạn từ 16/09. Phí hãng = 436.000 × 1,5% + 11.000 = 17.540đ. Số cần đòi = 436.000 − 17.540 = 418.460đ.
@@ -771,7 +793,7 @@ Mọi tham số nằm trong bảng cấu hình C6, có phiên bản và ngày hi
 | P-03 | Ân hạn | 1 ngày làm việc | Phụ lục A của đề bài |
 | P-04 | SLA (ngày làm việc) / giờ chốt theo nhà cung cấp | COD qua GHN, GHTK, J&T 7 / 17h; Shopee 2 / 17h; TikTok Shop 3 / 17h; Lazada 2 / 17h; OnePay (thẻ) 2 / 17h; MoMo, ZaloPay (ví), VNPAY (QR cổng), VietQR 1 / 17h; chuyển khoản ngân hàng 0 / 15h; tiền mặt 0 / 24h; ShopeeFood 1 / 17h; GrabFood 7 / 17h | Bảng sla_policies của Ban tổ chức; triển khai thật dùng chu kỳ trả tiền theo hợp đồng từng bên |
 | P-05 | Mức sàn của ma trận phê duyệt | Hành động thực thi trên 1.000.000đ cần 2 cấp; mọi thay đổi sổ sách (kể cả xóa nợ) cần 2 cấp ở mọi mức tiền; còn lại tối thiểu 1 cấp. Ngân hàng đặt; cửa hàng không sửa | Đề bài mục 6.4; A1 |
-| P-06 | Sai số cho phép khi so tiền | 0đ sau làm tròn cùng cơ sở tính | Phụ lục A của đề bài làm tròn đến đồng |
+| P-06 | Sai số cho phép khi so tiền | 0đ | Mọi số tiền là VND nguyên và phí làm tròn bằng cùng công thức số nguyên `(số tiền × bps + 5000) // 10000`; so tiền là so tuyệt đối, không có sai số làm tròn |
 | P-07 | Nhóm tuổi nợ | 0–7 / 8–30 / trên 30 ngày | Giả định của nhóm |
 | P-08 | Mốc đổi phí MoMo | 110 bps lên 150 bps từ 15/10/2026 | Hợp đồng giả lập; minh họa luật theo ngày hiệu lực |
 | P-09 | Hạn phản hồi tranh chấp thẻ; thời hạn khiếu nại, tra soát | Hạn tranh chấp thẻ do người xử lý nhập theo thông báo của ngân hàng nhận thanh toán hoặc mạng thẻ; hệ thống đếm ngược. Tham khảo: ít nhất 60 ngày yêu cầu tra soát, bên nhận trả lời trong 4 ngày làm việc (TT 15/2024/TT-NHNN, S-19) | Quy tắc từng mạng thẻ chưa xác nhận (GA-05) |
@@ -815,7 +837,7 @@ Lấy từ bộ mã của Ban tổ chức (`root_causes.csv`): loss_stage, nhóm
 | QT-03 | SHIPPING_OMITTED (at_risk) | Yêu cầu trả bổ sung đúng phí vận chuyển đã thu | payment_ops | Kế toán | Không | 1; 2 nếu vượt P-05 |
 | QT-03 | PARTIAL_PAYMENT (at_risk) | Công nợ khách: thu nốt phần thiếu, hoặc xuất điều chỉnh nếu chấp nhận giảm giá | merchant_finance | Kế toán | Có nếu điều chỉnh | 1; 2 nếu điều chỉnh sổ hoặc vượt P-05 |
 | QT-03 | FALSE_PAYMENT_SUCCESS (at_risk) | Đối chiếu nhật ký máy với cổng; thu lại khách hoặc ghi nhận thất thoát | payment_ops | Kế toán | Có nếu ghi nhận thất thoát | 1; 2 nếu ghi nhận thất thoát hoặc vượt P-05 |
-| QT-02 | CHARGEBACK (realized) | Lập hồ sơ giao hàng và hóa đơn, khiếu nại trong hạn phản hồi, dự phòng số tiền đã bị trừ (ngân hàng nhận thanh toán, mạng thẻ) | payment_ops | Kế toán | Có (dự phòng) | 2 |
+| QT-02 | CHARGEBACK (realized) | Lập hồ sơ giao hàng và hóa đơn, khiếu nại trong hạn phản hồi, dự phòng số tiền đã bị trừ (ngân hàng nhận thanh toán thẻ xử lý tranh chấp; giả lập trong MVP) | payment_ops | Kế toán | Có (dự phòng) | 2 |
 | QT-04 | TRANSFER_UNMATCHED (unapplied) | Khớp theo số tiền, thời điểm, tên người chuyển (P-17); cấn công nợ; không thu khách lần hai | bank_recon | Kế toán | Có | 2 |
 | QT-04 | ORDER_MAPPING_ERROR (allocation) | Sửa liên kết theo mã tham chiếu của cổng, mở lại công nợ đúng đơn chưa được trả | payment_ops | Kế toán | Có | 2 |
 | QT-04 | FEE_NOT_ACCRUED (accounting) | Hạch toán phí theo đợt quyết toán, cấn công nợ; không khiếu nại | merchant_finance | Kế toán | Có | 2 |
@@ -828,19 +850,19 @@ Lấy từ bộ mã của Ban tổ chức (`root_causes.csv`): loss_stage, nhóm
 
 ### 10.5 Phân quyền và ma trận phê duyệt
 
-Phân quyền theo vai trò (RBAC) ba lớp: quyền → vai trò → tài khoản. Ma trận phê duyệt quy định điều kiện → số cấp → vai trò duyệt từng cấp. Toàn bộ là dữ liệu cấu hình (C1, C2, C3); cửa hàng một người, hai người hay nhiều người chỉ khác nhau ở cách điền cấu hình, không cần tính năng riêng.
+Phân quyền theo vai trò (RBAC) ba lớp: quyền → vai trò → tài khoản. Ma trận phê duyệt quy định điều kiện → số cấp → vai trò duyệt từng cấp. Toàn bộ là dữ liệu cấu hình (C1, C2, C3). Phân khúc thí điểm gồm cửa hàng có ít nhất hai người có thể duyệt. Hệ thống vẫn chạy với cửa hàng một tài khoản: hành động một cấp làm được; hành động cần hai cấp dừng ở "Chờ duyệt cấp 2" (luật cứng 2, 5). Cửa hàng một người, hai người hay nhiều người khác nhau ở cách điền cấu hình, không cần tính năng riêng.
 
 **10.5.1 Quyền (C1; hệ thống định sẵn, không sửa)**
 
 | Mã | Quyền | Cho phép |
 |---|---|---|
 | Q1 | Xem | Đọc số liệu, đơn, hồ sơ, báo cáo của cửa hàng |
-| Q2 | Sửa nháp | Sửa nội dung nháp do AI soạn; tạo nháp thủ công; nạp dữ liệu; ghi nhận "Hãng đã phản hồi" |
+| Q2 | Sửa nháp và nhập liệu | Sửa nội dung nháp do AI soạn; tạo nháp thủ công; nạp dữ liệu; chạy lại đối soát; ghi nhận "Hãng đã phản hồi" |
 | Q3 | Duyệt và gửi | Duyệt một cấp của hồ sơ; người duyệt cấp cuối thực hiện gửi; xác nhận "chờ" với khoản IN_TRANSIT |
 | Q4 | Đóng hồ sơ | Xác nhận chuyển "Chờ xác nhận đóng" → "Đã đóng" |
 | Q5 | Quản trị | Quản lý vai trò, tài khoản, cấu hình trong giới hạn mức sàn; bật, thu hồi đồng ý; gửi bản tóm tắt cho VPBank |
 
-Cần xác nhận: gắn thao tác nạp dữ liệu và ghi nhận "Hãng đã phản hồi" vào Q2 (GA-21; bên xác nhận: nhóm sản phẩm).
+Nạp dữ liệu, chạy lại đối soát và ghi nhận "Hãng đã phản hồi" gắn với Q2 (GA-21).
 
 **10.5.2 Vai trò (C2)**
 
@@ -927,6 +949,7 @@ Mỗi phát hiện và mỗi hành động gắn dòng dữ liệu gốc, tài k
 ### 10.7 Bảo vệ dữ liệu
 
 - Cửa hàng là chủ dữ liệu của chính cửa hàng; DOSANA xử lý theo ủy quyền; VPBank và RM chỉ nhận dữ liệu khi cửa hàng đồng ý theo mục đích. RM chỉ thấy cửa hàng đã đồng ý, không mặc định thấy khách hiện hữu của VPBank.
+- Đồng ý có hai mục đích: MĐ1 "Chia sẻ bản tóm tắt với VPBank" (phạm vi RM, F-14) và MĐ2 "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác". Trong MVP, MĐ2 chỉ là điểm ghi nhận đồng ý trong luồng (SC-6 và hộp thoại xác nhận khi lần đầu tạo bản tóm tắt); không có tính năng tín dụng. Backend chặn mọi việc dùng doanh thu đã xác minh cho mục đích chưa được đồng ý (`CONSENT_REQUIRED`).
 - Che hoặc không đưa vào AI: tên và số điện thoại người mua (kể cả tên viết hoa không dấu), email, tên và số tài khoản cá nhân (giữ 4 số cuối), địa chỉ (chỉ giữ tỉnh thành), mọi văn bản tự do (mô tả, ghi chú, lý do); chỉ đưa mã nguyên nhân, số liệu và mã tham chiếu. Áp dụng cho prompt, log, màn hình, video, hồ sơ gửi bên thứ ba.
 - Thu hồi đồng ý: chặn lần gửi mới, ẩn cửa hàng khỏi RM ngay, vô hiệu hóa kết quả AI đã lưu cho RM. Việc VPBank hủy bản tóm tắt đã nhận cần VPBank xác nhận (GA-14).
 - Phân quyền theo cửa hàng và theo vai trò (BR-33); tối thiểu hóa dữ liệu khi gửi bên thứ ba.
@@ -934,6 +957,16 @@ Mỗi phát hiện và mỗi hành động gắn dòng dữ liệu gốc, tài k
 ### 10.8 Vòng đời hồ sơ
 
 Hồ sơ là đối tượng theo dõi xử lý một ngoại lệ (`is_exception = 1`). Đơn NONE và IN_TRANSIT không mở hồ sơ. Hồ sơ có bảy trạng thái: Phát hiện, Chờ duyệt, Đã duyệt, Đã gửi, Đang theo dõi, Chờ xác nhận đóng, Đã đóng. Trạng thái "Chờ duyệt" hiển thị kèm cấp đang chờ ("Chờ duyệt cấp 1", "Chờ duyệt cấp 2").
+
+**Ba hướng dòng tiền của hồ sơ (D-15).** Mỗi hồ sơ có trường "Hướng xử lý", gán theo mã nguyên nhân (mục 10.4). Cả ba hướng dùng chung bảy trạng thái và cùng điều kiện sang "Chờ xác nhận đóng": số theo dõi = 0, hoặc có quyết định xử lý phần còn lại đã duyệt theo ma trận (dòng thay đổi sổ sách).
+
+| Hướng xử lý | Mã nguyên nhân | Số theo dõi | Công thức | Ý nghĩa "Đã gửi" | Chứng từ đóng (C4) |
+|---|---|---|---|---|---|
+| Thu về | COD_NOT_REMITTED, SETTLEMENT_LATE, PROVIDER_HOLD, PAYOUT_NETTING, FEE_OVERCHARGE, SHIPPING_OMITTED, PARTIAL_PAYMENT, FALSE_PAYMENT_SUCCESS, CHARGEBACK | Còn thiếu | Số cần thu − số đã về theo sao kê | Đã gửi yêu cầu cho bên giữ tiền | Dòng sao kê khớp |
+| Hoàn trả | DUPLICATE_CAPTURE, CANCEL_NOT_REFUNDED | Còn phải hoàn | Số phải hoàn cho khách − số đã hoàn theo chứng từ hoàn (bảng `refunds` hoặc giao dịch hoàn trên cổng) | Đã gửi lệnh hoàn cho cổng thanh toán | Chứng từ hoàn tiền + quyết định đã duyệt |
+| Chỉnh sổ | TRANSFER_UNMATCHED, ORDER_MAPPING_ERROR, FEE_NOT_ACCRUED, COMMISSION_NOT_ACCRUED, WITHHOLDING_NOT_ACCRUED, PLATFORM_SUBSIDY_MISSING, REFUND_NOT_SYNCED, STALE_FEE_SCHEDULE | Còn chênh sổ | Chênh lệch giữa sổ và số theo luật | Đã chuyển bút toán đề xuất cho người ghi sổ (hệ thống và AI không ghi sổ); hệ thống đối chiếu lại ở lần nạp dữ liệu sau | Bút toán đã ghi khớp (dòng `gl_journal` mới) + quyết định đã duyệt |
+
+Xóa nợ (bất kỳ hướng nào): chứng từ đóng là quyết định đã duyệt + phản hồi của bên giữ tiền. NONE, IN_TRANSIT không mở hồ sơ; CASH_DRAWER_SHORT chỉ hiển thị chênh két, không mở hồ sơ trong MVP.
 
 ![Hình 7. Vòng đời hồ sơ](../functions/M3_ho_so_xu_ly/img/vong_doi_ho_so.png)
 
@@ -951,8 +984,8 @@ Hồ sơ là đối tượng theo dõi xử lý một ngoại lệ (`is_exceptio
 | Chờ duyệt | Đã duyệt | Đủ số cấp theo ma trận, thỏa luật cứng | Người có Q3 |
 | Đã duyệt | Đã gửi | Người duyệt cấp cuối bấm gửi (gửi tới bên thứ ba giả lập) | Người có Q3 |
 | Đã gửi | Đang theo dõi | Tự động sau khi gửi | Hệ thống |
-| Đang theo dõi | Đang theo dõi | Còn thiếu > 0 (kể cả tiền về một phần; kể cả khi đã có "Hãng đã phản hồi") | Hệ thống |
-| Đang theo dõi | Chờ xác nhận đóng | Còn thiếu = 0, hoặc có quyết định xử lý phần còn thiếu (ví dụ xóa nợ) đã duyệt theo ma trận (dòng thay đổi sổ sách) | Hệ thống |
+| Đang theo dõi | Đang theo dõi | Số theo dõi > 0 (Còn thiếu, Còn phải hoàn hoặc Còn chênh sổ; kể cả tiền về một phần; kể cả khi đã có "Hãng đã phản hồi") | Hệ thống |
+| Đang theo dõi | Chờ xác nhận đóng | Số theo dõi = 0, hoặc có quyết định xử lý phần còn lại (ví dụ xóa nợ) đã duyệt theo ma trận (dòng thay đổi sổ sách) | Hệ thống |
 | Chờ xác nhận đóng | Đã đóng | Người có Q4 xác nhận; đủ chứng từ theo bảng C4 | Người có Q4 |
 
 **10.8.2 Hai mốc tách biệt**
@@ -960,7 +993,7 @@ Hồ sơ là đối tượng theo dõi xử lý một ngoại lệ (`is_exceptio
 | Mốc | Trường của hồ sơ | Ai ghi nhận | Ảnh hưởng đến trạng thái |
 |---|---|---|---|
 | Hãng đã phản hồi | "Hãng đã phản hồi": ngày, nội dung phản hồi của bên giữ tiền | Người có Q2 | Không đổi trạng thái; chỉ phục vụ theo dõi và làm chứng từ khi xóa nợ |
-| Khoản chênh đã được xử lý | "Còn thiếu" = số cần thu − số đã về theo sao kê; hoặc quyết định xử lý phần còn thiếu đã duyệt | Hệ thống tính; quyết định do người có Q3 duyệt theo ma trận | Còn thiếu = 0 hoặc có quyết định đã duyệt thì chuyển "Chờ xác nhận đóng" |
+| Khoản chênh đã được xử lý | Số theo dõi theo hướng xử lý (Còn thiếu = số cần thu − số đã về theo sao kê; Còn phải hoàn = số phải hoàn cho khách − số đã hoàn theo chứng từ hoàn; Còn chênh sổ = chênh lệch giữa sổ và số theo luật); hoặc quyết định xử lý phần còn lại đã duyệt | Hệ thống tính; quyết định do người có Q3 duyệt theo ma trận | Số theo dõi = 0 hoặc có quyết định đã duyệt thì chuyển "Chờ xác nhận đóng" |
 
 **10.8.3 Ví dụ ORD-00047**
 
@@ -996,7 +1029,7 @@ Mọi quyền, ngưỡng, quy tắc phân công và tham số nằm trong sáu b
 | C1 | Quyền | mã, tên | Q1–Q5 (mục 10.5.1) | Không sửa |
 | C2 | Vai trò và gán tài khoản | vai trò, danh sách quyền, loại (cửa hàng / ngân hàng); tài khoản, cửa hàng, vai trò | Mục 10.5.2 | Người có Q5 (chỉ vai trò của cửa hàng) |
 | C3 | Ma trận phê duyệt | tầng (sàn / cửa hàng), loại hành động, ngưỡng tiền, có thay đổi sổ sách, số cấp, vai trò mỗi cấp, phiên bản | Mục 10.5.4 | Người có Q5 (chỉ tầng cửa hàng); tầng sàn do ngân hàng đặt |
-| C4 | Chứng từ khi đóng | cách xử lý, loại chứng từ bắt buộc | Tiền về đủ: dòng sao kê khớp (hệ thống tự gắn). Xóa nợ: quyết định đã duyệt + phản hồi của bên giữ tiền. Hoàn tiền cho khách: chứng từ hoàn tiền + quyết định đã duyệt | Người có Q5 (chỉ thêm yêu cầu, không bớt chứng từ của bộ mẫu) |
+| C4 | Chứng từ khi đóng | cách xử lý, loại chứng từ bắt buộc | Tiền về đủ: dòng sao kê khớp (hệ thống tự gắn). Xóa nợ: quyết định đã duyệt + phản hồi của bên giữ tiền. Hoàn tiền cho khách: chứng từ hoàn tiền + quyết định đã duyệt. Chỉnh sổ: bút toán đã ghi khớp (dòng `gl_journal` mới) + quyết định đã duyệt | Người có Q5 (chỉ thêm yêu cầu, không bớt chứng từ của bộ mẫu) |
 | C5 | Mã nguyên nhân → vai trò phụ trách | mã nguyên nhân, nhóm việc (`default_owner`), vai trò phụ trách | carrier_ops, payment_ops, marketplace_ops, bank_recon, merchant_finance → Kế toán; store_ops → Quản lý; nhóm việc giữ làm nhãn | Người có Q5 |
 | C6 | Tham số | mã P-xx, giá trị, đơn vị, nguồn, hiệu lực từ, phiên bản | P-01 đến P-18 (mục 10.2); CS3a giữ ngưỡng 0% | Người có Q5, trừ P-05 (mức sàn) và tham số lấy từ đề bài |
 
@@ -1054,7 +1087,7 @@ Mục này áp dụng BR-24 v1.1 và BR-25.
 | Nội dung khi hiển thị | Dịch vụ VPBank gần nhất; so với lựa chọn hàng đầu; điều gì làm nó tốt hơn (ví dụ tiền về tài khoản VPBank thì đọc sao kê trực tiếp và tự khớp đơn) |
 | Ghép dịch vụ | EcomPay cho thẻ, ví, QR cổng trên web; MerchantQR cho VietQR và chuyển khoản; POS, SmartPOS, SoftPOS cho thẻ tại quầy |
 | Dòng tiền COD | Gợi ý thu trước qua MerchantQR hoặc EcomPay cho đơn kênh web để giảm tỷ trọng COD; khiếu nại cấp đơn chỉ hỗ trợ bằng chứng |
-| Dòng tiền sàn | Ghi "sàn tự thu tiền, VPBank không có dịch vụ thay thế trực tiếp" |
+| Dòng tiền sàn | Khi khuyến nghị giữ kênh sàn, vẫn hiện dịch vụ VPBank gần nhất là EcomPay (thanh toán trực tuyến cho kênh web hoặc mạng xã hội của chính cửa hàng), so với lựa chọn hàng đầu là sàn; nêu điều kiện EcomPay tốt hơn: cửa hàng có lượng đơn tự bán ngoài sàn, phí EcomPay thấp hơn tổng hoa hồng và phí sàn trên đơn đó; ghi rõ giới hạn EcomPay không thay vai trò kéo khách của sàn; phí và thời gian tiền về chưa công bố ghi "Cần VPBank xác nhận" |
 | Nguồn phí | Phí VPBank chỉ lấy từ nguồn công khai có ngày (P-11, S-20); không dùng mức 0% đã hết hạn (S-21); không dùng phí trong dữ liệu giả lập làm phí VPBank |
 | Phí, thời gian tiền về chưa công bố | Ghi "Cần VPBank xác nhận"; tiêu chí tương ứng loại khỏi phép so (GA-06) |
 | Xếp hạng trung thực | Dịch vụ VPBank đứng đầu cần cùng mức bằng chứng như dịch vụ khác; phí VPBank cao hơn thì ghi đúng như vậy; chỉ nêu "tiết kiệm phí" khi đủ biểu phí và điều kiện so sánh |
@@ -1065,7 +1098,7 @@ Kết luận cuối do luật chấm khi chạy trên dữ liệu; dưới đây
 
 - **MCH-018, quầy và web:** quầy QR giữ chuyển khoản hoặc VietQR hiện tại nếu ưu tiên phí hợp đồng giả lập, MerchantQR 0,3% đáng xem khi QR động giảm công dò sao kê; quầy thẻ so với SmartPOS hoặc SoftPOS, với sản lượng thẻ thấp thì giữ phương án hiện tại; web giữ cổng hiện tại và đưa EcomPay vào so sánh.
 - **MCH-011, web:** cùng cách so sánh EcomPay với cổng hiện tại; đổi khi tổng chi phí theo cơ cấu giao dịch và SLA đã xác nhận tốt hơn.
-- **COD và sàn của cả hai cửa hàng:** giữ kênh bán. Dòng COD kênh web hiện gợi ý thu trước qua MerchantQR hoặc EcomPay để giảm tỷ trọng COD. Dòng sàn (Shopee, TikTok Shop của MCH-011) ghi "sàn tự thu tiền, VPBank không có dịch vụ thay thế trực tiếp". Khiếu nại cấp đơn không hiện phương án VPBank.
+- **COD và sàn của cả hai cửa hàng:** giữ kênh bán. Dòng COD kênh web hiện gợi ý thu trước qua MerchantQR hoặc EcomPay để giảm tỷ trọng COD. Dòng sàn (Shopee, TikTok Shop của MCH-011) hiện EcomPay là dịch vụ VPBank gần nhất cho kênh web hoặc mạng xã hội của chính cửa hàng, so với lựa chọn hàng đầu là sàn, kèm điều kiện EcomPay tốt hơn (cửa hàng có lượng đơn tự bán ngoài sàn, phí EcomPay thấp hơn tổng hoa hồng và phí sàn trên đơn đó) và giới hạn "EcomPay không thay vai trò kéo khách của sàn"; phí và thời gian tiền về chưa công bố ghi "Cần VPBank xác nhận". Khiếu nại cấp đơn không hiện phương án VPBank.
 
 ### 11.5 CASA theo loại hình
 
