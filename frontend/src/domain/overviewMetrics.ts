@@ -218,3 +218,70 @@ export function buildWeeklyCashflow(
 
   return points
 }
+
+// Bản đồ tiền (BRD BR-02): tiền chưa về theo bên giữ, tách trong hạn / quá hạn; tiền của khách tách riêng.
+export type MoneyHolder = 'carrier' | 'marketplace' | 'gateway' | 'bank'
+
+export const MONEY_HOLDER_LABEL: Record<MoneyHolder, string> = {
+  carrier: 'Hãng vận chuyển (COD)',
+  marketplace: 'Sàn TMĐT',
+  gateway: 'Cổng thanh toán / POS',
+  bank: 'Ngân hàng',
+}
+
+const MARKETPLACE_CODES = new Set(['SHOPEE', 'TIKTOK', 'LAZADA', 'GRAB', 'SFOOD'])
+const BANK_CODES = new Set(['QR', 'VIETQR', 'BANK', 'TRANSFER'])
+
+export function moneyHolderOf(order: OrderSummary): MoneyHolder {
+  const channel = order.channel_code.toUpperCase()
+  if (order.root_cause_code === 'COD_NOT_REMITTED' || channel === 'COD') return 'carrier'
+  if (MARKETPLACE_CODES.has(channel)) return 'marketplace'
+  if (order.root_cause_code === 'TRANSFER_UNMATCHED' || BANK_CODES.has(channel)) return 'bank'
+  return 'gateway'
+}
+
+export interface MoneyMapRow {
+  holder: MoneyHolder
+  inGraceVnd: number
+  overdueVnd: number
+  orders: number
+}
+
+export interface MoneyMap {
+  rows: MoneyMapRow[]
+  inGraceVnd: number
+  overdueVnd: number
+  customerHeldVnd: number
+  customerHeldOrders: number
+}
+
+export function buildMoneyMap(orders: readonly OrderSummary[]): MoneyMap {
+  const byHolder = new Map<MoneyHolder, MoneyMapRow>()
+  let customerHeldVnd = 0
+  let customerHeldOrders = 0
+  for (const order of orders) {
+    const kind = getOverviewOrderKind(order)
+    if (kind === null) continue
+    if (kind === 'overpaid') {
+      customerHeldVnd += Math.abs(order.open_exposure_vnd)
+      customerHeldOrders += 1
+      continue
+    }
+    const holder = moneyHolderOf(order)
+    const row = byHolder.get(holder) ?? { holder, inGraceVnd: 0, overdueVnd: 0, orders: 0 }
+    if (kind === 'in_transit') row.inGraceVnd += getOrderDisplayAmount(order)
+    else row.overdueVnd += getOrderDisplayAmount(order)
+    row.orders += 1
+    byHolder.set(holder, row)
+  }
+  const rows = [...byHolder.values()].sort(
+    (a, b) => b.overdueVnd + b.inGraceVnd - (a.overdueVnd + a.inGraceVnd),
+  )
+  return {
+    rows,
+    inGraceVnd: rows.reduce((s, r) => s + r.inGraceVnd, 0),
+    overdueVnd: rows.reduce((s, r) => s + r.overdueVnd, 0),
+    customerHeldVnd,
+    customerHeldOrders,
+  }
+}

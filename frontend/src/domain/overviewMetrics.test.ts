@@ -120,3 +120,24 @@ describe('overviewMetrics', () => {
     assert.equal(last.pending, 150_000)
   })
 })
+
+describe('buildMoneyMap', () => {
+  it('splits by holder, keeps in-transit in grace and customer money apart', async () => {
+    const { buildMoneyMap } = await import('./overviewMetrics.ts')
+    const map = buildMoneyMap([
+      ord({ order_id: 'A', channel_code: 'WEB', root_cause_code: 'COD_NOT_REMITTED', open_exposure_vnd: 418_460 }),
+      ord({ order_id: 'B', channel_code: 'WEB', root_cause_code: 'IN_TRANSIT', customer_payable_vnd: 134_000 }),
+      ord({ order_id: 'C', channel_code: 'SHOPEE', root_cause_code: 'SETTLEMENT_LATE', open_exposure_vnd: 200_000 }),
+      ord({ order_id: 'D', channel_code: 'POS', root_cause_code: 'DUPLICATE_CAPTURE', open_exposure_vnd: -931_000, approval_level: 2 }),
+      ord({ order_id: 'E', channel_code: 'POS' }),
+    ])
+    assert.equal(map.inGraceVnd, 134_000)
+    assert.equal(map.overdueVnd, 618_460)
+    assert.equal(map.customerHeldVnd, 931_000)
+    const carrier = map.rows.find((r) => r.holder === 'carrier')
+    assert.equal(carrier?.overdueVnd, 418_460)
+    const gateway = map.rows.find((r) => r.holder === 'gateway')
+    assert.equal(gateway?.inGraceVnd, 134_000)
+    assert.equal(map.rows.reduce((s, r) => s + r.inGraceVnd + r.overdueVnd, 0), map.inGraceVnd + map.overdueVnd)
+  })
+})

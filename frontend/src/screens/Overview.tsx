@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
+  CalendarX,
+  Upload,
   CircleAlert,
   CircleCheck,
   Clock,
@@ -28,7 +30,9 @@ import type {
   OrderSummary,
 } from '@/domain/types'
 import {
+  buildMoneyMap,
   buildWeeklyCashflow,
+  MONEY_HOLDER_LABEL,
   channelDisplayName,
   getOrderDisplayAmount,
   getOverviewOrderKind,
@@ -48,7 +52,7 @@ import { Card, CardContent } from '@/components/ui/card'
 
 export interface OverviewProps {
   merchant: Merchant
-  onNavigate: (target: 'orders' | 'reports') => void
+  onNavigate: (target: 'orders' | 'reports' | 'channels') => void
   onOpenOrder: (orderId: string) => void
 }
 
@@ -404,16 +408,31 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
       : openOrders.filter((order) => getOverviewOrderKind(order) === txFilter)
   const visibleOrders = filteredOrders.slice(0, 6)
 
+  const moneyMap = buildMoneyMap(orders)
+  const overdueParts = formatCompactVndParts(moneyMap.overdueVnd)
+  const overdueOrders = underpaidCount
+  const moneyMapTotal = moneyMap.inGraceVnd + moneyMap.overdueVnd
+
   const sortedChannels = [...dashboard.channels].sort(
     (a, b) => b.gross_vnd - a.gross_vnd,
   )
 
   return (
     <div className="space-y-[14px]">
-      {/* Row 1: 4 KPI cards */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12.5px] text-muted-foreground">
+          Số liệu lấy từ kết quả đối soát của hệ thống. Nạp file mới để cập nhật.
+        </p>
+        <Button variant="outline" size="sm" onClick={() => onNavigate('channels')}>
+          <Upload className="size-3.5" aria-hidden="true" />
+          Nạp file CSV
+        </Button>
+      </div>
+
+      {/* Row 1: 5 thẻ tiền theo BRD SC-1 */}
       <section
         aria-label="Chỉ số tổng quan"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-[14px]"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 xl:gap-[14px]"
       >
         <article
           className={`${CARD_BASE} flex items-start gap-2.5 bg-white p-3.5 min-[1380px]:gap-3 min-[1380px]:p-4`}
@@ -426,7 +445,7 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[13px] font-medium text-[#2c3e37]">
-              Doanh thu ghi nhận
+              Phải nhận
             </h2>
             <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
               <span>{revenueParts.main}</span>
@@ -454,7 +473,7 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[13px] font-medium text-[#2c3e37]">
-              Đã đối soát
+              Đã nhận
             </h2>
             <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
               <span>{reconciledParts.main}</span>
@@ -466,7 +485,40 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
               <span className="font-bold text-[#0a664b]">
                 {reconciledPctLabel}
               </span>
-              <span className="text-[#52635c]">tổng doanh thu</span>
+              <span className="text-[#52635c]">đã khớp với phải nhận</span>
+            </p>
+          </div>
+        </article>
+
+        <article
+          className={`${CARD_BASE} flex items-start gap-2.5 bg-[#fff0f0] p-3.5 min-[1380px]:gap-3 min-[1380px]:p-4`}
+        >
+          <div
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#fcdede] text-[#b91c1c]"
+            aria-hidden="true"
+          >
+            <TriangleAlert className="size-[18px]" strokeWidth={1.9} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[13px] font-medium text-[#2c3e37]">
+              Chênh lệch
+            </h2>
+            <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
+              <span>{actionNeededParts.main}</span>
+              <span className="text-[15px] font-normal text-[#12231d] xl:text-[16px] min-[1380px]:text-[18px]">
+                {actionNeededParts.unit}
+              </span>
+            </p>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[11.5px] leading-snug tabular-nums min-[1380px]:text-[12px]">
+              <span className="font-semibold text-[#b91c1c]">
+                {actionNeededPctLabel}
+              </span>
+              <span className="text-[#6b7a74]" aria-hidden="true">
+                •
+              </span>
+              <span className="text-[#455650]">
+                {intFormatter.format(actionNeededOrders.length)} đơn
+              </span>
             </p>
           </div>
         </article>
@@ -508,37 +560,84 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
         </article>
 
         <article
-          className={`${CARD_BASE} flex items-start gap-2.5 bg-[#fff0f0] p-3.5 min-[1380px]:gap-3 min-[1380px]:p-4`}
+          className={`${CARD_BASE} flex items-start gap-2.5 bg-status-danger-bg p-3.5 min-[1380px]:gap-3 min-[1380px]:p-4`}
         >
           <div
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#fcdede] text-[#b91c1c]"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/70 text-status-danger-fg"
             aria-hidden="true"
           >
-            <TriangleAlert className="size-[18px]" strokeWidth={1.9} />
+            <CalendarX className="size-[18px]" strokeWidth={1.9} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[13px] font-medium text-[#2c3e37]">
-              Cần xử lý
-            </h2>
-            <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
-              <span>{actionNeededParts.main}</span>
-              <span className="text-[15px] font-normal text-[#12231d] xl:text-[16px] min-[1380px]:text-[18px]">
-                {actionNeededParts.unit}
+            <h2 className="text-[13px] font-medium text-foreground">Quá hạn</h2>
+            <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
+              <span>{overdueParts.main}</span>
+              <span className="text-[15px] font-normal xl:text-[16px] min-[1380px]:text-[18px]">
+                {overdueParts.unit}
               </span>
             </p>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[11.5px] leading-snug tabular-nums min-[1380px]:text-[12px]">
-              <span className="font-semibold text-[#b91c1c]">
-                {actionNeededPctLabel}
-              </span>
-              <span className="text-[#6b7a74]" aria-hidden="true">
-                •
-              </span>
-              <span className="text-[#455650]">
-                {intFormatter.format(actionNeededOrders.length)} đơn
-              </span>
+            <p className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground tabular-nums min-[1380px]:text-[12px]">
+              <span className="font-semibold text-status-danger-fg">
+                {intFormatter.format(overdueOrders)} đơn
+              </span>{' '}
+              bên thứ ba chưa trả, đã qua hạn
             </p>
           </div>
         </article>
+      </section>
+
+      {/* Bản đồ tiền theo bên giữ (BRD BR-02) */}
+      <section
+        aria-label="Bản đồ tiền theo bên giữ"
+        className={`${CARD_BASE} bg-white p-4`}
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-[15px] font-semibold text-foreground">Bản đồ tiền</h2>
+          <p className="text-[12px] text-muted-foreground tabular-nums">
+            Tiền chưa về: {formatVnd(moneyMapTotal)} = đang về {formatVnd(moneyMap.inGraceVnd)} + quá hạn{' '}
+            {formatVnd(moneyMap.overdueVnd)}
+          </p>
+        </div>
+        {moneyMap.rows.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Không có khoản nào đang nằm ở bên thứ ba.
+          </p>
+        ) : (
+          <table className="mt-3 w-full text-[13px]">
+            <thead>
+              <tr className="text-left text-[12px] text-muted-foreground">
+                <th scope="col" className="py-1.5 font-medium">Bên đang giữ tiền</th>
+                <th scope="col" className="py-1.5 text-right font-medium">Trong hạn (đang về)</th>
+                <th scope="col" className="py-1.5 text-right font-medium">Quá hạn (cần nhắc)</th>
+                <th scope="col" className="py-1.5 text-right font-medium">Số đơn</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {moneyMap.rows.map((row) => (
+                <tr key={row.holder} className="border-t border-border">
+                  <th scope="row" className="py-2 text-left font-medium text-foreground">
+                    {MONEY_HOLDER_LABEL[row.holder]}
+                  </th>
+                  <td className="py-2 text-right">{formatVnd(row.inGraceVnd)}</td>
+                  <td
+                    className={`py-2 text-right ${row.overdueVnd > 0 ? 'font-semibold text-status-danger-fg' : ''}`}
+                  >
+                    {formatVnd(row.overdueVnd)}
+                  </td>
+                  <td className="py-2 text-right">{intFormatter.format(row.orders)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {moneyMap.customerHeldVnd > 0 && (
+          <p className="mt-3 rounded-lg bg-status-warning-bg px-3 py-2 text-[12.5px] text-status-warning-fg">
+            Tiền của khách cửa hàng đang giữ (thu thừa, chưa hoàn):{' '}
+            <span className="font-semibold tabular-nums">{formatVnd(moneyMap.customerHeldVnd)}</span> ·{' '}
+            {intFormatter.format(moneyMap.customerHeldOrders)} đơn. Khoản này cần trả lại khách, không tính
+            vào tiền chưa về.
+          </p>
+        )}
       </section>
 
       {/* Row 2: Weekly Cashflow (2/3) + Reconciliation Rate Donut (1/3) */}
@@ -987,7 +1086,7 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] font-semibold text-[#12231d]">
-              Doanh thu theo kênh
+              Chỉ số theo kênh
             </h2>
             <button
               type="button"
@@ -1014,12 +1113,13 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
                   channel.gross_vnd > 0 ? Math.max(4, Math.min(100, percent)) : 0
                 const barColor =
                   CHANNEL_BAR_COLORS[index % CHANNEL_BAR_COLORS.length]
+                const channelActionCount = actionNeededOrders.filter(
+                  (order) => order.channel_code === channel.channel_code,
+                ).length
 
                 return (
-                  <li
-                    key={channel.channel_code}
-                    className="flex items-center gap-2"
-                  >
+                  <li key={channel.channel_code} className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
                     <span className="flex min-w-[96px] shrink-0 items-center gap-2">
                       <ChannelBadge channelCode={channel.channel_code} />
                       <span className="text-[13px] font-medium whitespace-nowrap text-[#12231d]">
@@ -1044,6 +1144,22 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
                         }}
                       />
                     </div>
+                    </div>
+                    <p className="pl-[104px] text-[11.5px] text-muted-foreground tabular-nums">
+                      Khớp {formatPercent(channel.match_rate * 100, channel.orders)}
+                      {' · '}Phí thực{' '}
+                      {channel.effective_fee_rate === null
+                        ? 'chưa đủ dữ liệu'
+                        : formatPercent(channel.effective_fee_rate * 100, 1)}
+                      {' · '}Tiền về{' '}
+                      {channel.avg_settlement_days === null
+                        ? 'chưa đủ dữ liệu'
+                        : `sau ${oneDecimalFormatter.format(channel.avg_settlement_days)} ngày`}
+                      {' · '}
+                      <span className={channelActionCount > 0 ? 'font-semibold text-status-danger-fg' : ''}>
+                        {intFormatter.format(channelActionCount)} đơn cần xử lý
+                      </span>
+                    </p>
                   </li>
                 )
               })}
