@@ -3,6 +3,11 @@ import {
   CircleAlert,
   CircleCheck,
   Clock,
+  GitCompareArrows,
+  Hourglass,
+  RotateCcw,
+  TrendingUp,
+  type LucideIcon,
   Eye,
   EyeOff,
   Info,
@@ -26,6 +31,7 @@ import {
 } from '@/domain/cashflowHealth'
 import { formatVnd } from '@/domain/rootCauses'
 import { AiBanner } from '@/components/AiBanner'
+import { DosaMascot, type DosaMood } from '@/components/DosaMascot'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -58,46 +64,168 @@ const LEVEL_META: Record<
 > = {
   stable: {
     label: 'Ổn định',
-    badgeClass: 'border-emerald-300 bg-emerald-100 text-emerald-950',
+    badgeClass: 'bg-status-success-bg text-status-success-fg',
     panelClass: 'border-emerald-200 bg-[#f2fbf7]',
   },
   watch: {
     label: 'Cần theo dõi',
-    badgeClass: 'border-amber-300 bg-amber-100 text-amber-950',
+    badgeClass: 'bg-status-warning-bg text-status-warning-fg',
     panelClass: 'border-amber-200 bg-[#fffaf0]',
   },
   action: {
     label: 'Cần xử lý',
-    badgeClass: 'border-red-300 bg-red-100 text-red-950',
+    badgeClass: 'bg-status-danger-bg text-status-danger-fg',
     panelClass: 'border-red-200 bg-[#fff3f3]',
   },
   insufficient: {
     label: 'Chưa đủ dữ liệu',
-    badgeClass: 'border-[#cbd5d1] bg-[#f1f5f3] text-[#455650]',
+    badgeClass: 'bg-muted text-muted-foreground',
     panelClass: 'border-[#dce6e1] bg-[#f8fcfa]',
   },
+}
+
+const LEVEL_DOT: Record<HealthLevel, string> = {
+  stable: 'bg-status-success-fg',
+  watch: 'bg-amber-500',
+  action: 'bg-status-danger-dot',
+  insufficient: 'bg-muted-foreground',
 }
 
 export function HealthLevelBadge({ level }: { level: HealthLevel }) {
   const meta = LEVEL_META[level]
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${meta.badgeClass}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${meta.badgeClass}`}
     >
-      {level === 'stable' && (
-        <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" />
-      )}
-      {level === 'watch' && (
-        <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
-      )}
-      {level === 'action' && (
-        <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
-      )}
-      {level === 'insufficient' && (
-        <Info className="size-3.5 shrink-0" aria-hidden="true" />
-      )}
-      <span>{meta.label}</span>
+      <span className={`size-1.5 rounded-full ${LEVEL_DOT[level]}`} aria-hidden="true" />
+      {meta.label}
     </span>
+  )
+}
+
+const LEVEL_MOOD: Record<HealthLevel, DosaMood> = {
+  stable: 'done',
+  watch: 'analyze',
+  action: 'warn',
+  insufficient: 'think',
+}
+
+const LEVEL_ACCENT: Record<HealthLevel, string> = {
+  stable: 'before:bg-status-success-fg',
+  watch: 'before:bg-amber-400',
+  action: 'before:bg-status-danger-dot',
+  insufficient: 'before:bg-muted-foreground',
+}
+
+const ZONE_CLASS: Record<'stable' | 'watch' | 'action', string> = {
+  stable: 'bg-brand-mint',
+  watch: 'bg-amber-200',
+  action: 'bg-red-200',
+}
+
+// Thanh ngưỡng: vùng màu theo ngưỡng đề xuất, chấm là giá trị hiện tại (ngoài thang thì kẹp ở mép).
+function ThresholdMeter({
+  value,
+  min,
+  max,
+  zones,
+  format,
+}: {
+  value: number
+  min: number
+  max: number
+  zones: { to: number; tone: 'stable' | 'watch' | 'action' }[]
+  format: (n: number) => string
+}) {
+  const span = max - min
+  const at = (n: number) => Math.max(0, Math.min(1, (n - min) / span)) * 100
+  let from = min
+  return (
+    <div aria-hidden="true">
+      <div className="relative h-1.5">
+        <div className="flex h-full gap-[2px] overflow-hidden rounded-full">
+          {zones.map((zone) => {
+            const width = ((zone.to - from) / span) * 100
+            from = zone.to
+            return <div key={zone.to} className={ZONE_CLASS[zone.tone]} style={{ width: `${width}%` }} />
+          })}
+        </div>
+        <span
+          className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-brand-deep shadow"
+          style={{ left: `${at(value)}%` }}
+        />
+      </div>
+      <div className="relative mt-1.5 h-3 text-[10px] text-muted-foreground tabular-nums">
+        {[min, ...zones.map((z) => z.to)].map((t, i, all) => (
+          <span
+            key={t}
+            className={`absolute ${i === 0 ? '' : i === all.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}`}
+            style={{ left: `${at(t)}%` }}
+          >
+            {format(t)}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function MetricCard({
+  icon: Icon,
+  code,
+  title,
+  value,
+  level,
+  tag,
+  meter,
+  rows,
+  footnote,
+}: {
+  icon: LucideIcon
+  code: string
+  title: string
+  value: string
+  level?: HealthLevel
+  tag?: React.ReactNode
+  meter?: React.ReactNode
+  rows: [label: string, value: string, emphasis?: boolean][]
+  footnote: string
+}) {
+  return (
+    <article className={`${CARD_SURFACE} flex flex-col gap-3 p-4`}>
+      <div className="flex items-center gap-2.5">
+        <span
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-status-success-bg text-brand"
+          aria-hidden="true"
+        >
+          <Icon className="size-[18px]" strokeWidth={2} />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-sm leading-tight font-semibold text-foreground">{title}</h3>
+          <p className="text-[11px] text-muted-foreground">Chỉ số {code}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[26px] leading-none font-bold tracking-tight text-foreground tabular-nums">
+          {value}
+        </p>
+        {level ? <HealthLevelBadge level={level} /> : tag}
+      </div>
+      {meter}
+      <dl className="space-y-1.5 border-t border-dashed border-border pt-3 text-[12.5px]">
+        {rows.map(([label, val, emphasis]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd
+              className={`text-right font-semibold tabular-nums ${emphasis ? 'text-status-danger-fg' : 'text-foreground'}`}
+            >
+              {val}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-auto text-[11px] leading-snug text-muted-foreground">{footnote}</p>
+    </article>
   )
 }
 
@@ -333,220 +461,168 @@ export function CashflowHealth({
 
       {!loading && !notFound && !error && dashboard && totalOrders > 0 && (
         <>
-          {/* Overall Rating Card */}
+          {/* Xếp hạng chung */}
           <section
             aria-label="Xếp hạng sức khỏe dòng tiền chung"
-            className={`${CARD_SURFACE} border p-4 ${LEVEL_META[overallLevel].panelClass}`}
+            className={`${CARD_SURFACE} relative flex flex-col gap-4 overflow-hidden p-4 pl-5 before:absolute before:inset-y-0 before:left-0 before:w-1 sm:flex-row sm:items-start sm:p-5 sm:pl-6 ${LEVEL_ACCENT[overallLevel]}`}
           >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <p className="text-xs font-semibold tracking-wide text-[#52635c] uppercase">
-                  Xếp hạng chung (mức xấu nhất trong CS2, CS3a, CS3b)
+            <div className="flex min-w-0 flex-1 gap-3.5">
+              <DosaMascot mood={LEVEL_MOOD[overallLevel]} className="hidden aspect-[166/92] w-[84px] sm:inline-block" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  Xếp hạng chung
                 </p>
-                <div className="flex flex-wrap items-center gap-2.5">
+                <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <HealthLevelBadge level={overallLevel} />
-                  <span className="text-sm font-semibold text-[#12231d] tabular-nums">
-                    Đánh giá trên {intFormatter.format(totalOrders)} đơn
+                  <span className="text-sm text-muted-foreground tabular-nums">
+                    trên {intFormatter.format(totalOrders)} đơn · lấy mức xấu nhất của 3 chỉ số
+                    chính
                   </span>
-                </div>
+                </p>
+                <ul className="mt-2.5 space-y-1 text-sm text-foreground">
+                  {overallReason
+                    .split(';')
+                    .map((part) => part.trim())
+                    .filter(Boolean)
+                    .map((part) => (
+                      <li key={part} className="flex gap-2">
+                        <span
+                          className="mt-[7px] size-1.5 shrink-0 rounded-full bg-brand"
+                          aria-hidden="true"
+                        />
+                        <span>{part}</span>
+                      </li>
+                    ))}
+                </ul>
+                <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Info className="size-3.5 shrink-0" aria-hidden="true" />
+                  Ngưỡng là tham số đề xuất, chờ VPBank xác nhận. Không phải điểm tín dụng.
+                </p>
               </div>
-
-              <Button
-                type="button"
-                aria-expanded={showPreview}
-                aria-controls={
-                  showPreview ? 'vpbank-summary-preview' : undefined
-                }
-                onClick={() =>
-                  setPreviewMerchantId((prev) =>
-                    prev === merchant.merchant_id ? null : merchant.merchant_id,
-                  )
-                }
-                className="rounded-full bg-[#0e7a5a] px-4 text-white hover:bg-[#0a5a43]"
-              >
-                {showPreview ? (
-                  <EyeOff className="size-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="size-4" aria-hidden="true" />
-                )}
-                Xem trước bản tóm tắt gửi VPBank
-              </Button>
             </div>
-
-            <p className="mt-2 text-sm leading-relaxed text-[#12231d]">
-              <strong className="font-semibold">Lý do:</strong> {overallReason}.
-            </p>
-
-            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#455650]">
-              <Info className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                Ngưỡng là tham số đề xuất, chờ VPBank xác nhận. Không phải điểm
-                tín dụng.
-              </span>
-            </p>
+            <Button
+              type="button"
+              aria-expanded={showPreview}
+              aria-controls={showPreview ? 'vpbank-summary-preview' : undefined}
+              onClick={() =>
+                setPreviewMerchantId((prev) =>
+                  prev === merchant.merchant_id ? null : merchant.merchant_id,
+                )
+              }
+              className="shrink-0 rounded-full bg-brand px-4 text-white hover:bg-brand-dark"
+            >
+              {showPreview ? (
+                <EyeOff className="size-4" aria-hidden="true" />
+              ) : (
+                <Eye className="size-4" aria-hidden="true" />
+              )}
+              Xem trước bản gửi VPBank
+            </Button>
           </section>
 
-          {/* Fixed BRD Note whenever CS3a > 0 */}
           {overpaidOrders.length > 0 && (
-            <Alert
-              role="note"
-              className="border-red-300 bg-[#fff3f3] text-red-950"
-            >
-              <CircleAlert className="text-red-700" aria-hidden="true" />
+            <Alert role="note" className="border-red-200 bg-status-danger-bg text-red-950">
+              <CircleAlert className="text-status-danger-fg" aria-hidden="true" />
               <AlertDescription className="text-sm text-red-950">
                 <p>
-                  <span className="font-semibold">
-                    Ưu tiên #1 · Có khoản thu thừa (CS3a &gt; 0):
-                  </span>{' '}
+                  <span className="font-semibold">Ưu tiên #1 · Có khoản thu thừa:</span>{' '}
                   {BRD_OVERPAID_FIXED_NOTE}
                 </p>
               </AlertDescription>
             </Alert>
           )}
 
-          {/* Core CS Metric Cards: CS2, CS3a, CS3b, CS5 */}
           <section
             aria-label="Các chỉ số sức khỏe dòng tiền"
             className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4"
           >
-            {/* CS2 */}
-            <article className={`${CARD_SURFACE} flex flex-col gap-2 p-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-[#52635c]">
-                    CS2 · Tỷ lệ thực thu / kỳ vọng
-                  </p>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
-                    <p className="text-2xl font-bold text-[#12231d]">
-                      {cs2Ratio !== null
-                        ? percentFormatter.format(cs2Ratio)
-                        : 'Chưa đủ dữ liệu'}
-                    </p>
-                    <span className="text-xs font-semibold text-[#9a4a0c]">
-                      Quá hạn: {formatVnd(overdueExposureVnd)}
-                    </span>
-                  </div>
-                </div>
-                <HealthLevelBadge level={cs2Level} />
-              </div>
-              <p className="text-xs text-[#52635c] tabular-nums">
-                Kỳ vọng đến hạn (không gồm IN_TRANSIT):{' '}
-                <strong className="text-[#12231d]">
-                  {formatVnd(cs2ExpectedVnd)}
-                </strong>{' '}
-                · Sai lệch dương quá hạn:{' '}
-                <strong className="text-[#12231d]">
-                  {formatVnd(overdueExposureVnd)}
-                </strong>
-                .
-              </p>
-              <p className="mt-auto text-[11px] text-[#6b7a74]">
-                Ngưỡng đề xuất: ≥ 98% Ổn định · 95%–98% Cần theo dõi · &lt; 95%
-                Cần xử lý
-              </p>
-            </article>
-
-            {/* CS3a */}
-            <article className={`${CARD_SURFACE} flex flex-col gap-2 p-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-[#52635c]">
-                    CS3a (R2) · Đơn thu thừa của khách
-                  </p>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
-                    <p className="text-2xl font-bold text-[#12231d]">
-                      {cs3aRatio !== null
-                        ? percentFormatter.format(cs3aRatio)
-                        : 'Chưa đủ dữ liệu'}
-                    </p>
-                    <span className="text-xs font-semibold text-[#b42318]">
-                      {formatVnd(overpaidVnd)}
-                    </span>
-                  </div>
-                </div>
-                <HealthLevelBadge level={cs3aLevel} />
-              </div>
-              <p className="text-xs text-[#52635c] tabular-nums">
-                <strong className="text-[#12231d]">
-                  {intFormatter.format(overpaidOrders.length)} /{' '}
-                  {intFormatter.format(totalOrders)}
-                </strong>{' '}
-                đơn thu thừa · Tổng tiền cần hoàn khách:{' '}
-                <strong className="text-[#b42318]">
-                  {formatVnd(overpaidVnd)}
-                </strong>
-                .
-              </p>
-              <p className="mt-auto text-[11px] text-[#6b7a74]">
-                Ngưỡng đề xuất: 0% Ổn định · &gt; 0% Cần xử lý (Ưu tiên #1)
-              </p>
-            </article>
-
-            {/* CS3b */}
-            <article className={`${CARD_SURFACE} flex flex-col gap-2 p-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-[#52635c]">
-                    CS3b (R3) · Đơn sai lệch khác
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-[#12231d] tabular-nums">
-                    {cs3bRatio !== null
-                      ? percentFormatter.format(cs3bRatio)
-                      : 'Chưa đủ dữ liệu'}
-                  </p>
-                </div>
-                <HealthLevelBadge level={cs3bLevel} />
-              </div>
-              <p className="text-xs text-[#52635c] tabular-nums">
-                <strong className="text-[#12231d]">
-                  {intFormatter.format(cs3bCount)} /{' '}
-                  {intFormatter.format(totalOrders)}
-                </strong>{' '}
-                đơn sai lệch mở (trừ thu thừa) · Giá trị sai lệch theo kênh:{' '}
-                <strong className="text-[#9a4a0c]">
-                  {formatVnd(cs3bExposureVnd)}
-                </strong>
-                .
-              </p>
-              <p className="mt-auto text-[11px] text-[#6b7a74]">
-                Ngưỡng đề xuất: ≤ 2% Ổn định · &gt; 2%–5% Cần theo dõi · &gt; 5%
-                Cần xử lý
-              </p>
-            </article>
-
-            {/* CS5 */}
-            <article className={`${CARD_SURFACE} flex flex-col gap-2 bg-[#fffdf8] p-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-[#52635c]">
-                    CS5 · Tiền đang về trong hạn
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-[#12231d] tabular-nums">
-                    {formatVnd(cs5InTransitVnd)}
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f3d19c] bg-[#fff5e4] px-2.5 py-0.5 text-xs font-semibold text-[#9a4a0c]">
-                  <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-                  Chỉ hiển thị
+            <MetricCard
+              icon={TrendingUp}
+              code="CS2"
+              title="Thực thu so với kỳ vọng"
+              value={cs2Ratio !== null ? percentFormatter.format(cs2Ratio) : 'Chưa đủ dữ liệu'}
+              level={cs2Level}
+              meter={
+                cs2Ratio !== null ? (
+                  <ThresholdMeter
+                    value={cs2Ratio}
+                    min={0.9}
+                    max={1}
+                    zones={[
+                      { to: 0.95, tone: 'action' },
+                      { to: 0.98, tone: 'watch' },
+                      { to: 1, tone: 'stable' },
+                    ]}
+                    format={(n) => `${Math.round(n * 100)}%`}
+                  />
+                ) : null
+              }
+              rows={[
+                ['Kỳ vọng đến hạn', formatVnd(cs2ExpectedVnd)],
+                ['Quá hạn chưa về', formatVnd(overdueExposureVnd), overdueExposureVnd > 0],
+              ]}
+              footnote="Ổn định từ 98% · dưới 95% là cần xử lý. Không tính tiền đang về trong hạn."
+            />
+            <MetricCard
+              icon={RotateCcw}
+              code="CS3a"
+              title="Tiền thu thừa của khách"
+              value={cs3aRatio !== null ? percentFormatter.format(cs3aRatio) : 'Chưa đủ dữ liệu'}
+              level={cs3aLevel}
+              rows={[
+                ['Số đơn thu thừa', `${intFormatter.format(overpaidOrders.length)} / ${intFormatter.format(totalOrders)}`],
+                ['Cần hoàn khách', formatVnd(overpaidVnd), overpaidVnd > 0],
+              ]}
+              footnote="Ổn định khi bằng 0%. Có bất kỳ khoản nào là ưu tiên #1."
+            />
+            <MetricCard
+              icon={GitCompareArrows}
+              code="CS3b"
+              title="Đơn sai lệch khác"
+              value={cs3bRatio !== null ? percentFormatter.format(cs3bRatio) : 'Chưa đủ dữ liệu'}
+              level={cs3bLevel}
+              meter={
+                cs3bRatio !== null ? (
+                  <ThresholdMeter
+                    value={cs3bRatio}
+                    min={0}
+                    max={0.1}
+                    zones={[
+                      { to: 0.02, tone: 'stable' },
+                      { to: 0.05, tone: 'watch' },
+                      { to: 0.1, tone: 'action' },
+                    ]}
+                    format={(n) => (n >= 0.1 ? '10%+' : `${Math.round(n * 100)}%`)}
+                  />
+                ) : null
+              }
+              rows={[
+                ['Số đơn sai lệch', `${intFormatter.format(cs3bCount)} / ${intFormatter.format(totalOrders)}`],
+                ['Giá trị sai lệch', formatVnd(cs3bExposureVnd), cs3bExposureVnd > 0],
+              ]}
+              footnote="Ổn định đến 2% · trên 5% là cần xử lý. Không gồm đơn thu thừa."
+            />
+            <MetricCard
+              icon={Hourglass}
+              code="CS5"
+              title="Tiền đang về trong hạn"
+              value={formatVnd(cs5InTransitVnd)}
+              tag={
+                <span className="inline-flex items-center gap-1 rounded-full bg-status-info-bg px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-status-info-fg">
+                  <Clock className="size-3" aria-hidden="true" />
+                  Chỉ để theo dõi
                 </span>
-              </div>
-              <p className="text-xs text-[#52635c] tabular-nums">
-                <strong className="text-[#12231d]">
-                  {intFormatter.format(inTransitOrders.length)}
-                </strong>{' '}
-                đơn <span className="font-mono">IN_TRANSIT</span> đang trong hạn
-                quyết toán của kênh — không phải tiền mất và không bị tính là
-                quá hạn.
-              </p>
-              <p className="mt-auto text-[11px] text-[#6b7a74]">
-                Bổ sung: CS1 đã khớp {formatVnd(cs1MatchedVnd)} · CS4 kênh lớn
-                nhất {topChannelCode} ({percentFormatter.format(topChannelShare)}
-                {codChannelShare !== null
-                  ? ` · COD ${percentFormatter.format(codChannelShare)}`
-                  : ''}
-                , chỉ hiển thị)
-              </p>
-            </article>
+              }
+              rows={[
+                ['Số đơn đang về', intFormatter.format(inTransitOrders.length)],
+                ['Đã khớp (CS1)', formatVnd(cs1MatchedVnd)],
+                [
+                  'Kênh lớn nhất (CS4)',
+                  `${topChannelCode} ${percentFormatter.format(topChannelShare)}${codChannelShare !== null ? ` · COD ${percentFormatter.format(codChannelShare)}` : ''}`,
+                ],
+              ]}
+              footnote="Tiền còn trong hạn quyết toán: không phải tiền mất, không tính là quá hạn."
+            />
           </section>
 
           {/* Preview Panel: Bản tóm tắt gửi VPBank (F-14) */}
