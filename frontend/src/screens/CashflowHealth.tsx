@@ -262,29 +262,19 @@ export function CashflowHealth({
   }
 
   return (
-    <div className="space-y-4">
-      {!revenueRepo.isLiveMode() && (
-        <Alert
-          role="note"
-          className="border-surface-border-hover bg-surface-hover text-brand-dark"
-        >
-          <Info className="text-brand" aria-hidden="true" />
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-brand-dark">
-            <span>Bản xem trước mô phỏng sức khỏe dòng tiền &amp; chia sẻ VPBank</span>
-            <Badge
-              variant="outline"
-              className="border-brand/30 bg-card text-brand-dark"
-            >
-              Mô phỏng
-            </Badge>
-          </AlertDescription>
-        </Alert>
-      )}
-
+    <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-ink">
+          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight text-ink">
             Sức khỏe Dòng tiền
+            {!revenueRepo.isLiveMode() && (
+              <Badge
+                variant="outline"
+                className="border-brand/30 bg-card text-brand-dark"
+              >
+                Mô phỏng
+              </Badge>
+            )}
           </h2>
           <p className="mt-0.5 text-sm text-ink-muted">
             Đánh giá dòng tiền đã đối soát cho {merchant.trade_name} (
@@ -346,7 +336,7 @@ export function CashflowHealth({
           {/* Overall Rating Card */}
           <section
             aria-label="Xếp hạng sức khỏe dòng tiền chung"
-            className={`${CARD_SURFACE} border p-4 sm:p-5 ${LEVEL_META[overallLevel].panelClass}`}
+            className={`${CARD_SURFACE} border p-4 ${LEVEL_META[overallLevel].panelClass}`}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
@@ -383,11 +373,11 @@ export function CashflowHealth({
               </Button>
             </div>
 
-            <p className="mt-3 text-sm leading-relaxed text-[#12231d]">
+            <p className="mt-2 text-sm leading-relaxed text-[#12231d]">
               <strong className="font-semibold">Lý do:</strong> {overallReason}.
             </p>
 
-            <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-[#455650]">
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#455650]">
               <Info className="size-3.5 shrink-0" aria-hidden="true" />
               <span>
                 Ngưỡng là tham số đề xuất, chờ VPBank xác nhận. Không phải điểm
@@ -403,11 +393,13 @@ export function CashflowHealth({
               className="border-red-300 bg-[#fff3f3] text-red-950"
             >
               <CircleAlert className="text-red-700" aria-hidden="true" />
-              <AlertDescription className="space-y-1 text-sm text-red-950">
-                <p className="font-semibold">
-                  Lưu ý cố định về khoản thu thừa (CS3a &gt; 0 · Ưu tiên #1):
+              <AlertDescription className="text-sm text-red-950">
+                <p>
+                  <span className="font-semibold">
+                    Ưu tiên #1 · Có khoản thu thừa (CS3a &gt; 0):
+                  </span>{' '}
+                  {BRD_OVERPAID_FIXED_NOTE}
                 </p>
-                <p>{BRD_OVERPAID_FIXED_NOTE}</p>
               </AlertDescription>
             </Alert>
           )}
@@ -415,10 +407,10 @@ export function CashflowHealth({
           {/* Core CS Metric Cards: CS2, CS3a, CS3b, CS5 */}
           <section
             aria-label="Các chỉ số sức khỏe dòng tiền"
-            className="grid grid-cols-1 gap-3 md:grid-cols-2"
+            className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4"
           >
             {/* CS2 */}
-            <article className={`${CARD_SURFACE} space-y-2.5 p-4`}>
+            <article className={`${CARD_SURFACE} flex flex-col gap-2 p-4`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold text-[#52635c]">
@@ -448,14 +440,14 @@ export function CashflowHealth({
                 </strong>
                 .
               </p>
-              <p className="text-[11px] text-[#6b7a74]">
+              <p className="mt-auto text-[11px] text-[#6b7a74]">
                 Ngưỡng đề xuất: ≥ 98% Ổn định · 95%–98% Cần theo dõi · &lt; 95%
                 Cần xử lý
               </p>
             </article>
 
             {/* CS3a */}
-            <article className={`${CARD_SURFACE} space-y-2.5 p-4`}>
+            <article className={`${CARD_SURFACE} flex flex-col gap-2 p-4`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold text-[#52635c]">
@@ -485,13 +477,13 @@ export function CashflowHealth({
                 </strong>
                 .
               </p>
-              <p className="text-[11px] text-[#6b7a74]">
+              <p className="mt-auto text-[11px] text-[#6b7a74]">
                 Ngưỡng đề xuất: 0% Ổn định · &gt; 0% Cần xử lý (Ưu tiên #1)
               </p>
             </article>
 
             {/* CS3b */}
-            <article className={`${CARD_SURFACE} space-y-2.5 p-4`}>
+            <article className={`${CARD_SURFACE} flex flex-col gap-2 p-4`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold text-[#52635c]">
@@ -516,14 +508,14 @@ export function CashflowHealth({
                 </strong>
                 .
               </p>
-              <p className="text-[11px] text-[#6b7a74]">
+              <p className="mt-auto text-[11px] text-[#6b7a74]">
                 Ngưỡng đề xuất: ≤ 2% Ổn định · &gt; 2%–5% Cần theo dõi · &gt; 5%
                 Cần xử lý
               </p>
             </article>
 
             {/* CS5 */}
-            <article className={`${CARD_SURFACE} space-y-2.5 bg-[#fffdf8] p-4`}>
+            <article className={`${CARD_SURFACE} flex flex-col gap-2 bg-[#fffdf8] p-4`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold text-[#52635c]">
@@ -546,7 +538,7 @@ export function CashflowHealth({
                 quyết toán của kênh — không phải tiền mất và không bị tính là
                 quá hạn.
               </p>
-              <p className="text-[11px] text-[#6b7a74]">
+              <p className="mt-auto text-[11px] text-[#6b7a74]">
                 Bổ sung: CS1 đã khớp {formatVnd(cs1MatchedVnd)} · CS4 kênh lớn
                 nhất {topChannelCode} ({percentFormatter.format(topChannelShare)}
                 {codChannelShare !== null
