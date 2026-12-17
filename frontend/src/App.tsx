@@ -8,7 +8,10 @@ import {
   CircleDollarSign,
   FileText,
   House,
+  Landmark,
+  Route,
   Settings,
+  ShieldCheck,
   SquareCheck,
   SquareCheckBig,
   type LucideIcon,
@@ -32,6 +35,9 @@ import { AuditConsent } from './screens/AuditConsent.tsx'
 import { CashflowHealth } from './screens/CashflowHealth.tsx'
 import { ImportData } from './screens/ImportData.tsx'
 import { PeriodReport } from './screens/PeriodReport.tsx'
+import { ApprovalQueue } from './screens/ApprovalQueue.tsx'
+import { ChannelAdvice } from './screens/ChannelAdvice.tsx'
+import { RmView } from './screens/RmView.tsx'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -53,8 +59,11 @@ type NavId =
   | 'cashflow'
   | 'reports'
   | 'tasks'
+  | 'approvals'
+  | 'channelAdvice'
   | 'documents'
   | 'channels'
+  | 'rm'
 
 interface NavItem {
   id: NavId
@@ -68,8 +77,11 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: 'cashflow', label: 'Dòng tiền', icon: CircleDollarSign },
   { id: 'reports', label: 'Báo cáo & phân tích', icon: ChartColumn },
   { id: 'tasks', label: 'Yêu cầu xử lý', icon: SquareCheckBig },
-  { id: 'documents', label: 'Hồ sơ & chứng từ', icon: FileText },
+  { id: 'approvals', label: 'Hàng chờ duyệt', icon: ShieldCheck },
+  { id: 'channelAdvice', label: 'Đề xuất kênh', icon: Route },
+  { id: 'documents', label: 'Hồ sơ & đồng ý', icon: FileText },
   { id: 'channels', label: 'Nạp dữ liệu', icon: Settings },
+  { id: 'rm', label: 'Góc nhìn RM', icon: Landmark },
 ]
 
 const isPinned = (m: Merchant) =>
@@ -257,18 +269,14 @@ function App() {
 
           {/* Brand Logo */}
           <div className="relative z-10 flex items-center gap-2.5 px-4 pt-3.5 pb-2.5 lg:px-4 lg:pt-5 lg:pb-5">
-            <svg
-              viewBox="0 0 28 28"
-              className="size-7 shrink-0 text-white"
-              aria-hidden="true"
-            >
-              <path
-                fill="currentColor"
-                d="M5 4.5h9.2c5.3 0 9.3 3.9 9.3 9.5s-4 9.5-9.3 9.5H5v-4.2h9c2.9 0 5-2.1 5-5.3s-2.1-5.3-5-5.3H9.3v4.4H5V4.5Zm0 10.6h6.4l-2.4 3.4H5v-3.4Z"
+            <span className="flex h-10 items-center rounded-[12px] bg-white px-3 shadow-sm">
+              <img
+                src="/brand/logo.png"
+                alt="DOSANA"
+                width={964}
+                height={207}
+                className="h-6 w-auto"
               />
-            </svg>
-            <span className="text-[18px] font-bold tracking-[0.07em] text-white">
-              DOSANA
             </span>
           </div>
 
@@ -615,6 +623,17 @@ function App() {
                 {activeNav === 'channels' && (
                   <ImportData key={selectedMerchant.merchant_id} merchant={selectedMerchant} />
                 )}
+                {activeNav === 'approvals' && (
+                  <ApprovalQueue key={selectedMerchant.merchant_id} merchant={selectedMerchant} />
+                )}
+                {activeNav === 'channelAdvice' && (
+                  <ChannelAdvice
+                    key={selectedMerchant.merchant_id}
+                    merchant={selectedMerchant}
+                    onOpenConsent={() => handleNavigate('documents')}
+                  />
+                )}
+                {activeNav === 'rm' && <RmView merchants={merchants} />}
               </>
             )}
           </main>

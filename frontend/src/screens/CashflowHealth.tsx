@@ -78,7 +78,7 @@ const LEVEL_META: Record<
   },
 }
 
-function HealthLevelBadge({ level }: { level: HealthLevel }) {
+export function HealthLevelBadge({ level }: { level: HealthLevel }) {
   const meta = LEVEL_META[level]
   return (
     <span

@@ -82,7 +82,9 @@ Layer 3: Component Tokens   (.dosana-sidebar, .dosana-shell, .dosana-card, <Stat
 ## 3. Typography & Định dạng số liệu
 
 - **Font chữ:**
-  - Sans / Heading: `'Onest Variable', system-ui, sans-serif` (tải local qua `@fontsource-variable/onest`, hỗ trợ đầy đủ dấu tiếng Việt).
+  - Sans / Heading / UI: `'Be Vietnam Pro'` (tải local qua `@fontsource/be-vietnam-pro`) theo Brand Identity v1.0.
+  - Bảng - Sans / Heading: `'Onest Variable', system-ui, sans-serif` (tải local qua `@fontsource-variable/onest`, hỗ trợ đầy đủ dấu tiếng Việt). số liệu: `'Inter Variable'` (`@fontsource-variable/inter`), tự áp cho `.tabular-nums` và `[data-slot=table]`.
+  - Logo, app icon, mascot DOSA: `frontend/public/brand/`; dùng `<DosaMascot mood=... />` cho trạng thái chào, suy nghĩ, phân tích, cảnh báo, hoàn thành, đề xuất, bảo vệ, chờ.
   - Monospace: `ui-monospace, SFMono-Regular, Consolas, monospace` — chỉ dùng cho mã định danh (`ORD-00047`, `MCH-018`, `record_id`).
 
 | Vai trò | Size / Leading | Weight | Class khuyến nghị |

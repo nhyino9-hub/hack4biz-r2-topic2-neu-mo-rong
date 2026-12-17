@@ -15,7 +15,7 @@ export interface StorageLike {
   setItem(key: string, value: string): void
 }
 
-function defaultBrowserStorage(): StorageLike | null {
+export function defaultBrowserStorage(): StorageLike | null {
   const g = globalThis as {
     localStorage?: StorageLike
     window?: { localStorage?: StorageLike }

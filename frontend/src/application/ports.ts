@@ -1,4 +1,12 @@
+import type { CashflowHealthMetrics } from '../domain/cashflowHealth.ts'
+import type { ChannelAdvice } from '../domain/channelScoring.ts'
 import type {
+  ActionProposal,
+  ApprovalDecisionRequest,
+  ConsultRequest,
+  ConsultStatus,
+  CreateProposalRequest,
+  RejectDecisionRequest,
   AuditLogEntry,
   ConsentState,
   DraftOption,
@@ -45,6 +53,30 @@ export interface AiAdvisorService {
     signal?: AbortSignal,
   ): Promise<string>
   getVpbankSuggestion(order: OrderDetail): VpbankSuggestionData | null
+  /** SC-5: AI giải thích kết quả chấm kênh, chỉ dùng số luật đã tính. */
+  explainChannelAdvice(
+    advice: readonly ChannelAdvice[],
+    signal?: AbortSignal,
+  ): Promise<string[]>
+  /** SC-7: tóm tắt ba ý sức khỏe dòng tiền cho RM (không phải điểm tín dụng). */
+  summarizeCashflow(
+    metrics: CashflowHealthMetrics,
+    signal?: AbortSignal,
+  ): Promise<string[]>
+}
+
+/** SC-4: đề xuất xử lý và phê duyệt Maker–Checker (API_SPEC Nhóm B). */
+export interface ProposalRepository {
+  list(merchantId: string, signal?: AbortSignal): Promise<ActionProposal[]>
+  create(orderId: string, request: CreateProposalRequest): Promise<ActionProposal>
+  approve(actionId: string, request: ApprovalDecisionRequest): Promise<ActionProposal>
+  reject(actionId: string, request: RejectDecisionRequest): Promise<ActionProposal>
+}
+
+/** SC-7: yêu cầu kết nối tư vấn (mô phỏng, chưa có API). */
+export interface ConsultRequestStore {
+  get(merchantId: string): ConsultRequest | null
+  advance(merchantId: string, status: ConsultStatus, actor: string): ConsultRequest
 }
 
 export interface ConsentStorage {

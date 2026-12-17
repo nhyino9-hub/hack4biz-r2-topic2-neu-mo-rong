@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react'
 import type {
   AiAdvisorService,
   ConsentStorage,
+  ConsultRequestStore,
+  ProposalRepository,
   RevenueRepository,
 } from '../application/ports.ts'
 import { createDefaultAppServices, type AppServices } from './container.ts'
@@ -24,4 +26,12 @@ export function useAiAdvisor(): AiAdvisorService {
 
 export function useConsentStorage(): ConsentStorage {
   return useAppServices().consentStorage
+}
+
+export function useProposalRepository(): ProposalRepository {
+  return useAppServices().proposalRepository
+}
+
+export function useConsultRequests(): ConsultRequestStore {
+  return useAppServices().consultRequests
 }

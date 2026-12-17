@@ -166,3 +166,63 @@ export interface VpbankSuggestionData {
   settlementTimeText: string
   sourceText: string
 }
+
+// ---- SC-4 Hàng chờ duyệt (khớp ActionProposalResponse trong docs/specs/API_SPEC.md) ----
+export type ProposalActionType = 'claim' | 'refund' | 'journal' | 'investigate'
+
+export type ProposalStatus =
+  | 'PROPOSED'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+
+export interface ActionProposal {
+  action_id: string
+  order_id: string
+  merchant_id: string
+  root_cause_code: string
+  action_type: ProposalActionType
+  amount_vnd: number
+  owner_team: string
+  approval_level: 1 | 2
+  changes_books: boolean
+  status: ProposalStatus
+  maker_name: string
+  note: string | null
+  draft_content: string | null
+  approver_1_name: string | null
+  approver_1_at: string | null
+  approver_2_name: string | null
+  approver_2_at: string | null
+  rejected_by: string | null
+  rejection_reason: string | null
+  source_record_ids: string[]
+  created_at: string
+}
+
+export interface CreateProposalRequest {
+  maker_name: string
+  action_type: ProposalActionType
+  note: string | null
+  draft_content: string | null
+}
+
+export interface ApprovalDecisionRequest {
+  approver_name: string
+  note: string | null
+}
+
+export interface RejectDecisionRequest {
+  approver_name: string
+  reason: string
+}
+
+// ---- SC-7 Yêu cầu kết nối tư vấn (mô phỏng) ----
+export type ConsultStatus = 'SENT' | 'RECEIVED' | 'CONTACTED'
+
+export interface ConsultRequest {
+  merchant_id: string
+  status: ConsultStatus
+  requested_by: string
+  history: { status: ConsultStatus; actor: string; at: string }[]
+}

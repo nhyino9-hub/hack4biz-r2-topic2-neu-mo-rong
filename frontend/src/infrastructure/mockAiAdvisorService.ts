@@ -2,6 +2,9 @@ import type { AiAdvisorService } from '../application/ports.ts'
 import { requiresSecondApprover } from '../domain/approval.ts'
 import { ownerTeamLabel } from '../domain/ownerTeams.ts'
 import { formatVnd, rootCauseName } from '../domain/rootCauses.ts'
+import type { CashflowHealthMetrics } from '../domain/cashflowHealth.ts'
+import { VERDICT_LABEL, type ChannelAdvice } from '../domain/channelScoring.ts'
+import { channelDisplayName } from '../domain/overviewMetrics.ts'
 import type {
   DraftOption,
   DraftType,
@@ -439,5 +442,34 @@ export class MockAiAdvisorService implements AiAdvisorService {
       settlementTimeText: VPBANK_CONFIRM_TEXT,
       sourceText: VPBANK_SOURCE_FOOTER,
     }
+  }
+
+  async explainChannelAdvice(
+    advice: readonly ChannelAdvice[],
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    await delayWithAbort(this.delayMs, signal)
+    return advice.map((a) => {
+      const missing = a.criteria.filter((c) => c.score === null).length
+      const vp = a.vpbank
+        ? ` Phương án VPBank gần nhất là ${a.vpbank.quote.service}; thời gian tiền về: ${a.vpbank.quote.settlementText}.`
+        : ''
+      return `${channelDisplayName(a.channelCode)}: ${a.totalScore}/100 trên ${a.evidenceWeight}/100 trọng số có bằng chứng (${missing} tiêu chí chưa đủ bằng chứng). Kết luận: ${VERDICT_LABEL[a.verdict]}. ${a.reason}${vp}`
+    })
+  }
+
+  async summarizeCashflow(
+    m: CashflowHealthMetrics,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    await delayWithAbort(this.delayMs, signal)
+    const ratio = m.cs2Ratio === null ? 'chưa đủ dữ liệu' : `${(m.cs2Ratio * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`
+    return [
+      `Tiền thực nhận đã xác minh ${formatVnd(m.cs1MatchedVnd)}; thực thu so với phải nhận đến hạn ${ratio}.`,
+      m.overpaidVnd > 0
+        ? `Có ${m.overpaidOrders.length} đơn thu thừa của khách (${formatVnd(m.overpaidVnd)}) cần hoàn trước.`
+        : `Không có đơn thu thừa; ${m.cs3bCount} khoản sai lệch khác đang mở (${formatVnd(m.cs3bExposureVnd)}).`,
+      `${formatVnd(m.cs5InTransitVnd)} đang về trong hạn — không phải tiền mất. Kênh lớn nhất ${channelDisplayName(m.topChannelCode)} chiếm ${(m.topChannelShare * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}% doanh thu.`,
+    ]
   }
 }

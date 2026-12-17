@@ -1,7 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/onest";
+/* Brand Identity v1.0: Be Vietnam Pro cho tiêu đề/UI, Inter cho bảng và số liệu. */
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -11,7 +16,7 @@
    * ========================================================================= */
   --emerald-950: #064d38;
   --emerald-900: #096248;
-  --emerald-800: #0a5a43;
+  --emerald-800: #00664e; /* Brand: Teal đậm */
   --emerald-700: #0c7455;
   --emerald-600: #0e7a5a;
   --emerald-500: #1f9a72;
@@ -20,6 +25,12 @@
   --emerald-200: #a4e6cb;
   --emerald-100: #d8f3e7;
   --emerald-50: #eef6f2;
+
+  /* Brand Identity v1.0 accents */
+  --brand-green-500: #008c68;
+  --brand-ai-500: #00b5f4;
+  --brand-star-500: #ffc400;
+  --brand-mint-200: #a7f3d0;
 
   --ink-950: #12231d;
   --ink-700: #455650;
@@ -95,8 +106,12 @@
 }
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: 'Onest Variable', system-ui, sans-serif;
+  --font-heading: 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-data: 'Inter Variable', system-ui, sans-serif;
+  --color-brand-star: var(--brand-star-500);
+  --color-brand-ai: var(--brand-ai-500);
+  --color-brand-mint: var(--brand-mint-200);
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 
   /* Brand & Ink */
@@ -230,6 +245,18 @@
     box-shadow:
       0 1px 3px rgb(0 0 0 / 0.04),
       0 12px 32px -16px rgb(16 80 60 / 0.14);
+  }
+  .tabular-nums,
+  [data-slot='table'] {
+    font-family: var(--font-data);
+  }
+  .dosa-sprite {
+    aspect-ratio: 166 / 104; /* cắt bỏ nhãn chữ dưới mỗi ô */
+    background-image: url('/brand/dosa-2d-expressions.png');
+    background-size: 800% auto;
+    background-position-y: 0;
+    background-repeat: no-repeat;
+    mix-blend-mode: multiply;
   }
   .dosana-card {
     border-radius: 16px;

@@ -43,10 +43,11 @@ export async function fetchJson<T>(
   signal?: AbortSignal,
   baseOverride?: string,
   fetchImpl: typeof fetch = fetch,
+  init: RequestInit = {},
 ): Promise<T> {
   const base = baseOverride !== undefined ? baseOverride : getEnvApiBase()
   const url = apiUrl(path, base)
-  const response = await fetchImpl(url, { signal })
+  const response = await fetchImpl(url, { ...init, signal })
 
   if (!response.ok) {
     const detail = await readErrorDetail(response)
