@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1898" height="748" viewBox="0 0 1898 748" role="img" aria-label="Quy trình To-Be của DOSANA theo làn quyền: bộ luật nạp và đối soát; khoản còn trong hạn chỉ cần một người có quyền Duyệt xác nhận chờ; khoản quá hạn được mở hồ sơ, AI soạn nháp, người có quyền Sửa nháp sửa khi cần, luật kiểm số và tra ma trận phê duyệt 2 tầng, người có quyền Duyệt duyệt từng cấp rồi người duyệt cấp cuối bấm gửi; luật theo dõi còn thiếu đến khi bằng 0, người có quyền Đóng xác nhận đóng kèm chứng từ; mọi bước ghi nhật ký" font-family="Segoe UI, Arial, sans-serif">
+<title>Quy trình To-Be của DOSANA theo làn quyền: bộ luật nạp và đối soát; khoản còn trong hạn chỉ cần một người có quyền Duyệt xác nhận chờ; khoản quá hạn được mở hồ sơ, AI soạn nháp, người có quyền Sửa nháp sửa khi cần, luật kiểm số và tra ma trận phê duyệt 2 tầng, người có quyền Duyệt duyệt từng cấp rồi người duyệt cấp cuối bấm gửi; luật theo dõi còn thiếu đến khi bằng 0, người có quyền Đóng xác nhận đóng kèm chứng từ; mọi bước ghi nhật ký</title>
+<defs><marker id="ah475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1898" height="748" fill="#ffffff"/>
+
+<rect x="12" y="16" width="1874" height="84" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="16" width="112" height="84" fill="#ecfdf5" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="16" width="5" height="84" fill="#047857"/>
+<text x="70.5" y="45.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Người</text><text x="70.5" y="62.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">quyền Sửa nháp</text><text x="70.5" y="78.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">(Q2)</text>
+<rect x="12" y="100" width="1874" height="122" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="100" width="112" height="122" fill="#ecfdf5" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="100" width="5" height="122" fill="#047857"/>
+<text x="70.5" y="148.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Người</text><text x="70.5" y="165.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">quyền Duyệt</text><text x="70.5" y="181.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">và gửi (Q3)</text>
+<rect x="12" y="222" width="1874" height="84" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="222" width="112" height="84" fill="#ecfdf5" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="222" width="5" height="84" fill="#047857"/>
+<text x="70.5" y="251.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Người</text><text x="70.5" y="268.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">quyền Đóng</text><text x="70.5" y="284.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">hồ sơ (Q4)</text>
+<rect x="12" y="306" width="1874" height="104" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="306" width="112" height="104" fill="#f5f3ff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="306" width="5" height="104" fill="#7c3aed"/>
+<text x="70.5" y="345.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">AI</text><text x="70.5" y="362.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">không có</text><text x="70.5" y="378.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">quyền ghi</text>
+<rect x="12" y="410" width="1874" height="140" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="410" width="112" height="140" fill="#eff6ff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="410" width="5" height="140" fill="#2563eb"/>
+<text x="70.5" y="476.13" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Hệ thống</text><text x="70.5" y="492.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">bộ luật</text>
+<rect x="12" y="550" width="1874" height="84" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="550" width="112" height="84" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="550" width="5" height="84" fill="#64748b"/>
+<text x="70.5" y="588.13" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Bên thứ ba</text><text x="70.5" y="604.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">(giả lập)</text>
+<path d="M192,569 L192,530" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M244,480 L320,480" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M428,480 L498,480" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M602,480 L662,480" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M550,438 L550,196" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M490,161 L382,161 Q374,161 374,169 L374,430" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<path d="M729,424 L729,393" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M729,323 L729,83" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<path d="M791,358 L870,358 Q878,358 878,366 L878,428" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M783,58 L924,58 Q932,58 932,66 L932,428" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<path d="M958,480 L982,480 Q990,480 990,472 L990,169 Q990,161 998,161 L1020,161" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1128,161 L1204,161" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1328,161 L1404,161" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1104,193 L1104,203 Q1104,211 1112,211 L1420,211 Q1428,211 1428,203 L1428,193" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1468,193 L1468,567" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1512,592 L1592,592 Q1600,592 1600,584 L1600,524" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1626,436 L1626,420 Q1626,414 1620,414 L1580,414 Q1574,414 1574,420 L1574,436" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1660,480 L1764,480" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1818,448 L1818,291" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1818,237 L1818,172" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<rect x="140" y="569" width="104" height="46" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="140" y="430" width="104" height="100" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="320" y="430" width="108" height="100" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<polygon points="550,438 602,480 550,522 498,480" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="662" y="424" width="134" height="112" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="667" y="323" width="124" height="70" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<rect x="675" y="33" width="108" height="50" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="846" y="428" width="112" height="104" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="490" y="126" width="120" height="70" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1020" y="129" width="108" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1204" y="126" width="124" height="70" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1404" y="129" width="108" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1404" y="567" width="108" height="50" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1540" y="436" width="120" height="88" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="1764" y="448" width="108" height="64" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="1764" y="237" width="108" height="54" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="192" y="588.46" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">File CSV mới</text><text x="192" y="604.45" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">(giả lập)</text>
+<text x="192" y="451.38" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Nạp file</text><text x="192" y="467.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">kiểm dòng lỗi,</text><text x="192" y="484.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">trùng, thiếu;</text><text x="192" y="500.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">che dữ liệu</text><text x="192" y="517.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">người mua</text>
+<text x="374" y="459.63" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Đối soát</text><text x="374" y="476.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">số tiền ròng,</text><text x="374" y="492.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">ngày tiền về,</text><text x="374" y="509.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">mã nguyên nhân</text>
+<text x="550" y="476.13" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Còn trong</text><text x="550" y="492.63" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">hạn?</text>
+<text x="729" y="452.7" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Mở hồ sơ</text><text x="729" y="468.69" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">xếp ưu tiên: tiền</text><text x="729" y="484.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">của khách trước;</text><text x="729" y="500.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">gán vai trò phụ trách</text><text x="729" y="516.21" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">theo mã nguyên nhân</text>
+<text x="729" y="346.54" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Giải thích,</text><text x="729" y="362.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">soạn nháp khiếu nại,</text><text x="729" y="378.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">hoàn tiền, chỉnh sổ</text>
+<text x="729" y="54.46" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Sửa nháp</text><text x="729" y="70.45" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">(tùy chọn)</text>
+<text x="902" y="452.7" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Kiểm số</text><text x="902" y="468.69" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">trong nháp;</text><text x="902" y="484.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lệch thì chặn.</text><text x="902" y="500.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Tra ma trận 2 tầng</text><text x="902" y="516.21" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">ra số cấp duyệt</text>
+<text x="550" y="149.54" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Xác nhận &quot;chờ&quot;</text><text x="550" y="165.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">1 người; hẹn ngày</text><text x="550" y="181.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">kiểm lại, không đòi</text>
+<text x="1074" y="165.38" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Duyệt cấp 1</text>
+<text x="1266" y="149.54" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Duyệt cấp 2</text><text x="1266" y="165.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">nếu ma trận yêu cầu;</text><text x="1266" y="181.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tài khoản khác cấp 1</text>
+<text x="1458" y="149.54" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Bấm gửi</text><text x="1458" y="165.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">người duyệt</text><text x="1458" y="181.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">cấp cuối</text>
+<text x="1458" y="588.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Phản hồi,</text><text x="1458" y="604.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">chuyển tiền</text>
+<text x="1600" y="468.54" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Theo dõi</text><text x="1600" y="484.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">còn thiếu = cần thu</text><text x="1600" y="500.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">− đã về (sao kê)</text>
+<text x="1818" y="476.13" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Chờ xác nhận</text><text x="1818" y="492.63" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">đóng</text>
+<text x="1818" y="260.46" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Xác nhận đóng</text><text x="1818" y="276.45" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">kèm chứng từ</text>
+<rect x="198" y="539.58" width="45.08" height="19.84" rx="2" fill="#ffffff"/>
+<text x="220.54" y="553.7" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">nạp file</text>
+<rect x="256.73" y="462.16" width="50.54" height="35.68" rx="2" fill="#ffffff"/>
+<text x="282" y="476.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đã kiểm,</text><text x="282" y="492.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đã che</text>
+<rect x="435.35" y="462.16" width="55.3" height="35.68" rx="2" fill="#ffffff"/>
+<text x="463" y="476.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">kết quả</text><text x="463" y="492.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">từng đơn</text>
+<rect x="611.68" y="470.08" width="40.64" height="19.84" rx="2" fill="#ffffff"/>
+<text x="632" y="484.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Không</text>
+<rect x="511.79" y="340.16" width="76.43" height="35.68" rx="2" fill="#ffffff"/>
+<text x="550" y="354.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Có</text><text x="550" y="370.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">(IN_TRANSIT)</text>
+<rect x="346.4" y="340.16" width="55.2" height="35.68" rx="2" fill="#ffffff"/>
+<text x="374" y="354.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đến ngày</text><text x="374" y="370.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">kiểm lại</text>
+<rect x="735" y="398.58" width="80.65" height="19.84" rx="2" fill="#ffffff"/>
+<text x="775.33" y="412.7" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">dữ liệu đã che</text>
+<rect x="696.53" y="254.08" width="64.93" height="19.84" rx="2" fill="#ffffff"/>
+<text x="729" y="268.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">khi cần sửa</text>
+<rect x="818.13" y="348.08" width="32.75" height="19.84" rx="2" fill="#ffffff"/>
+<text x="834.5" y="362.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">nháp</text>
+<rect x="911.64" y="143.16" width="40.72" height="35.68" rx="2" fill="#ffffff"/>
+<text x="932" y="157.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">nháp</text><text x="932" y="173.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đã sửa</text>
+<rect x="952.84" y="238.24" width="74.33" height="51.52" rx="2" fill="#ffffff"/>
+<text x="990" y="252.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đạt kiểm;</text><text x="990" y="268.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">cần N cấp</text><text x="990" y="284.04" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">theo ma trận</text>
+<rect x="1142.56" y="143.16" width="46.87" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1166" y="157.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">ma trận</text><text x="1166" y="173.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">2 cấp</text>
+<rect x="1348.77" y="143.16" width="34.46" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1366" y="157.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đủ</text><text x="1366" y="173.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">2 cấp</text>
+<rect x="1179.58" y="201.08" width="172.84" height="19.84" rx="2" fill="#ffffff"/>
+<text x="1266" y="215.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">ma trận 1 cấp: cấp 1 là cấp cuối</text>
+<rect x="1441.76" y="340.16" width="52.48" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1468" y="354.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">yêu cầu</text><text x="1468" y="370.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đã duyệt</text>
+<rect x="1524.28" y="574.16" width="63.44" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1556" y="588.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tiền về,</text><text x="1556" y="604.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">sao kê mới</text>
+<rect x="1561.63" y="391.08" width="76.74" height="19.84" rx="2" fill="#ffffff"/>
+<text x="1600" y="405.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">còn thiếu &gt; 0</text>
+<rect x="1673.63" y="454.24" width="76.74" height="51.52" rx="2" fill="#ffffff"/>
+<text x="1712" y="468.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">còn thiếu = 0</text><text x="1712" y="484.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">hoặc xử lý</text><text x="1712" y="500.04" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đã duyệt</text>
+<rect x="1774.4" y="340.16" width="87.19" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1818" y="354.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">giao người</text><text x="1818" y="370.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">có quyền Đóng</text>
+<circle cx="1818" cy="161" r="11" fill="#ffffff" stroke="#1f2937" stroke-width="2"/><circle cx="1818" cy="161" r="6.5" fill="#1f2937"/>
+<rect x="1748.33" y="150.75" width="53.68" height="20.5" rx="2" fill="#ffffff"/>
+<text x="1775.16" y="165.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Đã đóng</text>
+<rect x="1824" y="194.58" width="33.96" height="19.84" rx="2" fill="#ffffff"/>
+<text x="1840.98" y="208.7" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đóng</text>
+<rect x="12" y="646" width="1874" height="48" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1"/>
+<text x="949" y="665.13" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="middle">Mọi bước ghi nhật ký kiểm toán, chỉ ghi thêm (ai, lúc nào, theo bản ghi nguồn nào). Hồ sơ không bao giờ tự đóng.</text><text x="949" y="681.79" font-size="12.5" font-weight="400" fill="#1e3a8a" text-anchor="middle">Luật cứng: các cấp duyệt của một hồ sơ là các tài khoản khác nhau; khi cần 2 cấp, người đã sửa nháp không duyệt cấp cuối; thiếu người duyệt hợp lệ thì hồ sơ dừng ở &quot;Chờ duyệt cấp N&quot;.</text>
+<rect x="12" y="712" width="26" height="16" rx="3" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="44" y="724.5" font-size="12" fill="#1f2937">Người (theo quyền; vai trò nào có quyền thì làm)</text>
+<rect x="319.904" y="712" width="26" height="16" rx="3" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="351.904" y="724.5" font-size="12" fill="#1f2937">AI (không có quyền ghi)</text>
+<rect x="496.96" y="712" width="26" height="16" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="528.96" y="724.5" font-size="12" fill="#1f2937">Hệ thống / bộ luật</text>
+<rect x="645.3000000000001" y="712" width="26" height="16" rx="3" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="677.3000000000001" y="724.5" font-size="12" fill="#1f2937">Bên thứ ba (giả lập)</text>
+<line x1="798.8720000000001" y1="720" x2="824.8720000000001" y2="720" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<text x="830.8720000000001" y="724.5" font-size="12" fill="#1f2937">Nhánh tùy chọn, vòng lặp</text>
+</svg>

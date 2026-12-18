@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kênh thu và phương án VPBank · DOSANA</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <style>
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- Thanh trên chung -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="wordmark" href="SC-1.html" aria-label="DOSANA">
+          <span class="wordmark-mark" aria-hidden="true">D</span>
+          <span>DOSANA</span>
+        </a>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <button class="selector selector-store" type="button" aria-label="Chọn cửa hàng">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 10 5.5 4.5h13L20 10"/>
+            <path d="M4 10h16v9.5H4z"/>
+            <path d="M9.5 19.5v-6h5v6"/>
+          </svg>
+          <span>MCH-018</span>
+          <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button class="selector" type="button" aria-label="Chọn ngày đánh giá">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
+            <path d="M3.5 10h17"/>
+            <path d="M8 3v4"/>
+            <path d="M16 3v4"/>
+          </svg>
+          <span class="sel-prefix">Ngày đánh giá:</span>
+          <span>02/12/2026</span>
+          <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+
+        <span class="sim-badge" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7.5V12l3 2"/>
+          </svg>
+          Mô phỏng
+        </span>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
+        <button class="selector" type="button" aria-label="Chọn vai trò">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.5"/>
+            <path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>
+          </svg>
+          <span class="sel-prefix">Vai trò:</span>
+          <span>Kế toán</span>
+          <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+
+        <span class="avatar" title="Kế toán">KT</span>
+      </div>
+    </header>
+
+    <!-- Điều hướng trái -->
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="nav-section">Tổng quan</div>
+
+      <a class="nav-item" href="SC-1.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+        <span>Tổng quan</span>
+      </a>
+
+      <div class="nav-section">Nghiệp vụ</div>
+
+      <a class="nav-item" href="SC-2.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3.5 21.5 20h-19L12 3.5Z"/>
+          <path d="M12 10v4"/>
+          <path d="M12 17h.01"/>
+        </svg>
+        <span>Đơn lệch</span>
+      </a>
+
+      <a class="nav-item" href="SC-4.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="5" y="4" width="14" height="17" rx="2"/>
+          <path d="M9 4V3h6v1"/>
+          <path d="m9 13 2 2 4-4"/>
+        </svg>
+        <span>Hàng chờ duyệt</span>
+      </a>
+
+      <a class="nav-item active" href="SC-5.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+          <path d="M3 10h18"/>
+          <path d="M7 15h4"/>
+        </svg>
+        <span>Kênh thu và VPBank</span>
+      </a>
+
+      <a class="nav-item" href="SC-9.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 20h18"/>
+          <path d="M7 20v-6"/>
+          <path d="M12 20V8"/>
+          <path d="M17 20v-9"/>
+        </svg>
+        <span>Báo cáo theo kỳ</span>
+      </a>
+
+      <a class="nav-item" href="SC-10.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12h4l2.5-6 4 12L16 12h5"/>
+        </svg>
+        <span>Sức khỏe dòng tiền</span>
+        <span class="nav-badge">P1</span>
+      </a>
+
+      <a class="nav-item" href="SC-11.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
+          <path d="M3.5 10h17"/>
+          <path d="M8 3v4"/>
+          <path d="M16 3v4"/>
+        </svg>
+        <span>Lịch tiền về</span>
+        <span class="nav-badge">P1</span>
+      </a>
+
+      <a class="nav-item" href="SC-8.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 16V4"/>
+          <path d="m7 9 5-5 5 5"/>
+          <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+        </svg>
+        <span>Nạp dữ liệu</span>
+      </a>
+
+      <div class="nav-section">Nền tảng</div>
+
+      <a class="nav-item" href="SC-6.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6L12 3Z"/>
+          <path d="m8.5 12 2.5 2.5 4.5-5"/>
+        </svg>
+        <span>Đồng ý và chia sẻ</span>
+      </a>
+
+      <a class="nav-item" href="SC-14.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 6h12"/>
+          <path d="M8 12h12"/>
+          <path d="M8 18h12"/>
+          <path d="M4 6h.01"/>
+          <path d="M4 12h.01"/>
+          <path d="M4 18h.01"/>
+        </svg>
+        <span>Nhật ký kiểm toán</span>
+      </a>
+
+      <a class="nav-item" href="SC-12.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 6h8"/>
+          <path d="M18 6h2"/>
+          <circle cx="15" cy="6" r="2"/>
+          <path d="M4 12h2"/>
+          <path d="M12 12h8"/>
+          <circle cx="9" cy="12" r="2"/>
+          <path d="M4 18h8"/>
+          <path d="M18 18h2"/>
+          <circle cx="15" cy="18" r="2"/>
+        </svg>
+        <span>Quản trị</span>
+        <span class="nav-badge">P1</span>
+      </a>
+    </aside>
+
+    <!-- Vùng nội dung -->
+    <main class="main">
+
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Kênh thu và phương án VPBank</h1>
+          <p class="page-sub">Cửa hàng <strong>MCH-018</strong> · Kỳ <strong>12/2026</strong> · Chế độ <strong>Chuẩn</strong></p>
+        </div>
+      </div>
+
+      <!-- A. Kênh thu -->
+      <section class="card" aria-label="Kênh thu">
+        <div class="card-head">
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+              <path d="M3 10h18"/>
+              <path d="M7 15h4"/>
+            </svg>
+            <span>A. Kênh thu</span>
+          </h2>
+          <div class="card-actions">
+            <span class="muted small">Chấm 7 tiêu chí · trọng số P-13 = 100</span>
+          </div>
+        </div>
+
+        <div class="table-wrap table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th style="width: 36px;" aria-label="Chọn"></th>
+                <th>Kênh thu</th>
+                <th>Dòng tiền</th>
+                <th>Kết luận</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><input type="radio" name="channel" aria-label="Chọn Quầy QR chuyển khoản/VietQR" checked></td>
+                <td><span class="strong">Quầy QR chuyển khoản/VietQR</span></td>
+                <td>Tại quầy</td>
+                <td><span class="pill pill-green">Giữ</span></td>
+              </tr>
+              <tr>
+                <td><input type="radio" name="channel" aria-label="Chọn Quầy thẻ POS/SmartPOS"></td>
+                <td><span class="strong">Quầy thẻ POS/SmartPOS</span></td>
+                <td>Tại quầy</td>
+                <td><span class="pill pill-green">Giữ</span></td>
+              </tr>
+              <tr>
+                <td><input type="radio" name="channel" aria-label="Chọn Cổng web hiện tại"></td>
+                <td><span class="strong">Cổng web hiện tại</span></td>
+                <td>Cổng web</td>
+                <td><span class="pill pill-green">Giữ</span></td>
+              </tr>
+              <tr>
+                <td><input type="radio" name="channel" aria-label="Chọn EcomPay"></td>
+                <td><span class="strong">EcomPay</span></td>
+                <td>Cổng web</td>
+                <td><span class="pill pill-blue">So sánh tại mục B</span></td>
+              </tr>
+              <tr>
+                <td><input type="radio" name="channel" aria-label="Chọn COD hãng vận chuyển"></td>
+                <td><span class="strong">COD hãng vận chuyển</span></td>
+                <td>COD</td>
+                <td><span class="pill pill-gray">Giữ kênh bán, xem mục C</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="mt-12">
+          <summary class="btn btn-secondary btn-sm">Xem chi tiết 7 tiêu chí</summary>
+          <div class="table-wrap table-scroll mt-12">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Tiêu chí</th>
+                  <th class="money">Trọng số P-13</th>
+                  <th class="money">Điểm (0–100)</th>
+                  <th>Trạng thái bằng chứng</th>
+                  <th>Nguồn bằng chứng</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Tiêu chí 1</td>
+                  <td class="money">15</td>
+                  <td class="money muted">—</td>
+                  <td class="muted">—</td>
+                  <td class="muted">—</td>
+                </tr>
+                <tr>
+                  <td>Tiêu chí 2</td>
+                  <td class="money">15</td>
+                  <td class="money muted">—</td>
+                  <td class="muted">—</td>
+                  <td class="muted">—</td>
+                </tr>
+                <tr>
+                  <td>Tiêu chí 3</td>
+                  <td class="money">20</td>
+                  <td class="money muted">—</td>
+                  <td class="muted">—</td>
+                  <td class="muted">—</td>
+                </tr>
+                <tr>
+                  <td>Tiêu chí 4</td>
+                  <td class="money">20</td>
+                  <td class="money muted">—</td>
+                  <td class="muted">—</td>
+                  <td class="muted">—</td>
+                </tr>
+                <tr>
+                  <td>Tiêu chí 5</td>
+                  <td class="money">15</td>
+                  <td class="money muted">—</td>
+                  <td class="muted">—</td>
+                  <td class="muted">—</td>
+                </tr>
+                <tr>
+                  <td>Tiêu chí 6</td>
+                  <td class="money">5</td>
+                  <td class="money muted">—</td>
+                  <td class="muted">—</td>
+                  <td class="muted">—</td>
+                </tr>
+                <tr>
+                  <td>Tiêu chí 7</td>
+                  <td class="money">10</td>
+                  <td class="money muted">—</td>
+                  <td class="muted">—</td>
+                  <td class="muted">—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="form-hint mt-8">Tiêu chí không có nguồn bằng chứng hiển thị "Chưa đủ bằng chứng".</p>
+        </details>
+      </section>
+
+      <!-- B. Phương án VPBank -->
+      <section class="card" aria-label="Phương án VPBank cho cổng web">
+        <div class="card-head">
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 10 5.5 4.5h13L20 10"/>
+              <path d="M4 10h16v9.5H4z"/>
+              <path d="M9.5 19.5v-6h5v6"/>
+            </svg>
+            <span>B. Phương án VPBank cho cổng web</span>
+          </h2>
+          <div class="card-actions">
+            <span class="pill pill-gray">Cổng hiện tại khác VPBank</span>
+          </div>
+        </div>
+
+        <div class="map-layout">
+          <div class="table-wrap">
+            <table class="table">
+              <tbody>
+                <tr>
+                  <td class="muted" style="width: 38%;">Dịch vụ gần nhất</td>
+                  <td><strong>EcomPay</strong></td>
+                </tr>
+                <tr>
+                  <td class="muted">Phí</td>
+                  <td><strong>0,7% + 1.500đ/giao dịch</strong> <span class="muted">(hiệu lực 01/08/2026, chưa VAT; S-20)</span></td>
+                </tr>
+                <tr>
+                  <td class="muted">So với lựa chọn hàng đầu</td>
+                  <td>Cổng hiện tại OnePay 1,76% <span class="muted">(hợp đồng giả lập)</span></td>
+                </tr>
+                <tr>
+                  <td class="muted">Điều làm EcomPay tốt hơn</td>
+                  <td>Tiền về tài khoản VPBank thì đọc sao kê trực tiếp và tự khớp đơn</td>
+                </tr>
+                <tr>
+                  <td class="muted">Thời gian tiền về</td>
+                  <td><span class="pill pill-amber">Cần VPBank xác nhận</span> <span class="muted">(loại khỏi phép so)</span></td>
+                </tr>
+                <tr>
+                  <td class="muted">Dòng tiền sàn (nếu cửa hàng có kênh web)</td>
+                  <td>EcomPay là dịch vụ VPBank gần nhất cho đơn tự bán ngoài sàn (kênh web hoặc mạng xã hội của chính cửa hàng), so với lựa chọn hàng đầu là sàn và so với cổng hiện tại OnePay 1,76% <span class="muted">(hợp đồng giả lập)</span></td>
+                </tr>
+                <tr>
+                  <td class="muted">Điều kiện EcomPay tốt hơn sàn</td>
+                  <td>Cửa hàng có lượng đơn tự bán ngoài sàn; phí EcomPay thấp hơn tổng hoa hồng và phí sàn trên đơn đó</td>
+                </tr>
+                <tr>
+                  <td class="muted">Giới hạn EcomPay</td>
+                  <td>Không thay vai trò kéo khách của sàn; phí và thời gian tiền về: <span class="pill pill-amber">Cần VPBank xác nhận</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="side-stack">
+            <div class="side-box">
+              <div class="side-label">Ví dụ đơn 1.000.000đ</div>
+              <div class="side-row">
+                <span>EcomPay</span>
+                <strong class="money">8.500đ</strong>
+              </div>
+              <div class="side-row">
+                <span>OnePay</span>
+                <strong class="money">17.600đ</strong>
+              </div>
+            </div>
+            <div class="side-box">
+              <div class="side-label">Trạng thái phí</div>
+              <div class="strong">Cần VPBank xác nhận</div>
+              <span class="muted small">Tiêu chí tốc độ tiền về bị loại khỏi phép so</span>
+            </div>
+          </div>
+        </div>
+        <p class="note mt-12">Với dòng tiền sàn: EcomPay là dịch vụ gần nhất cho đơn tự bán ngoài sàn; không thay vai trò kéo khách của sàn</p>
+      </section>
+
+      <!-- C. Dòng tiền COD -->
+      <section class="card" aria-label="Dòng tiền COD">
+        <div class="card-head">
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7h18"/>
+              <path d="M3 12h18"/>
+              <path d="M3 17h10"/>
+            </svg>
+            <span>C. Dòng tiền COD (MCH-018)</span>
+          </h2>
+        </div>
+        <div class="alert alert-info">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 11v5"/>
+            <path d="M12 7.5h.01"/>
+          </svg>
+          <div>
+            <span class="alert-title">Gợi ý thu trước qua MerchantQR hoặc EcomPay cho đơn kênh web để giảm tỷ trọng COD.</span>
+            <span class="small">Khiếu nại cấp đơn: ngân hàng chỉ hỗ trợ bằng chứng; không hiện phương án VPBank cho hành động cấp đơn.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- D. Tư vấn AI L3 -->
+      <section class="ai-panel" aria-label="Tư vấn AI L3">
+        <div class="ai-panel-head">
+          <span class="ai-panel-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/>
+            </svg>
+          </span>
+          <span class="ai-panel-title">D. Tư vấn AI L3</span>
+          <span class="ai-tag">L3 · RAG</span>
+          <span class="ai-tag">Do AI giải thích, có trích nguồn</span>
+        </div>
+        <div class="ai-panel-body">
+          <p class="muted small">Tài liệu VPBank còn hiệu lực</p>
+          <div class="row mt-8">
+            <input class="input" type="text" style="flex: 1 1 420px;" value="Phí EcomPay cho thẻ nội địa là bao nhiêu?" aria-label="Câu hỏi cho AI" readonly>
+            <button class="btn btn-primary" type="button">Hỏi AI</button>
+          </div>
+          <div class="side-box mt-12">
+            <div class="side-label">Trả lời</div>
+            <div>EcomPay 0,7% + 1.500đ/giao dịch, chưa VAT.</div>
+            <div class="small mt-8">Nguồn: biểu phí VPBank hiệu lực 01/08/2026 (S-20).</div>
+          </div>
+        </div>
+        <p class="ai-panel-note">Câu hỏi ngoài tài liệu: "chưa có thông tin". AI không phản hồi: số liệu của luật vẫn hiển thị.</p>
+      </section>
+
+      <div class="row-between">
+        <a class="btn btn-secondary" href="SC-6.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6L12 3Z"/>
+            <path d="m8.5 12 2.5 2.5 4.5-5"/>
+          </svg>
+          <span>Mở bản tóm tắt gửi VPBank tại SC-6</span>
+        </a>
+        <span class="muted small">Xem trước Q1; gửi Q5 tại SC-6 · Lưu kết quả theo cửa hàng, kỳ, phiên bản dữ liệu và phiên bản luật</span>
+      </div>
+
+      <p class="note">Phiên bản dữ liệu: d-2026-12-02 · Phiên bản luật chứa P-13, P-11, P-14</p>
+
+    </main>
+  </div>
+</body>
+</html>

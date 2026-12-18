@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="566" viewBox="0 0 1660 566" role="img" aria-label="Nhánh khuyến nghị kênh thu và phương án VPBank (M6): luật chấm điểm kênh và chọn dịch vụ VPBank gần nhất khi đề xuất nêu dịch vụ không phải VPBank; AI giải thích bằng RAG có trích nguồn, luật kiểm số; người có quyền Quản trị bật đồng ý; ở P1 gửi bản tóm tắt và RM chỉ xem cửa hàng đã đồng ý" font-family="Segoe UI, Arial, sans-serif">
+<title>Nhánh khuyến nghị kênh thu và phương án VPBank (M6): luật chấm điểm kênh và chọn dịch vụ VPBank gần nhất khi đề xuất nêu dịch vụ không phải VPBank; AI giải thích bằng RAG có trích nguồn, luật kiểm số; người có quyền Quản trị bật đồng ý; ở P1 gửi bản tóm tắt và RM chỉ xem cửa hàng đã đồng ý</title>
+<defs><marker id="ah475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1660" height="566" fill="#ffffff"/>
+
+<rect x="12" y="16" width="1636" height="100" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="16" width="112" height="100" fill="#ecfdf5" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="16" width="5" height="100" fill="#047857"/>
+<text x="70.5" y="53.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">RM VPBank</text><text x="70.5" y="70.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">phía ngân hàng,</text><text x="70.5" y="86.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">chỉ xem</text>
+<rect x="12" y="116" width="1636" height="112" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="116" width="112" height="112" fill="#ecfdf5" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="116" width="5" height="112" fill="#047857"/>
+<text x="70.5" y="159.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Người</text><text x="70.5" y="176.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">quyền Quản trị</text><text x="70.5" y="192.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">(Q5)</text>
+<rect x="12" y="228" width="1636" height="112" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="228" width="112" height="112" fill="#f5f3ff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="228" width="5" height="112" fill="#7c3aed"/>
+<text x="70.5" y="271.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">AI</text><text x="70.5" y="288.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">không có</text><text x="70.5" y="304.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">quyền ghi</text>
+<rect x="12" y="340" width="1636" height="140" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="340" width="112" height="140" fill="#eff6ff" stroke="#cbd5e1" stroke-width="1"/>
+<rect x="12" y="340" width="5" height="140" fill="#2563eb"/>
+<text x="70.5" y="406.13" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Hệ thống</text><text x="70.5" y="422.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">bộ luật</text>
+<rect x="1460" y="19" width="182" height="203" rx="8" fill="#fffbeb" fill-opacity="0.9" stroke="#b45309" stroke-width="1.2" stroke-dasharray="5 4"/>
+<path d="M296,410 L350,410" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M486,410 L540,410" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M418,356 L418,218 Q418,210 426,210 L917,210 Q925,210 925,218 L925,239" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M723,284 L806,284" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M746,410 L867,410 Q875,410 875,402 L875,329" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M984,284 L1107,284 Q1115,284 1115,292 L1115,362" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1190,410 L1286,410 Q1294,410 1294,402 L1294,214" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1382,172 L1476,172" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1555,136 L1555,106" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<rect x="140" y="354" width="156" height="112" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<polygon points="418,356 486,410 418,464 350,410" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="540" y="350" width="206" height="120" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<path d="M563,251 A80,9 0 0 1 723,251 L723,317 A80,9 0 0 1 563,317 Z" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/><path d="M563,251 A80,9 0 0 0 723,251" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<rect x="806" y="239" width="178" height="90" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<rect x="1040" y="362" width="150" height="96" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<rect x="1206" y="130" width="176" height="84" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1476" y="136" width="158" height="72" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1476" y="26" width="158" height="80" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1470.92" y="213" width="25.08" height="17" rx="8.5" fill="#fffbeb" stroke="#b45309" stroke-width="1"/><text x="1483.46" y="225.5" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">P1</text>
+<text x="218" y="382.7" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Chấm điểm kênh</text><text x="218" y="398.69" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">từ kết quả đối soát;</text><text x="218" y="414.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">7 tiêu chí; kết luận: giữ,</text><text x="218" y="430.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đổi nhà cung cấp,</text><text x="218" y="446.21" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">thêm hoặc bỏ kênh</text>
+<text x="418" y="398.36" font-size="12" font-weight="700" fill="#1f2937" text-anchor="middle">Đề xuất nêu</text><text x="418" y="414.2" font-size="12" font-weight="700" fill="#1f2937" text-anchor="middle">dịch vụ không</text><text x="418" y="430.04" font-size="12" font-weight="700" fill="#1f2937" text-anchor="middle">phải VPBank?</text>
+<text x="643" y="382.7" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Chọn dịch vụ VPBank gần nhất</text><text x="643" y="398.69" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">MerchantQR · POS/SmartPOS ·</text><text x="643" y="414.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">SoftPOS · EcomPay</text><text x="643" y="430.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">COD: gợi ý thu trước (đơn web)</text><text x="643" y="446.21" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Sàn: &quot;VPBank không thay được&quot;</text>
+<text x="643" y="284.96" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Kho tài liệu VPBank</text><text x="643" y="300.95" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">có nguồn, ngày hiệu lực</text>
+<text x="895" y="264.62" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Giải thích bằng RAG</text><text x="895" y="280.61" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">có trích nguồn; phí chưa</text><text x="895" y="296.45" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">công bố ghi &quot;Cần VPBank</text><text x="895" y="312.29" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">xác nhận&quot;</text>
+<text x="1115" y="390.62" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Kiểm số</text><text x="1115" y="406.61" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">phí, số liệu trong</text><text x="1115" y="422.45" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lời giải thích;</text><text x="1115" y="438.29" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lệch thì chặn</text>
+<text x="1294" y="152.62" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Xem khuyến nghị (SC-5)</text><text x="1294" y="168.61" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">bật đồng ý &quot;chia sẻ với</text><text x="1294" y="184.45" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">VPBank&quot; (SC-6); mặc định</text><text x="1294" y="200.29" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tắt, thu hồi được</text>
+<text x="1555" y="160.54" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Gửi bản tóm tắt</text><text x="1555" y="176.53" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">xem trước rồi bấm gửi</text><text x="1555" y="192.37" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">(gửi mô phỏng)</text>
+<text x="1555" y="46.61" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Xem chỉ đọc</text><text x="1555" y="62.61" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">SC-1, SC-5, SC-10;</text><text x="1555" y="78.45" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">chỉ cửa hàng được</text><text x="1555" y="94.29" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">phân công, đang đồng ý</text>
+<rect x="300.45" y="392.16" width="45.11" height="35.68" rx="2" fill="#ffffff"/>
+<text x="323" y="406.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">điểm,</text><text x="323" y="422.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đề xuất</text>
+<rect x="502.77" y="400.08" width="20.46" height="19.84" rx="2" fill="#ffffff"/>
+<text x="513" y="414.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Có</text>
+<rect x="619.68" y="200.08" width="40.64" height="19.84" rx="2" fill="#ffffff"/>
+<text x="640" y="214.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Không</text>
+<rect x="741.68" y="266.16" width="45.64" height="35.68" rx="2" fill="#ffffff"/>
+<text x="764.5" y="280.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tra cứu,</text><text x="764.5" y="296.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">chỉ đọc</text>
+<rect x="787.54" y="392.16" width="45.91" height="35.68" rx="2" fill="#ffffff"/>
+<text x="810.5" y="406.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">dịch vụ</text><text x="810.5" y="422.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">VPBank</text>
+<rect x="1014.18" y="274.08" width="70.63" height="19.84" rx="2" fill="#ffffff"/>
+<text x="1049.5" y="288.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lời giải thích</text>
+<rect x="1265.44" y="266.16" width="57.12" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1294" y="280.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đạt kiểm:</text><text x="1294" y="296.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">hiện SC-5</text>
+<rect x="1402.22" y="154.16" width="53.56" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1429" y="168.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đồng ý</text><text x="1429" y="184.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đang bật</text>
+<rect x="1561" y="111.08" width="68.21" height="19.84" rx="2" fill="#ffffff"/>
+<text x="1595.1" y="125.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">bản tóm tắt</text>
+<rect x="12" y="492" width="1636" height="30" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1"/><text x="830" y="511.5" font-size="12.5" fill="#1e3a8a" text-anchor="middle"><tspan font-weight="700">Luật chọn kênh và dịch vụ; AI chỉ giải thích.</tspan> Không áp dụng cho hành động cấp đơn. Thu hồi đồng ý thì cửa hàng rời phạm vi xem của RM ngay. Mọi bước ghi nhật ký.</text>
+<rect x="12" y="538" width="26" height="16" rx="3" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="44" y="550.5" font-size="12" fill="#1f2937">Người (theo quyền, vai trò)</text>
+<rect x="205.112" y="538" width="26" height="16" rx="3" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="237.112" y="550.5" font-size="12" fill="#1f2937">AI (không có quyền ghi)</text>
+<rect x="382.168" y="538" width="26" height="16" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="414.168" y="550.5" font-size="12" fill="#1f2937">Hệ thống / bộ luật</text>
+<rect x="530.508" y="538" width="26" height="16" rx="3" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="562.508" y="550.5" font-size="12" fill="#1f2937">Tài liệu</text>
+<rect x="617.972" y="538" width="26" height="16" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1"/><text x="630.972" y="550" font-size="10" font-weight="700" fill="#92400e" text-anchor="middle">P1</text>
+<text x="649.972" y="550.5" font-size="12" fill="#1f2937">Phần làm ở tầng P1</text>
+</svg>

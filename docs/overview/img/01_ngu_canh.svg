@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="690" viewBox="0 0 1180 690" role="img" aria-label="Sơ đồ ngữ cảnh DOSANA: vai trò của cửa hàng tự cấu hình và vai trò phía ngân hàng chỉ xem; nguồn dữ liệu giả lập và tài liệu VPBank đi vào; DOSANA chỉ gửi yêu cầu cho bên thứ ba sau khi được duyệt và chỉ gửi bản tóm tắt cho RM khi cửa hàng đồng ý" font-family="Segoe UI, Arial, sans-serif">
+<title>Sơ đồ ngữ cảnh DOSANA: vai trò của cửa hàng tự cấu hình và vai trò phía ngân hàng chỉ xem; nguồn dữ liệu giả lập và tài liệu VPBank đi vào; DOSANA chỉ gửi yêu cầu cho bên thứ ba sau khi được duyệt và chỉ gửi bản tóm tắt cho RM khi cửa hàng đồng ý</title>
+<defs><marker id="ah475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1180" height="690" fill="#ffffff"/>
+
+<rect x="24" y="120" width="290" height="222" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="36" y="140" font-size="12.5" font-weight="700" fill="#475569">Vai trò của cửa hàng · tự cấu hình</text>
+<text x="36" y="157" font-size="11.5" fill="#475569">Bộ mẫu; cửa hàng tự tạo vai trò, gắn quyền</text>
+<rect x="24" y="356" width="290" height="160" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="36" y="376" font-size="12.5" font-weight="700" fill="#475569">Vai trò phía ngân hàng · định sẵn, chỉ xem</text>
+<path d="M298,194 L480,194" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M298,250 L480,250" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M298,306 L480,306" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M480,416 L298,416" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M298,476 L480,476" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<rect x="330" y="14" width="600" height="112" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="342" y="34" font-size="12.5" font-weight="700" fill="#475569">Nguồn dữ liệu · giả lập ở Vòng 2</text>
+<path d="M560,110 L560,160" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M724,110 L724,160" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<rect x="926" y="170" width="232" height="300" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="938" y="190" font-size="12.5" font-weight="700" fill="#475569">Bên thứ ba · giả lập</text>
+<path d="M760,290 L926,290" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M926,392 L760,392" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<path d="M620,556 L620,500" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<rect x="40" y="170" width="258" height="48" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="40" y="226" width="258" height="48" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="40" y="282" width="258" height="48" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="40" y="392" width="258" height="48" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="40" y="452" width="258" height="48" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="480" y="160" width="280" height="340" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<rect x="346" y="44" width="330" height="66" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="694" y="44" width="220" height="66" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="944" y="204" width="196" height="46" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="944" y="268" width="196" height="46" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="944" y="332" width="196" height="46" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="944" y="396" width="196" height="46" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M480,565 A140,9 0 0 1 760,565 L760,619 A140,9 0 0 1 480,619 Z" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/><path d="M480,565 A140,9 0 0 0 760,565" fill="none" stroke="#64748b" stroke-width="1.5"/>
+<text x="169" y="190.63" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">Chủ cửa hàng</text><text x="169" y="206.78" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Mọi quyền, kể cả Quản trị</text>
+<text x="169" y="246.63" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">Kế toán</text><text x="169" y="262.78" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Xem · Sửa nháp</text>
+<text x="169" y="302.63" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">Quản lý</text><text x="169" y="318.78" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Xem · Duyệt và gửi · Đóng hồ sơ</text>
+<text x="169" y="412.63" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">RM VPBank</text><text x="169" y="428.78" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Cửa hàng được phân công, đã đồng ý</text>
+<rect x="268.92" y="384" width="25.08" height="17" rx="8.5" fill="#fffbeb" stroke="#b45309" stroke-width="1"/><text x="281.46" y="396.5" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">P1</text>
+<text x="169" y="472.63" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">Tuân thủ</text><text x="169" y="488.78" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Xem nhật ký, cờ cần rà soát</text>
+<text x="620" y="206.2" font-size="20" font-weight="700" fill="#1f2937" text-anchor="middle">DOSANA</text><text x="620" y="225.53" font-size="13" font-weight="400" fill="#1f2937" text-anchor="middle">Ứng dụng web độc lập</text>
+<rect x="510" y="256" width="220" height="42" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="620" y="281.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Luật tính số tiền, ngày, mã</text>
+<rect x="510" y="312" width="220" height="42" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="620" y="337.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">AI giải thích, soạn nháp</text>
+<rect x="510" y="368" width="220" height="42" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="620" y="393.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Người duyệt rồi mới gửi</text>
+<rect x="510" y="424" width="220" height="42" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="620" y="449.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Nhật ký chỉ ghi thêm</text>
+<rect x="325.26" y="184.08" width="127.49" height="19.84" rx="2" fill="#ffffff"/>
+<text x="389" y="198.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">xem, duyệt, bật đồng ý</text>
+<rect x="339.37" y="240.08" width="99.26" height="19.84" rx="2" fill="#ffffff"/>
+<text x="389" y="254.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">nạp file, sửa nháp</text>
+<rect x="336.34" y="296.08" width="105.32" height="19.84" rx="2" fill="#ffffff"/>
+<text x="389" y="310.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">duyệt và gửi, đóng</text>
+<rect x="341.45" y="398.16" width="95.1" height="35.68" rx="2" fill="#ffffff"/>
+<text x="389" y="412.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">bản tóm tắt, khi</text><text x="389" y="428.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">cửa hàng đồng ý</text>
+<rect x="353.89" y="466.08" width="70.22" height="19.84" rx="2" fill="#ffffff"/>
+<text x="389" y="480.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">xem nhật ký</text>
+<text x="511" y="65.71" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">File CSV</text><text x="511" y="81.86" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">đơn, thanh toán, hoàn tiền, vận đơn COD,</text><text x="511" y="97.7" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">quyết toán, sao kê, sổ</text>
+<text x="804" y="65.71" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">Tham chiếu</text><text x="804" y="81.86" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">hợp đồng phí, SLA,</text><text x="804" y="97.7" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lịch ngày làm việc</text>
+<rect x="537.46" y="133.08" width="45.08" height="19.84" rx="2" fill="#ffffff"/>
+<text x="560" y="147.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">nạp file</text>
+<rect x="660.23" y="133.08" width="127.55" height="19.84" rx="2" fill="#ffffff"/>
+<text x="724" y="147.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tham số tính tiền, ngày</text>
+<text x="1042" y="231.55" font-size="13" font-weight="400" fill="#1f2937" text-anchor="middle">Hãng vận chuyển (COD)</text>
+<text x="1042" y="295.55" font-size="13" font-weight="400" fill="#1f2937" text-anchor="middle">Sàn thương mại điện tử</text>
+<text x="1042" y="359.55" font-size="13" font-weight="400" fill="#1f2937" text-anchor="middle">Cổng thanh toán</text>
+<text x="1042" y="423.55" font-size="13" font-weight="400" fill="#1f2937" text-anchor="middle">Ngân hàng</text>
+<rect x="789.82" y="264.24" width="106.36" height="51.52" rx="2" fill="#ffffff"/>
+<text x="843" y="278.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">yêu cầu đối soát,</text><text x="843" y="294.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">hoàn tiền: chỉ gửi</text><text x="843" y="310.04" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">sau khi được duyệt</text>
+<rect x="796" y="374.16" width="94.01" height="35.68" rx="2" fill="#ffffff"/>
+<text x="843" y="388.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">phản hồi, tiền về</text><text x="843" y="404.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">(giả lập)</text>
+<text x="620" y="593.13" font-size="13" font-weight="700" fill="#1f2937" text-anchor="middle">Tài liệu sản phẩm VPBank</text><text x="620" y="609.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">biểu phí có ngày hiệu lực</text>
+<rect x="541.44" y="518.08" width="157.12" height="19.84" rx="2" fill="#ffffff"/>
+<text x="620" y="532.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tra cứu có trích nguồn (RAG)</text>
+<rect x="24" y="656" width="26" height="16" rx="3" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="56" y="668.5" font-size="12" fill="#1f2937">Người (theo quyền)</text>
+<rect x="177.89600000000002" y="656" width="26" height="16" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="209.89600000000002" y="668.5" font-size="12" fill="#1f2937">Hệ thống / luật</text>
+<rect x="308.86" y="656" width="26" height="16" rx="3" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="340.86" y="668.5" font-size="12" fill="#1f2937">AI</text>
+<rect x="369.79200000000003" y="656" width="26" height="16" rx="3" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="401.79200000000003" y="668.5" font-size="12" fill="#1f2937">Bên thứ ba (giả lập)</text>
+<rect x="523.364" y="656" width="26" height="16" rx="3" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="555.364" y="668.5" font-size="12" fill="#1f2937">Dữ liệu, tài liệu</text>
+<rect x="652.1320000000001" y="656" width="26" height="16" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1"/><text x="665.1320000000001" y="668" font-size="10" font-weight="700" fill="#92400e" text-anchor="middle">P1</text>
+<text x="684.1320000000001" y="668.5" font-size="12" fill="#1f2937">Làm ở tầng P1</text>
+<line x1="778.4760000000001" y1="664" x2="804.4760000000001" y2="664" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<text x="810.4760000000001" y="668.5" font-size="12" fill="#1f2937">Giả lập</text>
+</svg>
