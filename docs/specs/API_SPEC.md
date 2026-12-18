@@ -1,7 +1,7 @@
 # API Specification & Chốt khung dữ liệu JSON (Backend – AI – Frontend)
 
 > **Dự án:** DOSANA — AI Merchant Revenue Assurance Agent (Hack4Biz 2026 · Vòng 2 · Đề tài 2 · Team NEU mở rộng)  
-> **Phiên bản:** `v1.1` (đã rà soát & cập nhật sau `bmad-review`) · **Cập nhật:** 17/12/2026  
+> **Phiên bản:** `v1.2` (đồng bộ hợp đồng Luồng 1 · Dual-Track Fast/Slow & RAG Ngăn 1) · **Cập nhật:** 18/12/2026  
 > **Phụ trách nội bộ:** Huy (AI & Tích hợp) + Thịnh (Backend) · **Bên tiêu thụ:** Sơn (Frontend)  
 > **Nguồn đối chiếu code:** [`backend/CONTRACT.md`](../../backend/CONTRACT.md), [`backend/app/api/schemas.py`](../../backend/app/api/schemas.py), [`backend/app/persistence/schema.sql`](../../backend/app/persistence/schema.sql), [`ai/app/api/schemas.py`](../../ai/app/api/schemas.py), [`frontend/src/domain/types.ts`](../../frontend/src/domain/types.ts)
 
@@ -26,16 +26,16 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
 | **AI Service** | `http://127.0.0.1:8001` | `https://<ai-host>.onrender.com` (`AI_URL`, nội bộ Backend gọi) | `/v1/*` và `/health` |
 
 #### 1.1.1 Bảo mật, Xác thực nội bộ & Cô lập cửa hàng (BRD §10.7, RR-03)
-- **Khóa truy cập nội bộ Backend ↔ AI:** Mọi endpoint `/v1/*` của AI Service **bắt buộc** kiểm tra header `X-Internal-API-Key` khớp biến môi trường `AI_INTERNAL_KEY` (sai hoặc thiếu trả `401 Unauthorized`). Quy tắc này ngăn chặn mọi lời gọi trực tiếp từ Internet tới URL công khai trên Render nhằm vượt qua Consent Gate, bộ che PII hoặc Audit Log của Backend.
+- **Khóa truy cập nội bộ Backend ↔ AI (ASGI Fail-Closed — `401` trước `422`):** Mọi endpoint `/v1/*` của AI Service **bắt buộc** kiểm tra header `X-Internal-API-Key` khớp biến môi trường `AI_INTERNAL_KEY` (so sánh hằng thời gian `hmac.compare_digest`) ngay tại **ASGI Auth Middleware** trước khi Pydantic kiểm tra schema. Chế độ fail-closed: nếu `AI_INTERNAL_KEY` rỗng hoặc thiếu/sai header → trả ngay `401 Unauthorized` trước `422` (chỉ `GET /health` công khai). Thứ tự chặn lỗi cứng tại AI Service: **`401` (Auth) → `422` (Schema) → `403` (Consent) → `409` (Draft Lock)**. Quy tắc này ngăn chặn mọi lời gọi trực tiếp từ Internet vượt qua Consent Gate, bộ che PII hoặc Audit Log của Backend.
 - **Cô lập dữ liệu theo cửa hàng (Merchant Scoping / RBAC):**
   - *Phạm vi MVP Demo:* Mọi request ghi (Nhóm B) và đọc chi tiết đơn/đề xuất phải kiểm tra `order_id` / `action_id` thuộc đúng `merchant_id` đang thao tác (qua ngữ cảnh phiên hoặc header `X-Merchant-Scope` + `X-Actor-Role`), trả `403 Forbidden` nếu chéo cửa hàng (chống IDOR).
   - *Phạm vi Production (lộ trình):* Thay thế bằng JWT/OAuth2 do VPBank cấp, nhúng `merchant_ids[]`, `actor_id` và `role` (`merchant_owner`, `accountant`, `rm_vpbank`).
 
 ### 1.2 Quy ước JSON, Thời gian, Timeout & Bất biến dữ liệu
 
-1. **Định dạng chung:** Dùng `Content-Type: application/json; charset=utf-8` và đặt tên trường theo `snake_case`; không dùng dấu `/` ở cuối đường dẫn. Danh sách trả về **mảng JSON trần** (`[...]`); giá trị trống trả `null` (không trả `""` hoặc `0` giả).
+1. **Định dạng chung:** Dùng `Content-Type: application/json; charset=utf-8` và đặt tên trường theo `snake_case`; không dùng dấu `/` ở cuối đường dẫn. Danh sách trả về **mảng JSON trần** (`[...]`); giá trị trống trả `null` (không trả `""` hoặc `0` giả). Toàn bộ request schema ở AI Service đặt `ConfigDict(extra="ignore")` để loại bỏ trường PII lạ ngay tại biên API.
    - **Ánh xạ `snake_case` (Backend/AI) → `camelCase` (Frontend `HttpAiAdvisorService`):**
-     - `ExplanationResponse`: `what_happened` → `whatHappened`, `why` → `why`, `next_step` → `nextStep` (kèm `advisory_only`, `disclaimer`, `model`, `fallback_used`).
+     - `ExplanationResponse`: `what_happened` → `whatHappened`, `why` → `why`, `next_step` → `nextStep` (kèm `confidence`, `hypotheses`, `advisory_only`, `disclaimer`, `model`, `fallback_used`).
      - `VpbankSuggestionResponse`: `service` → `service`, `reason` → `reason`, `scope_note` → `scopeNote`, `fee_text` → `feeText`, `settlement_time_text` → `settlementTimeText`, `source_text` → `sourceText`.
 2. **Tiền tệ VND:** Luôn là **số nguyên (`integer`)**, đơn vị VND, tuyệt đối không dùng `float`.
    - `open_exposure_vnd > 0`: cửa hàng còn **thiếu tiền phải thu** (sàn, cổng thanh toán hoặc đơn vị vận chuyển (ĐVVC) đang giữ).
@@ -46,8 +46,18 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
    - Timestamp dùng chuẩn ISO-8601 với **một múi giờ lưu trữ duy nhất** trên toàn hệ thống (`+07:00` — `Asia/Ho_Chi_Minh`, gồm cả `store.py`, B2 write endpoints và frontend mock). **Cấm** trộn lẫn `+00:00`/`Z` với `+07:00` trong cùng cột `TEXT` (`at`, `created_at`), tránh làm sai thứ tự từ điển khi chạy `ORDER BY at DESC` trên `audit_logs` và `merchant_consents`.
 4. **Cấm tuyệt đối PII:** Không bao giờ truyền, lưu log hoặc trả `customer_name`, `payer_name`, số điện thoại (SĐT), số tài khoản (STK) ngân hàng đầy đủ hay email khách hàng. Mọi chuỗi văn bản tự do — bao gồm `evidence[].summary` lẫn các trường ghi B2 (`note`, `draft_content`, `reason`) — đều phải đi qua `mask_text()` trước khi lưu DB hoặc gửi sang AI Service (chi tiết bộ lọc 2 lớp xem [`PROMPT_DOC.md`](PROMPT_DOC.md) §1.2 G2).
 5. **Advisory-only:** Mọi phản hồi từ AI Service bắt buộc chứa `advisory_only: true` và `disclaimer`; hệ thống không tự hoàn tiền, không tự ghi sổ và không tự gửi khiếu nại.
-6. **Ngưỡng Timeout lồng nhau & Fallback (BE ↔ AI ↔ LLM):**
-   - **AI Service → LLM Provider:** Timeout nội bộ **<= 25 giây**. Khi vượt 25s hoặc LLM lỗi/sai JSON, AI Service lập tức kích hoạt bộ sinh mẫu xác định (guardrail G6) và trả `200 OK` với `fallback_used: true`, `model: "deterministic-fallback"`.
+6. **Ngưỡng Timeout lồng nhau, Dual-Track Fast/Slow & Quy ước 5 đường đi `(model, fallback_used)` (BE ↔ AI ↔ LLM):**
+   - **AI Service → LLM Provider (Dual-Track + RAG Ngăn 1, trần `<= 25 giây`, `retries = 0`):** Kiến trúc tách 2 nhánh độc lập — **Track System 1 (Nhanh, `<= 5s`, `AI_FAST_MODEL`)** xử lý đơn rõ và chỉ **leo thang `System 1 → System 2`** khi `confidence < 0.65` hoặc ca mơ hồ (`<= min(18s, remaining)`); **Track System 2 (Sâu, `<= 20s`, `AI_SLOW_MODEL` + RAG Ngăn 1 `reconciliation_playbook.json`)** xử lý trực tiếp `/v1/draft`. Tổng ngân sách nội bộ bị kẹp cứng `[1..25]` giây (mặc định `25s`).
+   - **Quy ước 5 đường đi cho `(model, fallback_used)` trên phản hồi AI:**
+
+| Đường đi xử lý | Ngân sách (`retries = 0`) | `model` trả về | `fallback_used` |
+|---|---|---|---|
+| **1. Nhánh 0 xác định 0-LLM** (`/v1/explain` với `IN_TRANSIT` / `NONE`) | `< 5 ms` | `"deterministic-fast-path"` | `false` |
+| **2. Track System 1 độc lập** (đơn rõ, không gọi System 2) | `<= 5 s` + Hậu kiểm `< 5 ms` | Giá trị `AI_FAST_MODEL` *(vd. `gemini-2.5-flash-lite` / `google/gemini-2.5-flash-lite`)* | `false` |
+| **3. Track System 2 độc lập hoặc Leo thang `S1 → S2`** (`/v1/draft`, ca mơ hồ `/v1/explain` + RAG Ngăn 1) | `S2 <= 20 s` *(hoặc `S1 <= 5 s` + `S2 <= 18 s`)* | Giá trị `AI_SLOW_MODEL` *(vd. `gemini-3.5-flash-lite` / `google/gemini-2.5-flash`)* | `false` |
+| **4. Chế độ giả lập (`AI_PROVIDER=mock`)** | `< 10 ms` | `"mock"` | `false` |
+| **5. Sự cố / Quá hạn `25s` / Chặn tiêm lệnh (`Noul >= 0.75`) / Trượt hậu kiểm cứng** | Trả ngay khi chạm ngưỡng | `"deterministic-fallback"` | `true` |
+
    - **Backend → AI Service:** HTTP timeout đặt **65 giây** để hấp thụ thời gian khởi động nguội (cold-start 30–60s) trên Render. Nếu AI Service quá 65s không phản hồi, Backend trả `504 Gateway Timeout`; nếu lỗi kết nối hoặc AI trả `502`/`503`, Backend ánh xạ sang `503 Service Unavailable` với thông báo tiếng Việt thân thiện.
 7. **Quy chuẩn mã lỗi HTTP (FastAPI `{"detail": "..."}`):**
 
@@ -56,11 +66,11 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
 | `200 OK` | Thành công (đọc, cập nhật, duyệt, suy luận AI) | Trả JSON đúng schema |
 | `201 Created` | Tạo mới tài nguyên thành công | Áp dụng cho tạo đề xuất (`POST /proposals`) |
 | `400 Bad Request` | Vi phạm quy tắc nghiệp vụ đầu vào | Vd. Maker tự duyệt hoặc người duyệt cấp 2 trùng cấp 1 |
-| `401 Unauthorized` | Thiếu hoặc sai khóa nội bộ | Thiếu/sai `X-Internal-API-Key` khi gọi AI Service `/v1/*` |
-| `403 Forbidden` | Thiếu sự đồng ý (Consent Gate) hoặc sai phạm vi cửa hàng | Gọi AI khi `ai_explanation = false` hoặc trạng thái Consent chưa là `GRANTED` (bao gồm `REVOKED`) |
+| `401 Unauthorized` | Thiếu, sai hoặc chưa cấu hình khóa nội bộ | ASGI middleware kiểm `X-Internal-API-Key` **trước** `422` trên mọi `/v1/*` (fail-closed khi `AI_INTERNAL_KEY` rỗng) |
+| `403 Forbidden` | Thiếu sự đồng ý (Consent Gate) hoặc sai phạm vi cửa hàng | Fail-closed: `consent_status` là `REVOKED`/`PENDING` (bất kể boolean) hoặc `effective_ai_consent != true` |
 | `404 Not Found` | Không tìm thấy tài nguyên | Sai `merchant_id`, `order_id`, hoặc `action_id` |
-| `409 Conflict` | Xung đột trạng thái hoặc bị khóa cứng | Vd. khiếu nại/soạn nháp cho `IN_TRANSIT`/`NONE`, tạo trùng đề xuất đang mở, sai `action_type`, duyệt đề xuất đã đóng |
-| `422 Unprocessable Entity` | Sai schema hoặc giá trị rỗng sau chuẩn hóa | Thiếu trường bắt buộc, sai enum, `approver_name`/`reason` chỉ có khoảng trắng |
+| `409 Conflict` | Xung đột trạng thái hoặc bị khóa cứng | Vd. khiếu nại/soạn nháp cho `IN_TRANSIT`/`NONE`, tạo trùng đề xuất đang mở, sai `action_type`/`draft_type`, duyệt đề xuất đã đóng |
+| `422 Unprocessable Entity` | Sai schema hoặc giá trị rỗng sau chuẩn hóa | Thiếu trường bắt buộc, sai enum, `approver_name`/`reason` chỉ có khoảng trắng (chạy sau `401` Auth tại AI Service) |
 | `503 Service Unavailable` | Database chưa khởi tạo hoặc AI Service mất kết nối | Chưa chạy pipeline khởi tạo DB, hoặc lỗi mạng/502/503 từ AI |
 | `504 Gateway Timeout` | AI Service vượt ngưỡng chờ `65s` | Render cold-start quá hạn |
 
@@ -78,6 +88,7 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
 | `ConsentPurposeKey` | `"vpbank_sharing"` \| `"ai_explanation"` |
 | `EvidenceSource` | `"OMS"` \| `"Payment"` \| `"Refund"` \| `"COD"` \| `"Settlement"` \| `"BankStatement"` \| `"GL"` \| `"Ticket"` |
 | `DraftType` | `"claim"` \| `"refund"` \| `"journal"` |
+| `ConfidenceLevel` | `"high"` \| `"medium"` \| `"low"` *(quy đổi từ `confidence`: `>= 0.75 → "high"`, `0.45 <= c < 0.75 → "medium"`, `< 0.45 → "low"`)* |
 | `ProposalActionType` | `"claim"` \| `"refund"` \| `"journal"` \| `"investigate"` *(`investigate` dùng cho ngoại lệ `exposure == 0 & changes_books == false` như `TRANSFER_UNMATCHED`)* |
 | `VpbankServiceName` | `"MerchantQR"` \| `"POS/SmartPOS"` \| `"SoftPOS"` \| `"EcomPay"` |
 
@@ -205,8 +216,10 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
 
 #### Nhóm C — Backend ↔ AI Bridge API (B3 — Hợp đồng Backend – AI – Frontend)
 
-> **Hạng mục cần nâng cấp trên `ai/` hiện tại để khớp hợp đồng v1.1:**
-> `ai/app/api/schemas.py` & `routes.py` hiện mới có 8 trường lõi trên `OrderAdvisoryRequest` và 2 endpoint `/v1/explain`, `/v1/draft`. Khi hoàn thiện AI Service (tích hợp LLM thật), cần: (1) bổ sung các trường ngữ cảnh tùy chọn bên dưới với default `None`/`[]` để Pydantic v2 không tự lược bỏ `evidence`/`fees`, (2) thêm endpoint `POST /v1/vpbank-suggestion`, (3) thêm middleware kiểm tra `X-Internal-API-Key`, và (4) trả thêm `model` & `fallback_used` trong mọi AI response.
+> **Đồng bộ hợp đồng Luồng 1 trên `ai/` (v1.2 · `AD-1`, `AD-2`, `AD-4`, `AD-9`, `AD-10`):**
+> - Toàn bộ request schema kế thừa `ConsentFields` (`consent_granted`, `consent_ai_granted`, `consent_vpbank_granted`, `consent_status`) với `ConfigDict(extra="ignore")` để loại khóa PII lạ ngay tại biên API, đồng thời bổ sung trường tùy chọn `contributing_signals`, `fees`, `evidence`, ... (mặc định `None`/`[]` tương thích ngược payload 8 trường).
+> - ASGI Auth middleware kiểm tra `X-Internal-API-Key` trả `401` **trước** `422` (fail-closed khi `AI_INTERNAL_KEY` rỗng); Consent Gate đa mục đích trả `403` khi `consent_status in ("REVOKED", "PENDING")` hoặc `effective_ai_consent != true`.
+> - Luồng 1 vận hành **Dual-Track Fast/Slow + RAG Ngăn 1 (`reconciliation_playbook.json`)**: `ExplanationResponse` bổ sung `confidence`, `hypotheses[]`, và mọi AI response trả đủ phong bì `{advisory_only, disclaimer, model, fallback_used}` theo bảng 5 đường đi ở §1.2.6.
 
 | Layer | Method & Path | Request Schema | Response Schema | Lỗi chính |
 |---|---|---|---|---|
@@ -218,26 +231,29 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
 | **BE → AI** | `POST /v1/draft` *(header `X-Internal-API-Key`)* | `DraftRequest` | `DraftResponse` | `401`, `403`, `409`, `422` |
 | **BE → AI** | `POST /v1/vpbank-suggestion` *(header `X-Internal-API-Key`)* | `OrderAdvisoryRequest` | `VpbankSuggestionResponse` | `401`, `403`, `422` |
 
-**Quy tắc Consent & Cache bắt buộc tại Backend Bridge (B3):**
+**Quy tắc Consent & Cache bắt buộc tại Backend Bridge (B3) & AI Service:**
 - **Thứ tự chặn sớm tại Backend:** Trước khi đọc cache `ai_analyses` hoặc gọi AI Service, Backend bắt buộc kiểm tra: (1) tồn tại đơn (`404`) và đúng phạm vi cửa hàng (`403`), (2) **Consent Gate** (`ai_explanation == true` cho `/explain`, `/draft` và `/vpbank-suggestion` vì cả 3 đều gửi số liệu đơn sang LLM; riêng hành động gửi thông tin quan tâm sang VPBank đòi hỏi thêm `vpbank_sharing == true`), (3) **chặn cứng `IN_TRANSIT` / `NONE` / sai `draft_type` trả `409` ngay tại Backend** cho `/draft` (tránh chờ cold-start Render 60s).
+- **Quy tắc Consent đa mục đích tại AI Service (`AD-2`, fail-closed):** Thứ tự cứng **`401` (Auth) → `422` (Schema) → `403` (Consent) → `409` (Draft Lock)**. Nếu `consent_status in ("REVOKED", "PENDING")` → trả `403` bất kể giá trị boolean. Với Luồng 1, yêu cầu `effective_ai_consent == true` (tính bằng `consent_ai_granted` nếu khác `null`, ngược lại `consent_granted` nếu khác `null`, ngược lại `false`).
 - **Kiểm tra lại Consent sau khi AI trả về (chống thu hồi giữa chừng):** Sau khi AI Service trả phản hồi, Backend kiểm tra lại `ai_explanation == true` trước khi ghi bảng `ai_analyses` và trả `200 OK`; nếu đã bị thu hồi trong lúc LLM đang chạy → hủy lưu và trả `403 Forbidden`.
 
 **Schema JSON formal Nhóm C:**
 
 ```json
-// OrderAdvisoryRequest (BE → AI)
+// OrderAdvisoryRequest (BE → AI; ConfigDict(extra="ignore") loại bỏ khóa PII lạ)
 {
   "order_id": "string (bắt buộc)",
   "merchant_id": "string (bắt buộc)",
   "channel_code": "string (bắt buộc)",
   "method_code": "string | null (vd. 'COD', 'QR', 'CARD' — dùng nhận diện đơn WEB+COD)",
   "root_cause_code": "string (bắt buộc)",
+  "contributing_signals": ["string (tùy chọn, mặc định [] — tín hiệu đối soát phụ giúp phát hiện ca mơ hồ)"],
   "open_exposure_vnd": 0,
   "changes_books": false,
   "approval_level": 1,
-  "consent_granted": true,
-  "consent_ai_granted": true,
-  "consent_vpbank_granted": true,
+  "consent_granted": "boolean | null (mặc định null; fallback tương thích ngược cho consent_ai_granted)",
+  "consent_ai_granted": "boolean | null (mặc định null; ưu tiên hơn consent_granted)",
+  "consent_vpbank_granted": "boolean | null (mặc định null)",
+  "consent_status": "GRANTED | PENDING | REVOKED | null (REVOKED/PENDING luôn trả 403 fail-closed)",
 
   "order_time": "ISO-8601 (+07:00) | null",
   "gmv_vnd": 0,
@@ -276,9 +292,17 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
   "what_happened": "string",
   "why": "string",
   "next_step": "string",
+  "confidence": "high | medium | low",
+  "hypotheses": [
+    {
+      "statement": "string (rỗng [] với đơn rõ; có giả thuyết khi leo thang S1 -> S2 cho ca mơ hồ)",
+      "evidence_ids": ["string (phải tồn tại trong evidence[].record_id)"],
+      "confidence": "high | medium | low"
+    }
+  ],
   "advisory_only": true,
   "disclaimer": "string",
-  "model": "string (vd. 'gemini-2.5-flash' hoặc 'deterministic-fallback')",
+  "model": "string (5 đường đi: 'deterministic-fast-path' | AI_FAST_MODEL | AI_SLOW_MODEL | 'mock' | 'deterministic-fallback')",
   "fallback_used": false
 }
 
@@ -381,32 +405,36 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
   "channel_code": "WEB",
   "method_code": "COD",
   "root_cause_code": "COD_NOT_REMITTED",
+  "contributing_signals": [],
   "open_exposure_vnd": 418460,
   "changes_books": false,
   "approval_level": 1,
   "consent_granted": true,
   "consent_ai_granted": true,
   "consent_vpbank_granted": true,
+  "consent_status": "GRANTED",
   "rail_assumption": false,
   "estimated_net_vnd": null
 }
 ```
 
-**Response `200 OK` (AI → BE → FE):**
+**Response `200 OK` (AI → BE → FE — Track System 1 độc lập cho đơn rõ; ca mơ hồ leo thang `S1 → S2` sẽ trả `AI_SLOW_MODEL` kèm `hypotheses[]`):**
 
 ```json
 {
   "what_happened": "Đơn ORD-00047 (kênh WEB) đang thiếu 418.460 ₫ chưa về so với số thực nhận theo hợp đồng 418.460 ₫ (khách trả 436.000 ₫, trừ phí hãng JNT 17.540 ₫).",
   "why": "Nguyên nhân đối soát là COD_NOT_REMITTED: JNT đã thu hộ COD 436.000 ₫ (PAY-000045), vận đơn SHP-000003 có hạn nộp 2026-09-14 (qua ân hạn 1 ngày làm việc) nhưng trạng thái vẫn pending và sổ công nợ JNL-00047 chưa ghi nhận tiền về.",
   "next_step": "Soạn bản nháp khiếu nại đòi 418.460 ₫ gửi hãng vận chuyển JNT (đội phụ trách: carrier_ops), đính kèm chứng từ PAY-000045, SHP-000003, JNL-00047 và trình duyệt cấp 1 (giá trị <= 1.000.000 ₫ và không sửa sổ).",
+  "confidence": "high",
+  "hypotheses": [],
   "advisory_only": true,
   "disclaimer": "Nội dung AI chỉ mang tính đề xuất tham khảo — cần con người kiểm tra và phê duyệt trước khi thực hiện.",
-  "model": "gemini-2.5-flash",
+  "model": "gemini-2.5-flash-lite",
   "fallback_used": false
 }
 ```
 
-### Mẫu 2.3 — Soạn nháp khiếu nại: `POST /api/orders/ORD-00047/draft` → `POST /v1/draft`
+### Mẫu 2.3 — Soạn nháp khiếu nại: `POST /api/orders/ORD-00047/draft` → `POST /v1/draft` (Track System 2 trực tiếp + RAG Ngăn 1)
 
 **Request FE → BE:**
 
@@ -424,7 +452,7 @@ Browser ──► Frontend (Vercel · VITE_API_URL=/api)
   "content": "Tiêu đề: [Khiếu nại đối soát] Đơn ORD-00047 — ĐVVC chưa chuyển tiền COD (WEB)\n\nKính gửi: Bộ phận hỗ trợ đối soát đối tác vận chuyển JNT,\n\nCửa hàng MCH-018 đề nghị kiểm tra và hoàn tất chuyển tiền thu hộ COD quá hạn của đơn ORD-00047 (ngày đặt 2026-09-02, giao 2026-09-03):\n- Khách hàng đã thanh toán COD: 436.000 ₫\n- Phí vận chuyển/thu hộ theo hợp đồng: 17.540 ₫\n- Thực nhận theo hợp đồng cần chi trả: 418.460 ₫\n- Hạn dự kiến nộp tiền: 2026-09-14 (đã quá hạn + ân hạn 1 ngày làm việc)\n\nChứng từ đối chiếu (mã bản ghi hệ thống, không chứa PII):\n- [OMS] ORD-00047\n- [Payment] PAY-000045 (436.000 ₫ — collected_by_carrier)\n- [COD] SHP-000003 (vận đơn JNT00000002 — pending, 418.460 ₫)\n- [GL] JNL-00047 (công nợ còn mở 418.460 ₫)\n\nĐề nghị đối tác kiểm tra bảng kê và chuyển bổ sung đúng khoản 418.460 ₫.",
   "advisory_only": true,
   "disclaimer": "Nội dung AI chỉ mang tính đề xuất tham khảo — cần con người kiểm tra và phê duyệt trước khi thực hiện.",
-  "model": "gemini-2.5-flash",
+  "model": "gemini-3.5-flash-lite",
   "fallback_used": false
 }
 ```

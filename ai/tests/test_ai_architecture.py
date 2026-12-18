@@ -1,4 +1,4 @@
-"""Architecture guardrails and DI tests for the AI service skeleton."""
+"""Architecture guardrails (AD-1 4-layer AST) and DI tests for the AI service."""
 
 from __future__ import annotations
 
@@ -8,21 +8,83 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.config import AiConfig
 from app.container import build_ai_container
 from app.main import create_app
 
 APP_ROOT = Path(__file__).resolve().parents[1] / "app"
 
+LAYER_FORBIDDEN_IMPORTS: dict[str, tuple[str, ...]] = {
+    "domain": (
+        "app.api",
+        "app.application",
+        "app.infrastructure",
+        "app.container",
+        "app.config",
+        "app.main",
+        "fastapi",
+        "httpx",
+        "os",
+        "urllib",
+        "requests",
+        "sqlite3",
+    ),
+    "application": (
+        "app.api",
+        "app.infrastructure",
+        "app.container",
+        "fastapi",
+        "httpx",
+        "os",
+    ),
+    "api": (
+        "app.infrastructure",
+        "httpx",
+        "os",
+    ),
+    "infrastructure": (
+        "app.api",
+        "app.container",
+        "fastapi",
+    ),
+}
 
-def _imported_modules(py_file: Path) -> set[str]:
+
+def _imported_modules(py_file: Path, *, app_root: Path = APP_ROOT) -> set[str]:
     tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+    package_root = app_root.parent
+    rel_parts = py_file.resolve().relative_to(package_root.resolve()).with_suffix("").parts
+    pkg_parts = rel_parts[:-1]
+
     modules: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 modules.add(alias.name)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            modules.add(node.module)
+        elif isinstance(node, ast.ImportFrom):
+            module_parts = tuple(node.module.split(".")) if node.module else ()
+            if node.level > 0:
+                up = node.level - 1
+                if up > len(pkg_parts):
+                    if node.module:
+                        modules.add(node.module)
+                    for alias in node.names:
+                        if alias.name != "*":
+                            modules.add(
+                                f"{node.module}.{alias.name}"
+                                if node.module
+                                else alias.name
+                            )
+                    continue
+                base_parts = pkg_parts[: len(pkg_parts) - up] + module_parts
+            else:
+                base_parts = module_parts
+
+            if base_parts:
+                modules.add(".".join(base_parts))
+            for alias in node.names:
+                if alias.name != "*":
+                    modules.add(".".join((*base_parts, alias.name)))
     return modules
 
 
@@ -34,6 +96,27 @@ def _has_forbidden_prefix(modules: set[str], forbidden: tuple[str, ...]) -> list
     ]
 
 
+def assert_layer_import_boundaries(app_root: Path = APP_ROOT) -> None:
+    """Scan `app_root/<layer>/**/*.py` recursively and fail on any AD-1 violation."""
+    violations: list[str] = []
+    for layer, forbidden in LAYER_FORBIDDEN_IMPORTS.items():
+        layer_dir = app_root / layer
+        if not layer_dir.is_dir():
+            continue
+        for path in sorted(layer_dir.rglob("*.py")):
+            hits = _has_forbidden_prefix(
+                _imported_modules(path, app_root=app_root),
+                forbidden,
+            )
+            if hits:
+                rel = path.relative_to(app_root).as_posix()
+                violations.append(f"{rel}: {', '.join(hits)}")
+    if violations:
+        raise AssertionError(
+            "AD-1 layer import boundary violation(s):\n- " + "\n- ".join(violations)
+        )
+
+
 class _FakeLlm:
     def generate_text(self, prompt: str) -> str:
         return f"FAKE_LLM_OUTPUT: {prompt}"
@@ -41,33 +124,22 @@ class _FakeLlm:
 
 class AiArchitectureAndDiTests(unittest.TestCase):
     def test_layer_import_boundaries(self) -> None:
-        for path in sorted((APP_ROOT / "domain").glob("*.py")):
-            self.assertEqual(
-                _has_forbidden_prefix(
-                    _imported_modules(path),
-                    ("app.api", "app.application", "app.infrastructure", "app.container", "fastapi"),
-                ),
-                [],
-                path.name,
+        for layer in LAYER_FORBIDDEN_IMPORTS:
+            self.assertTrue(
+                (APP_ROOT / layer).is_dir(),
+                f"Missing expected AI architecture layer directory: {layer}",
             )
-        for path in sorted((APP_ROOT / "application").glob("*.py")):
-            self.assertEqual(
-                _has_forbidden_prefix(
-                    _imported_modules(path),
-                    ("app.api", "app.infrastructure", "app.container", "fastapi"),
-                ),
-                [],
-                path.name,
-            )
-        for path in sorted((APP_ROOT / "api").glob("*.py")):
-            self.assertEqual(
-                _has_forbidden_prefix(_imported_modules(path), ("app.infrastructure",)),
-                [],
-                path.name,
-            )
+        assert_layer_import_boundaries(APP_ROOT)
 
     def test_di_injection_consent_gate_and_in_transit_lock(self) -> None:
-        client = TestClient(create_app(container=build_ai_container(llm_provider=_FakeLlm())))
+        client = TestClient(
+            create_app(
+                container=build_ai_container(
+                    config=AiConfig.from_env(env_file=None, environ={}),
+                    llm_provider=_FakeLlm(),
+                )
+            )
+        )
 
         self.assertEqual(client.get("/health").json(), {"status": "ok"})
 
