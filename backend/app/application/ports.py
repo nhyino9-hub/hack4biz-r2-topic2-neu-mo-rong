@@ -6,6 +6,7 @@ implement these structural protocols so upper layers never depend on concrete I/
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
@@ -72,3 +73,78 @@ class AiAdvisorPort(Protocol):
     """Port for B3 AI Service integration (implemented in infrastructure when wired)."""
 
     def explain_order(self, order_payload: dict) -> dict: ...
+
+
+class WriteTransaction(Protocol):
+    def get_actor(self, actor_id: str) -> dict | None: ...
+
+    def list_actors(self, merchant_id: str | None = None) -> list[dict]: ...
+
+    def get_order(self, order_id: str) -> dict | None: ...
+
+    def get_proposal(self, action_id: str) -> dict | None: ...
+
+    def get_latest_proposal(self, order_id: str) -> dict | None: ...
+
+    def list_decisions(self, action_id: str) -> list[dict]: ...
+
+    def get_consent(self, merchant_id: str) -> dict | None: ...
+
+    def find_idempotency(
+        self, actor_id: str, endpoint: str, key: str
+    ) -> dict | None: ...
+
+    def update_proposal(
+        self, action_id: str, expected_version: int, fields: dict
+    ) -> bool: ...
+
+    def insert_decision(
+        self,
+        action_id: str,
+        level: int,
+        actor_id: str,
+        decision: str,
+        note: str | None,
+        created_at: str,
+    ) -> None: ...
+
+    def insert_audit(self, entry: dict) -> None: ...
+
+    def insert_idempotency(
+        self,
+        actor_id: str,
+        endpoint: str,
+        key: str,
+        request_hash: str,
+        response_status: int,
+        response_body: dict,
+        created_at: str,
+    ) -> None: ...
+
+    def insert_wait(
+        self,
+        order_id: str,
+        merchant_id: str,
+        actor_id: str,
+        note: str | None,
+        created_at: str,
+    ) -> None: ...
+
+    def upsert_consent(
+        self,
+        merchant_id: str,
+        purpose: str,
+        granted: bool,
+        updated_by: str,
+        updated_at: str,
+    ) -> None: ...
+
+    def sync_result_status(
+        self, order_id: str, as_of_date: str, rule_version: str, status: str
+    ) -> None: ...
+
+    def merchant_exists(self, merchant_id: str) -> bool: ...
+
+
+class WriteRepository(Protocol):
+    def transaction(self) -> AbstractContextManager[WriteTransaction]: ...

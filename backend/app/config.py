@@ -44,6 +44,18 @@ def _env_date(name: str, default: str) -> date:
     return date.fromisoformat(_env_str(name, default))
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
 def cors_origins_from_env() -> list[str]:
     raw = os.environ.get("CORS_ORIGINS")
     if raw is None or not raw.strip():
@@ -60,6 +72,7 @@ class Config:
     timezone: tzinfo
     contract_version: str = CONTRACT_VERSION
     rule_version: str = RULE_VERSION
+    demo_mode: bool = True
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -68,6 +81,7 @@ class Config:
             output_db=_env_path("B1_OUTPUT_DB", DEFAULT_OUTPUT_DB),
             as_of_date=_env_date("B1_AS_OF_DATE", DEFAULT_AS_OF),
             timezone=load_timezone(_env_str("B1_TIMEZONE", DEFAULT_TIMEZONE)),
+            demo_mode=_env_bool("DOSANA_DEMO_MODE", True),
         )
 
     @property

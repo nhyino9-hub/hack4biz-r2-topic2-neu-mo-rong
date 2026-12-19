@@ -8,18 +8,23 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from datetime import datetime
 
 from app.application.pipeline_service import ReconciliationPipelineService
 from app.application.ports import (
     DatasetSource,
     MerchantReadRepository,
     ReconciliationWriter,
+    WriteRepository,
 )
 from app.application.query_service import MerchantQueryService
+from app.application.write_service import WriteService
 from app.config import Config
 from app.ingest.loader import DatasetLoader
 from app.persistence.queries import ReadQueries
 from app.persistence.store import ReconciliationStore
+from app.persistence.write_repository import SqliteWriteRepository
+from app.pii import mask_text
 
 
 def compute_dataset_hash(config: Config) -> str:
@@ -34,6 +39,7 @@ class AppContainer:
     read_repository: MerchantReadRepository | None = None
     dataset_source: DatasetSource | None = None
     writer: ReconciliationWriter | None = None
+    write_repository: WriteRepository | None = None
 
     def get_read_repository(self) -> MerchantReadRepository:
         if self.read_repository is not None:
@@ -42,6 +48,22 @@ class AppContainer:
 
     def get_query_service(self) -> MerchantQueryService:
         return MerchantQueryService(repository=self.get_read_repository())
+
+    def get_write_repository(self) -> WriteRepository:
+        if self.write_repository is not None:
+            return self.write_repository
+        return SqliteWriteRepository(self.config.output_db)
+
+    def get_write_service(self) -> WriteService:
+        def clock() -> str:
+            return datetime.now(self.config.timezone).isoformat(timespec="seconds")
+
+        return WriteService(
+            repository=self.get_write_repository(),
+            read_repository=self.get_read_repository(),
+            mask_text=mask_text,
+            clock=clock,
+        )
 
     def get_dataset_source(self) -> DatasetSource:
         if self.dataset_source is not None:
@@ -68,6 +90,7 @@ def build_container(
     read_repository: MerchantReadRepository | None = None,
     dataset_source: DatasetSource | None = None,
     writer: ReconciliationWriter | None = None,
+    write_repository: WriteRepository | None = None,
 ) -> AppContainer:
     resolved_config = config if config is not None else Config.from_env()
     return AppContainer(
@@ -75,4 +98,5 @@ def build_container(
         read_repository=read_repository,
         dataset_source=dataset_source,
         writer=writer,
+        write_repository=write_repository,
     )

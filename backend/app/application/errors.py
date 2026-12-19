@@ -17,3 +17,13 @@ class ResourceNotFoundError(ApplicationError):
 
 class DatasetError(ApplicationError):
     """Raised when a source dataset cannot be loaded or fails blocking validation."""
+
+
+class WriteError(ApplicationError):
+    """Raised by write use-cases with a stable client-facing code and HTTP status."""
+
+    def __init__(self, code: str, status: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+        self.message = message
