@@ -70,6 +70,8 @@ class MerchantReadRepository(Protocol):
 
     def channel_inputs(self, merchant_id: str) -> dict | None: ...
 
+    def cashflow_inputs(self, merchant_id: str) -> dict | None: ...
+
 
 class AiAdvisorPort(Protocol):
     """Port for B3 AI Service integration (implemented in infrastructure when wired)."""
@@ -77,6 +79,8 @@ class AiAdvisorPort(Protocol):
     def explain_order(self, order_payload: dict) -> dict: ...
 
     def draft_order(self, order_payload: dict) -> dict: ...
+
+    def summarize_cashflow(self, payload: dict) -> dict: ...
 
 
 class WriteTransaction(Protocol):

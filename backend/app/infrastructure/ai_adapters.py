@@ -3,9 +3,11 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Callable
 
 from app.application.errors import AiUnavailable, AiUnavailableError
+from app.domain.cashflow import HEALTH_DISCLAIMER
 
 MOCK_SOURCE = "mock"
 HTTP_SOURCE = "http"
@@ -22,6 +24,21 @@ DRAFT_DISCLAIMER = (
 
 def _format_vnd(amount: object) -> str:
     return f"{int(amount):,}".replace(",", ".")
+
+
+def _format_amount(amount: object) -> str:
+    return _format_vnd(int(amount or 0))
+
+
+def _format_ratio_percent(value: object) -> str:
+    try:
+        ratio = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return "0,0"
+    percent = (ratio * Decimal(100)).quantize(
+        Decimal("0.1"), rounding=ROUND_HALF_UP
+    )
+    return f"{percent:.1f}".replace(".", ",")
 
 
 class MockAiAdvisor:
@@ -48,6 +65,65 @@ class MockAiAdvisor:
             ),
             "advisory_only": True,
             "disclaimer": EXPLAIN_DISCLAIMER,
+            "source": self.source,
+            "model": self.model,
+        }
+
+    def summarize_cashflow(self, payload: dict) -> dict:
+        cs1 = payload.get("cs1") if isinstance(payload.get("cs1"), dict) else {}
+        cs2 = payload.get("cs2") if isinstance(payload.get("cs2"), dict) else {}
+        cs3a = payload.get("cs3a") if isinstance(payload.get("cs3a"), dict) else {}
+        cs3b = payload.get("cs3b") if isinstance(payload.get("cs3b"), dict) else {}
+        cs4 = payload.get("cs4") if isinstance(payload.get("cs4"), dict) else {}
+        cs5 = payload.get("cs5") if isinstance(payload.get("cs5"), dict) else {}
+        rating = (
+            payload.get("rating") if isinstance(payload.get("rating"), dict) else {}
+        )
+        ratio = cs2.get("ratio")
+        if ratio is None:
+            first = (
+                "CS2 chưa đủ dữ liệu tỷ lệ thực thu/kỳ vọng; kỳ vọng "
+                f"{_format_amount(cs2.get('denominator_vnd'))} VND."
+            )
+        else:
+            first = (
+                f"CS2 đạt tỷ lệ {_format_ratio_percent(ratio)}% "
+                f"({_format_amount(cs2.get('numerator_vnd'))} / "
+                f"{_format_amount(cs2.get('denominator_vnd'))} VND)."
+            )
+        second = (
+            f"CS1 đã xác minh {_format_amount(cs1.get('verified_received_vnd'))} VND "
+            f"từ {int(cs1.get('matched_orders') or 0)} đơn khớp; "
+            f"CS3a {int(cs3a.get('count') or 0)} đơn thu thừa "
+            f"{_format_amount(cs3a.get('amount_vnd'))} VND, "
+            f"CS3b {int(cs3b.get('count') or 0)} đơn sai lệch khác "
+            f"{_format_amount(cs3b.get('exposure_vnd'))} VND."
+        )
+        top_channel = cs4.get("top_channel_code")
+        top_share = cs4.get("top_channel_share")
+        if isinstance(top_channel, str) and top_channel:
+            if top_share is None:
+                lead = f"CS4 kênh dẫn đầu là {top_channel}."
+            else:
+                lead = (
+                    f"CS4 kênh dẫn đầu là {top_channel} với "
+                    f"{_format_ratio_percent(top_share)}% tổng giá trị."
+                )
+        else:
+            lead = "CS4 chưa có dữ liệu kênh."
+        label = rating.get("label_vi")
+        label_text = (
+            label if isinstance(label, str) and label else "chưa đủ dữ liệu"
+        )
+        third = (
+            f"{lead} CS5 có {int(cs5.get('in_transit') or 0)} đơn IN_TRANSIT, "
+            f"kỳ vọng {_format_amount(cs5.get('expected_net_vnd'))} VND; "
+            f"xếp hạng hiện tại: {label_text}."
+        )
+        return {
+            "bullets": [first, second, third],
+            "advisory_only": True,
+            "disclaimer": HEALTH_DISCLAIMER,
             "source": self.source,
             "model": self.model,
         }
@@ -177,6 +253,27 @@ class HttpAiAdvisorAdapter:
             "content": self._require_str(data, "content"),
             "advisory_only": self._require_advisory(data),
             "disclaimer": self._require_str(data, "disclaimer"),
+            "source": self.source,
+            "model": self._model_for(data),
+        }
+
+    def summarize_cashflow(self, payload: dict) -> dict:
+        data = self._request("/v1/cashflow-summary", payload)
+        bullets = data.get("bullets")
+        if not isinstance(bullets, list) or not all(
+            isinstance(item, str) for item in bullets
+        ):
+            raise AiUnavailableError("AI response missing bullets.")
+        advisory_only = self._require_advisory(data)
+        if advisory_only is not True:
+            raise AiUnavailableError("AI response advisory_only must be true.")
+        disclaimer = self._require_str(data, "disclaimer")
+        if not disclaimer.strip():
+            raise AiUnavailableError("AI response missing disclaimer.")
+        return {
+            "bullets": list(bullets),
+            "advisory_only": True,
+            "disclaimer": disclaimer,
             "source": self.source,
             "model": self._model_for(data),
         }

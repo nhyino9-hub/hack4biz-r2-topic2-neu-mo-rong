@@ -28,6 +28,11 @@ def _is_write_path(request: Request) -> bool:
     if request.method == "POST" and path.startswith("/api/orders/"):
         if path.endswith("/explain") or path.endswith("/draft"):
             return True
+    if request.method == "POST" and path.startswith("/api/merchants/"):
+        if path.endswith("/cashflow-health/ai-summary") or path.endswith(
+            "/vpbank-summary"
+        ):
+            return True
     if (
         request.method == "PUT"
         and path.startswith("/api/merchants/")

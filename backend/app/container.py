@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from app.application.ai_service import AiService
+from app.application.cashflow_service import CashflowService
 from app.application.channel_service import ChannelScoreService
 from app.application.pipeline_service import ReconciliationPipelineService
 from app.application.ports import (
@@ -99,6 +100,16 @@ class AppContainer:
             repository=self.get_read_repository(),
             write_service=self.get_write_service(),
             default_as_of=self.config.as_of_date.isoformat(),
+        )
+
+    def get_cashflow_service(self) -> CashflowService:
+        return CashflowService(
+            repository=self.get_read_repository(),
+            write_repository=self.get_write_repository(),
+            write_service=self.get_write_service(),
+            advisor=self.get_ai_advisor(),
+            mask_text=mask_text,
+            clock=self._utc_clock,
         )
 
     def get_dataset_source(self) -> DatasetSource:

@@ -5,12 +5,14 @@ from fastapi import APIRouter, Depends, Header
 from app.api import schemas
 from app.api.dependencies import (
     get_ai_service,
+    get_cashflow_service,
     get_channel_score_service,
     get_demo_mode,
     get_query_service,
     get_write_service,
 )
 from app.application.ai_service import AiService
+from app.application.cashflow_service import CashflowService
 from app.application.channel_service import ChannelScoreService
 from app.application.errors import WriteError
 from app.application.query_service import MerchantQueryService
@@ -244,3 +246,71 @@ def draft_order(
     return service.draft_order(
         order_id, x_demo_actor_id, x_demo_role, body.draft_type
     )
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/cashflow/timeline",
+    response_model=schemas.CashflowTimelineResponse,
+)
+def cashflow_timeline(
+    merchant_id: str,
+    milestone: str = "T2",
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: CashflowService = Depends(get_cashflow_service),
+) -> dict:
+    return service.timeline(merchant_id, milestone, x_demo_actor_id, x_demo_role)
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/cashflow-health",
+    response_model=schemas.CashflowHealthResponse,
+)
+def cashflow_health(
+    merchant_id: str,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: CashflowService = Depends(get_cashflow_service),
+) -> dict:
+    return service.health(merchant_id, x_demo_actor_id, x_demo_role)
+
+
+@router.post(
+    "/api/merchants/{merchant_id}/cashflow-health/ai-summary",
+    response_model=schemas.CashflowAiSummary,
+)
+def cashflow_ai_summary(
+    merchant_id: str,
+    body: schemas.CashflowAiSummaryRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: CashflowService = Depends(get_cashflow_service),
+) -> dict:
+    return service.ai_summary(merchant_id, x_demo_actor_id, x_demo_role)
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/vpbank-summary/preview",
+    response_model=schemas.VpbankSummaryResponse,
+)
+def vpbank_summary_preview(
+    merchant_id: str,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: CashflowService = Depends(get_cashflow_service),
+) -> dict:
+    return service.vpbank_preview(merchant_id, x_demo_actor_id, x_demo_role)
+
+
+@router.post(
+    "/api/merchants/{merchant_id}/vpbank-summary",
+    response_model=schemas.VpbankSummaryResponse,
+)
+def vpbank_summary_create(
+    merchant_id: str,
+    body: schemas.CashflowAiSummaryRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: CashflowService = Depends(get_cashflow_service),
+) -> dict:
+    return service.vpbank_create(merchant_id, x_demo_actor_id, x_demo_role)

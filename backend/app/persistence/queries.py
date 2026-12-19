@@ -494,6 +494,51 @@ class ReadQueries:
             "channels": channel_rows,
         }
 
+    def cashflow_inputs(self, merchant_id: str) -> dict | None:
+        with closing(self._connect()) as connection:
+            if not self._merchant_exists(connection, merchant_id):
+                return None
+            latest = connection.execute(
+                "SELECT as_of_date, rule_version FROM reconciliation_results "
+                "WHERE merchant_id = ? "
+                "ORDER BY as_of_date DESC, rule_version DESC, computed_at DESC LIMIT 1",
+                (merchant_id,),
+            ).fetchone()
+            if latest is None:
+                return {
+                    "merchant_id": merchant_id,
+                    "base_as_of": None,
+                    "rows": [],
+                }
+            result_rows = connection.execute(
+                "SELECT order_id, channel_code, customer_payable_vnd, "
+                "contractual_net_vnd, estimated_net_vnd, expected_payout_date, "
+                "actual_net_vnd, open_exposure_vnd, root_cause_code, is_exception "
+                "FROM reconciliation_results "
+                "WHERE merchant_id = ? AND as_of_date = ? AND rule_version = ? "
+                "ORDER BY order_id",
+                (merchant_id, latest["as_of_date"], latest["rule_version"]),
+            ).fetchall()
+        return {
+            "merchant_id": merchant_id,
+            "base_as_of": latest["as_of_date"],
+            "rows": [
+                {
+                    "order_id": row["order_id"],
+                    "channel_code": row["channel_code"],
+                    "customer_payable_vnd": row["customer_payable_vnd"],
+                    "contractual_net_vnd": row["contractual_net_vnd"],
+                    "estimated_net_vnd": row["estimated_net_vnd"],
+                    "expected_payout_date": row["expected_payout_date"],
+                    "actual_net_vnd": row["actual_net_vnd"],
+                    "open_exposure_vnd": row["open_exposure_vnd"],
+                    "root_cause_code": row["root_cause_code"],
+                    "is_exception": bool(row["is_exception"]),
+                }
+                for row in result_rows
+            ],
+        }
+
     @staticmethod
     def _empty_consent(merchant_id: str) -> dict:
         return {
