@@ -151,7 +151,7 @@ hạn = ngày_tiền_về_dự_kiến + ân hạn 1 ngày làm việc (P-03)
 | QT | Mã (loss_stage) | Hành động (gửi cho) | Nhóm việc (default_owner) | Vai trò phụ trách (C5) | Sửa sổ | Số cấp duyệt (mức sàn) |
 |---|---|---|---|---|---|---|
 | QT-05 | NONE (none) | Khớp; không mở hồ sơ | – | – | Không | 0 |
-| QT-05 | IN_TRANSIT (in_transit) | Theo dõi, chưa truy thu; một người có Q3 xác nhận "chờ đến ngày X" | – | – | Không | 0 duyệt; 1 người có Q3 xác nhận "chờ" |
+| QT-05 | IN_TRANSIT (in_transit) | Theo dõi, chưa truy thu; người có Q3 (vai trò triển khai `APPROVER_L1` hoặc `APPROVER_L2`) xác nhận "chờ đến ngày X"; xác nhận nhiều đơn một lần thuộc lộ trình | – | – | Không | 0 duyệt; 1 người có Q3 xác nhận "chờ" |
 | QT-01 | DUPLICATE_CAPTURE (excess) | Hoàn hoặc hủy một giao dịch, hạch toán khoản phải trả (cổng thanh toán) | payment_ops | Kế toán | Có | 2 |
 | QT-01 | CANCEL_NOT_REFUNDED (excess) | Hoàn tiền cho khách; phí cổng có thể không được trả lại (cổng thanh toán) | merchant_finance | Kế toán | Có | 2 |
 | QT-03 | COD_NOT_REMITTED (at_risk) | Đối soát vận đơn, yêu cầu bảng kê nộp tiền; số truy là tiền COD sau phí hãng (hãng vận chuyển) | carrier_ops | Kế toán | Không | 1; 2 nếu vượt P-05 |
@@ -227,10 +227,11 @@ hạn = ngày_tiền_về_dự_kiến + ân hạn 1 ngày làm việc (P-03)
 
 ### R-M2-15. Khoản còn trong hạn và xác nhận "chờ"
 
-- Nội dung: khoản IN_TRANSIT chưa tới hạn không đòi, không khiếu nại; một người có Q3 xác nhận "chờ đến ngày X".
+- Nội dung: khoản IN_TRANSIT chưa tới hạn không đòi, không khiếu nại; người có Q3 (vai trò triển khai `APPROVER_L1` hoặc `APPROVER_L2`) xác nhận "chờ đến ngày X".
 - Điều kiện: đơn còn trong hạn theo R-M2-07; nút khiếu nại bị khóa; SC-3 hiện "Chưa tới hạn, không đòi"; ngày kiểm lại sau ngày ân hạn.
 - Xác nhận "chờ" là ghi nhận, không phải một cấp duyệt; không cần cấp duyệt thứ hai; nhật ký ghi tên tài khoản và thời điểm; ma trận mức sàn ghi "1 người có quyền Q3 xác nhận (không phải duyệt)".
-- Tài khoản không có Q3 bấm "Xác nhận chờ": Backend trả 403. Gọi trực tiếp API tạo hồ sơ khiếu nại khi đơn đang khóa: Backend từ chối 422.
+- Chỉ người có Q3 được xác nhận "chờ": vai trò triển khai `APPROVER_L1` hoặc `APPROVER_L2`; người có Q2 nhưng không có Q3 (`SUBMITTER`) không được xác nhận. Đường dẫn một đơn: `POST /api/orders/{order_id}/wait-confirmations`. Xác nhận nhiều đơn một lần thuộc lộ trình: `POST /api/merchants/{merchant_id}/wait-confirmations` (chưa có trong code).
+- Tài khoản không có Q3 bấm "Xác nhận chờ": Backend trả 403 `ROLE_FORBIDDEN` (`details.required = "Q3"`). Gọi trực tiếp API tạo hồ sơ khiếu nại khi đơn đang khóa: Backend từ chối 409 `ORDER_IN_TRANSIT_LOCKED`.
 - Ví dụ ORD-02186: ngày đánh giá 02/12/2026, hiện "Chưa tới hạn, không đòi", ngày kiểm lại sau 03/12/2026.
 - Tham số, cấu hình: P-03, P-05; C3 (dòng xác nhận "chờ").
 - BR liên quan: BR-19, BR-08.
@@ -238,7 +239,7 @@ hạn = ngày_tiền_về_dự_kiến + ân hạn 1 ngày làm việc (P-03)
 ### R-M2-16. Ngày đánh giá, chế độ mô phỏng và phiên bản
 
 - Nội dung: ngày đánh giá là tham số; chế độ mô phỏng F-12 chạy tại mốc khác và không ghi đè chế độ chuẩn.
-- Điều kiện: chế độ chuẩn chạy tại P-01 (02/12/2026); chế độ mô phỏng ghi nhãn "Mô phỏng"; kết quả lưu theo cửa hàng, kỳ, phiên bản dữ liệu và phiên bản luật. Bộ chọn ngày đánh giá và nhãn "Mô phỏng" nằm ở thanh trên chung, không màn hình nào có ô chọn mô phỏng riêng; trong chế độ mô phỏng mọi thao tác ghi (duyệt, gửi, đóng, xác nhận "chờ", nạp dữ liệu) bị vô hiệu, API trả 409 `INVALID_STATE`.
+- Điều kiện: chế độ chuẩn chạy tại P-01 (02/12/2026); chế độ mô phỏng ghi nhãn "Mô phỏng"; kết quả lưu theo cửa hàng, kỳ, phiên bản dữ liệu và phiên bản luật. Bộ chọn ngày đánh giá và nhãn "Mô phỏng" nằm ở thanh trên chung, không màn hình nào có ô chọn mô phỏng riêng; trong chế độ mô phỏng mọi thao tác ghi (duyệt, gửi, đóng, xác nhận "chờ", nạp dữ liệu) bị vô hiệu, API trả 409 `STATE_CONFLICT`. Chạy hằng ngày và mô phỏng dùng `POST /api/merchants/{merchant_id}/daily-runs` với `mode` = `standard` hoặc `simulation` (F-28, file 08).
 - Chọn mốc ngày hoặc nạp sao kê bổ sung: trạng thái cập nhật và có cảnh báo.
 - Chạy lại không tạo cảnh báo trùng; dòng đến trễ hoặc dòng sửa giữ phiên bản.
 - Phạm vi MVP: mốc T2 (02/12/2026, chế độ chuẩn) và T3 (04/12/2026, chế độ mô phỏng); nạp sao kê bổ sung là phần cắt đầu tiên khi trễ tiến độ.
@@ -257,9 +258,9 @@ hạn = ngày_tiền_về_dự_kiến + ân hạn 1 ngày làm việc (P-03)
 
 ### R-M2-18. Quyền, nhật ký và AI
 
-- Nội dung: Q1 đọc danh sách và dự báo; Q2 nạp dữ liệu và chạy lại đối soát (mục 5.1); Q3 xác nhận "chờ"; mọi API ghi kiểm quyền (403 `PERMISSION_DENIED` khi thiếu quyền, `details.required` ghi quyền cần) và ghi nhật ký kiểm toán, chỉ ghi thêm.
+- Nội dung: Q1 đọc danh sách và dự báo; Q2 nạp dữ liệu và chạy lại đối soát (mục 5.1); Q3 xác nhận "chờ" (vai trò triển khai `APPROVER_L1` hoặc `APPROVER_L2`); mọi API ghi kiểm quyền (403 `ROLE_FORBIDDEN` khi thiếu quyền, `details.required` ghi quyền cần) và ghi nhật ký kiểm toán, chỉ ghi thêm.
 - AI không duyệt, không gửi, không có quyền gọi API ghi; M2 không gọi AI; AI L1 tại M3 chỉ đọc kết quả đã che dữ liệu (F-07, F-11).
-- RM không xem SC-2; Tuân thủ xem nhật ký và cờ GA-18.
+- RM không xem SC-2; Tuân thủ xem nhật ký và cờ GA-18. SC-2 "Việc cần xử lý" là trang đầu sau đăng nhập.
 - Tham số, cấu hình: C1, C2.
 - BR liên quan: BR-33, BR-22, BR-19.
 
@@ -337,17 +338,17 @@ Giá trị ví dụ từ 4 tình huống demo tại ngày đánh giá 02/12/2026
 | Lệch sau dung sai | Chênh khác 0đ sau làm tròn cùng cơ sở (P-06 = 0đ) | Ghi nhận chênh lệch kèm bằng chứng, không tự kết luận thất thoát | – | BR-11 |
 | Tiền mặt chênh két | `variance_vnd` âm | Thiếu quỹ; nhãn "chưa đối soát"; không mở hồ sơ trong MVP | – | BR-04 |
 | Chạy lại đối soát cùng ngày | Cùng `eval_date` và cùng phiên bản dữ liệu | Không tạo cảnh báo trùng; giữ một kết quả theo phiên bản | – | BR-10 |
-| Yêu cầu ghi đè chế độ chuẩn bằng mô phỏng | Gọi chạy mô phỏng với ý định ghi đè T2 | Bị chặn; kết quả mô phỏng lưu riêng, gắn nhãn "Mô phỏng" | 409 `INVALID_STATE` (`details.reason = "OVERWRITE_STANDARD_FORBIDDEN"`) | BR-10 |
-| Thao tác ghi trong chế độ mô phỏng | Duyệt, gửi, đóng, xác nhận "chờ", nạp dữ liệu khi thanh trên chung ở chế độ mô phỏng | Vô hiệu thao tác ghi | 409 `INVALID_STATE` | BR-10 |
-| Tài khoản thiếu Q1 gọi API đọc | Không có Q1 | Từ chối | 401 `UNAUTHENTICATED` nếu chưa đăng nhập; 403 `PERMISSION_DENIED` (`details.required = "Q1"`) nếu thiếu quyền | BR-33 |
-| Tài khoản thiếu Q3 bấm "Xác nhận chờ" | Không có Q3 | Từ chối, không ghi nhận | 403 `PERMISSION_DENIED` (`details.required = "Q3"`) | BR-19, BR-33 |
-| Tạo hồ sơ khiếu nại với đơn IN_TRANSIT đang khóa | Gọi trực tiếp API tạo hồ sơ khiếu nại | Từ chối | 422 `BUSINESS_RULE_VIOLATION` (`details.reason = "APPEAL_LOCKED"`) | BR-19 |
-| Đơn đã quá hạn nhưng gọi xác nhận chờ | Không còn trong hạn | Từ chối | 422 `BUSINESS_RULE_VIOLATION` (`details.reason = "NOT_IN_TRANSIT"`) | BR-19 |
-| Tham số lọc sai hoặc mã nguyên nhân ngoài 22 mã | Giá trị không hợp lệ | Từ chối, nêu trường lỗi | 400 `VALIDATION_ERROR` | BR-33 |
+| Yêu cầu ghi đè chế độ chuẩn bằng mô phỏng | Gọi chạy mô phỏng với ý định ghi đè T2 | Bị chặn; kết quả mô phỏng lưu riêng, gắn nhãn "Mô phỏng" | 409 `STATE_CONFLICT` (`details.reason = "OVERWRITE_STANDARD_FORBIDDEN"`) | BR-10 |
+| Thao tác ghi trong chế độ mô phỏng | Duyệt, gửi, đóng, xác nhận "chờ", nạp dữ liệu khi thanh trên chung ở chế độ mô phỏng | Vô hiệu thao tác ghi | 409 `STATE_CONFLICT` | BR-10 |
+| Tài khoản thiếu Q1 gọi API đọc | Không có Q1 | Từ chối | 401 `ACTOR_REQUIRED` nếu chưa đăng nhập; 403 `ROLE_FORBIDDEN` (`details.required = "Q1"`) nếu thiếu quyền | BR-33 |
+| Tài khoản thiếu Q3 bấm "Xác nhận chờ" | Không có Q3 | Từ chối, không ghi nhận | 403 `ROLE_FORBIDDEN` (`details.required = "Q3"`) | BR-19, BR-33 |
+| Tạo hồ sơ khiếu nại với đơn IN_TRANSIT đang khóa | Gọi trực tiếp API tạo hồ sơ khiếu nại | Từ chối | 409 `ORDER_IN_TRANSIT_LOCKED` | BR-19 |
+| Đơn đã quá hạn nhưng gọi xác nhận chờ | Không còn trong hạn | Từ chối | 409 `STATE_CONFLICT` (`details.reason = "NOT_IN_TRANSIT"`) | BR-19 |
+| Tham số lọc sai hoặc mã nguyên nhân ngoài 22 mã | Giá trị không hợp lệ | Từ chối, nêu trường lỗi | 422 `VALIDATION_ERROR` | BR-33 |
 | Đơn không thuộc cửa hàng phiên | `order_id` thuộc cửa hàng khác | Từ chối | 404 `NOT_FOUND` (`details.resource = "order"`) | BR-33 |
-| Cấu hình nới lỏng hơn mức sàn | Lưu C3/C6 trái mức sàn P-05 | Từ chối, nêu lý do; ghi nhật ký | 422 `BUSINESS_RULE_VIOLATION` | BR-21, BR-34 |
+| Cấu hình nới lỏng hơn mức sàn | Lưu C3/C6 trái mức sàn P-05 | Từ chối, nêu lý do; ghi nhật ký | 422 `VALIDATION_ERROR` | BR-21, BR-34 |
 
-Ghi chú: quyền chạy lại đối soát là Q2 (mục 5.1: "Sửa nháp và nhập liệu", gồm nạp dữ liệu, chạy lại đối soát, ghi nhận "Hãng đã phản hồi"); quyền chạy mô phỏng là Q1 (D-03). Mã lỗi khi yêu cầu ghi đè chế độ chuẩn là 409 `INVALID_STATE` theo bộ mã chung mục 13.
+Ghi chú: quyền chạy lại đối soát là Q2 (mục 5.1: "Sửa nháp và nhập liệu", gồm nạp dữ liệu, chạy lại đối soát, ghi nhận "Hãng đã phản hồi"); quyền chạy mô phỏng là Q1 (D-03). Mã lỗi khi yêu cầu ghi đè chế độ chuẩn là 409 `STATE_CONFLICT` theo bảng ánh xạ mã lỗi ngày 19/12/2026. Chạy hằng ngày dùng `POST /api/merchants/{merchant_id}/daily-runs`.
 
 ## 6. Giới hạn MVP
 
@@ -359,3 +360,35 @@ Ghi chú: quyền chạy lại đối soát là Q2 (mục 5.1: "Sửa nháp và 
 6. Hoàn tiền, void giao dịch, khiếu nại sang cổng, ghi sổ, xóa công nợ đều là đề xuất; người trong nhóm việc của mã nguyên nhân xác nhận trước khi thực hiện.
 7. M2 không gọi AI; mọi tính năng AI dùng bộ quy tắc chung F-07 ở module N; AI L1 tại M3 chỉ đọc kết quả đã che dữ liệu.
 8. Không làm tự động đóng hồ sơ; mọi thay đổi cấu hình ghi nhật ký kèm phiên bản.
+
+## 7. F-28. Chạy tự động hằng ngày và cảnh báo (M2, P0)
+
+Mục tóm tắt; đặc tả đầy đủ tại `08_chay_tu_dong_va_canh_bao.md`.
+
+- Mục tiêu: mỗi ngày đánh giá có một lần chạy thống nhất gồm kéo dữ liệu, kiểm tra dữ liệu, đối soát, mở hồ sơ, AI L1, đánh giá cảnh báo AL-00 đến AL-04, lưu cảnh báo, cập nhật chuông và tạo bản tin hằng ngày. Cảnh báo chỉ là thông báo đọc, không thay thế quy trình duyệt, gửi, đóng hồ sơ.
+- Phạm vi MVP: nút [Chạy hằng ngày] cho người có Q2 trên thanh trên chung; chuông cảnh báo trên thanh trên chung; khối cảnh báo ở đầu SC-2 "Việc cần xử lý"; bộ kết nối mô phỏng đọc dữ liệu mẫu theo ngày đánh giá; đồng hồ mô phỏng theo T2 02/12/2026 (chế độ chuẩn) và T3 04/12/2026 (chế độ mô phỏng); bản tin hằng ngày xem trong ứng dụng. Lịch chạy thật, gửi email hoặc Zalo, F-29 MCP thuộc lộ trình.
+- API: `POST /api/merchants/{merchant_id}/daily-runs` (tham số `as_of_date`, `mode`: `standard` | `simulation`); `GET /api/merchants/{merchant_id}/alerts`; `PATCH /api/alerts/{alert_id}`; `GET /api/merchants/{merchant_id}/daily-report`.
+- Quy tắc cảnh báo:
+
+| Mã | Tóm tắt một dòng |
+|---|---|
+| AL-00 | Kéo dữ liệu thất bại ở một hoặc nhiều nguồn; giữ kết quả lần chạy trước, không đối soát trên dữ liệu thiếu. |
+| AL-01 | Phát hiện mới ngoại lệ tiền của khách (`DUPLICATE_CAPTURE`, `CANCEL_NOT_REFUNDED`), bậc QT-01; gửi chủ cửa hàng và người phụ trách. |
+| AL-02 | Đơn IN_TRANSIT chuyển từ "trong hạn" sang "quá hạn" tại ngày đánh giá theo Phụ lục A; mức Trung bình, nâng Cao khi số tiền cần thu đạt ngưỡng. |
+| AL-03 | Hồ sơ chưa đóng có hạn chót `deadline_at` còn không quá 7 ngày đến hạn; gửi người phụ trách. |
+| AL-04 | Tiền đang rủi ro của một hồ sơ (`open_exposure_vnd` dương) đạt ngưỡng cấu hình, mặc định 1.000.000đ; gửi Quản lý. |
+
+- Không đổi: tính toán Phụ lục A, 22 mã nguyên nhân, số liệu ví dụ, quy tắc không coi tiền đang về là mất.
+
+## 8. Thay đổi ngày 19/12/2026
+
+| Nội dung | Trước | Sau | Lý do |
+|---|---|---|---|
+| Tên và vai trò SC-2 | Danh sách đơn lệch | Việc cần xử lý; trang đầu sau đăng nhập | Quyết định 19/12/2026 |
+| Bố cục SC-2 | Chỉ danh sách đơn lệch | Khối cảnh báo đầu trang (AL-00 đến AL-04, mới nhất trước); danh sách ngoại lệ xếp ưu tiên QT-01 trước, mỗi dòng có kết luận một dòng của AI L1, người phụ trách, số tiền, hạn, trạng thái hồ sơ; khoản IN_TRANSIT còn trong hạn giữ nhãn "Trong hạn – Chưa tới hạn, không đòi", không có thao tác khiếu nại; bộ lọc giữ như cũ | Quyết định 19/12/2026 |
+| Thanh trên chung | Chưa có chuông cảnh báo và nút chạy hằng ngày | Có chuông cảnh báo và nút [Chạy hằng ngày] cho người có Q2 | F-28 |
+| F-28 | Chưa có trong tài liệu 01 | Thêm mục 7 tóm tắt F-28, dẫn chiếu file 08 | Quyết định 19/12/2026 |
+| Xác nhận "chờ" IN_TRANSIT | Một người có Q3 | Chỉ người có Q3 (vai trò triển khai `APPROVER_L1` hoặc `APPROVER_L2`); xác nhận nhiều đơn một lần thuộc lộ trình | Quyết định 19/12/2026 |
+| Đường dẫn API | Đường dẫn cũ có tiền tố phiên bản: orders/exceptions, reconciliation/*, orders/{order_id}/hold-confirmation | `/api/merchants/{merchant_id}/orders`, `/api/merchants/{merchant_id}/daily-runs`, `/api/orders/{order_id}/wait-confirmations`; nhiều đơn: `/api/merchants/{merchant_id}/wait-confirmations` (lộ trình) | Bảng ánh xạ API 19/12/2026 |
+| Mã lỗi | Mã lỗi cũ theo bộ chung trước 19/12/2026 | `ACTOR_REQUIRED`, `ROLE_FORBIDDEN`, `STATE_CONFLICT`, `ORDER_IN_TRANSIT_LOCKED`, `VALIDATION_ERROR` 422 | Bảng ánh xạ mã lỗi 19/12/2026 |
+| Không đổi | Phụ lục A, 22 mã nguyên nhân, số liệu ví dụ, quy tắc không coi tiền đang về là mất | Giữ nguyên | Quyết định 19/12/2026 |

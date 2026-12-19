@@ -50,4 +50,4 @@ Ghi nhận từ README v1.0: SC-1 có nút "Nạp dữ liệu" mở SC-8. BRD v1
 | `03_luong_nghiep_vu.md` | Hai sơ đồ Mermaid luồng nạp và kiểm tra dữ liệu, bảng giải thích từng bước |
 | `04_wireframe.md` | SC-8 Nạp dữ liệu |
 | `05_so_do_tuan_tu.md` | Sơ đồ tuần tự: nạp tệp có dòng lỗi, nạp lại cùng tệp, thiếu quyền Q2 |
-| `06_api.md` | Endpoint `/api/v1/imports` theo mục 13 quy ước |
+| `06_api.md` | Endpoint `/api/merchants/{merchant_id}/imports` theo mục 13 quy ước |

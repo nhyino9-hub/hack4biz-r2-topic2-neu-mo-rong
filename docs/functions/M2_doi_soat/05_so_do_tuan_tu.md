@@ -15,10 +15,10 @@ sequenceDiagram
     participant S as Hệ thống giả lập
     participant AI as AI L1 tại M3
     U->>UI: Mở SC-2, chọn bộ lọc
-    UI->>BE: GET /api/v1/orders/exceptions?eval_date=2026-12-02
+    UI->>BE: GET /api/merchants/{merchant_id}/orders?eval_date=2026-12-02
     BE->>BE: Kiểm quyền Q1 và phạm vi cửa hàng theo phiên
     alt Thiếu Q1
-        BE-->>UI: 403 PERMISSION_DENIED thiếu Q1
+        BE-->>UI: 403 ROLE_FORBIDDEN thiếu Q1
         UI-->>U: Thông báo thiếu quyền
     else Có Q1
         BE->>DB: Đọc kết quả đối soát và dữ liệu nguồn
@@ -45,13 +45,13 @@ sequenceDiagram
     participant DB as Dữ liệu
     participant S as Hệ thống giả lập
     U->>UI: Chọn mốc T3 04/12/2026
-    UI->>BE: POST /api/v1/reconciliation/simulate với eval_date 2026-12-04
+    UI->>BE: POST /api/merchants/{merchant_id}/daily-runs với eval_date 2026-12-04
     BE->>BE: Kiểm quyền Q1 và phạm vi cửa hàng theo phiên
     alt Thiếu Q1
-        BE-->>UI: 403 PERMISSION_DENIED thiếu Q1
+        BE-->>UI: 403 ROLE_FORBIDDEN thiếu Q1
         UI-->>U: Thông báo thiếu quyền
     else Yêu cầu ghi đè chế độ chuẩn
-        BE-->>UI: 409 INVALID_STATE yêu cầu ghi đè chế độ chuẩn
+        BE-->>UI: 409 STATE_CONFLICT yêu cầu ghi đè chế độ chuẩn
     else Hợp lệ
         BE->>DB: Đọc phiên bản dữ liệu và kết quả T2 chuẩn
         DB-->>BE: Dữ liệu theo phiên bản
@@ -65,7 +65,7 @@ sequenceDiagram
     end
 ```
 
-Ghi chú: quyền chạy lại đối soát là Q2 (mục 5.1); quyền chạy mô phỏng là Q1 (D-03). Yêu cầu ghi đè chế độ chuẩn trả 409 `INVALID_STATE` theo bộ mã chung mục 13.
+Ghi chú: quyền chạy lại đối soát là Q2 (mục 5.1); quyền chạy mô phỏng là Q1 (D-03). Yêu cầu ghi đè chế độ chuẩn trả 409 `STATE_CONFLICT` theo bộ mã chung mục 13.
 
 ## 3. Xác nhận "chờ" với khoản còn trong hạn (UC-06)
 
@@ -78,13 +78,13 @@ sequenceDiagram
     participant R as Bộ luật
     participant DB as Dữ liệu
     U->>UI: Mở ORD-02186, bấm Xác nhận chờ đến ngày X
-    UI->>BE: POST /api/v1/orders/ORD-02186/hold-confirmation
+    UI->>BE: POST /api/orders/ORD-02186/wait-confirmations
     BE->>BE: Kiểm quyền Q3 và phạm vi cửa hàng theo phiên
     alt Thiếu Q3
-        BE-->>UI: 403 PERMISSION_DENIED thiếu Q3
+        BE-->>UI: 403 ROLE_FORBIDDEN thiếu Q3
         UI-->>U: Thông báo thiếu quyền
     else Chế độ mô phỏng
-        BE-->>UI: 409 INVALID_STATE thao tác ghi bị vô hiệu
+        BE-->>UI: 409 STATE_CONFLICT thao tác ghi bị vô hiệu
         UI-->>U: Thông báo chế độ mô phỏng không ghi
     else Có Q3
         BE->>DB: Đọc trạng thái đơn và ngày dự kiến
@@ -115,10 +115,10 @@ sequenceDiagram
     participant S as Hệ thống giả lập
     participant AI as AI L1 tại M3
     U->>UI: Mở ORD-00047
-    UI->>BE: GET /api/v1/orders/ORD-00047?eval_date=2026-12-02
+    UI->>BE: GET /api/orders/ORD-00047?eval_date=2026-12-02
     BE->>BE: Kiểm quyền Q1 và phạm vi cửa hàng theo phiên
     alt Thiếu Q1
-        BE-->>UI: 403 PERMISSION_DENIED thiếu Q1
+        BE-->>UI: 403 ROLE_FORBIDDEN thiếu Q1
         UI-->>U: Thông báo thiếu quyền
     else Có Q1
         BE->>DB: Đọc đơn, vận đơn, hợp đồng và phiên bản dữ liệu
@@ -137,7 +137,7 @@ sequenceDiagram
 
 | Sơ đồ | Use case, tính năng | Kết quả chính | Ca lỗi hoặc ca biên có nhánh | BR |
 |---|---|---|---|---|
-| 1 | UC-04, F-02b | Danh sách đơn lệch theo QT; hai cột trạng thái; IN_TRANSIT hiển thị "Trong hạn – Chưa tới hạn, không đòi" | Thiếu Q1 trả 403 `PERMISSION_DENIED` | BR-03, BR-11, BR-14 |
-| 2 | UC-14, F-12 | Mô phỏng T3 04/12/2026, nhãn Mô phỏng, không ghi đè T2 | Thiếu Q1 trả 403 `PERMISSION_DENIED`; ghi đè chế độ chuẩn trả 409 `INVALID_STATE` | BR-10 |
-| 3 | UC-06, BR-19 | Xác nhận chờ với Q3, ghi nhật ký, không cần cấp thứ hai | Thiếu Q3 trả 403 `PERMISSION_DENIED`; đơn quá hạn trả 422 `BUSINESS_RULE_VIOLATION`; chế độ mô phỏng trả 409 `INVALID_STATE` | BR-19 |
-| 4 | UC-03, F-02a | Đơn, khối tiền, số thực nhận, ngày tiền về dự kiến, hạn, quá hạn, dòng gốc | Thiếu Q1 trả 403 `PERMISSION_DENIED` | BR-07, BR-08 |
+| 1 | UC-04, F-02b | Việc cần xử lý (SC-2) theo QT; hai cột trạng thái; IN_TRANSIT hiển thị "Trong hạn – Chưa tới hạn, không đòi" | Thiếu Q1 trả 403 `ROLE_FORBIDDEN` | BR-03, BR-11, BR-14 |
+| 2 | UC-14, F-12 | Mô phỏng T3 04/12/2026, nhãn Mô phỏng, không ghi đè T2 | Thiếu Q1 trả 403 `ROLE_FORBIDDEN`; ghi đè chế độ chuẩn trả 409 `STATE_CONFLICT` | BR-10 |
+| 3 | UC-06, BR-19 | Xác nhận chờ với Q3, ghi nhật ký, không cần cấp thứ hai | Thiếu Q3 trả 403 `ROLE_FORBIDDEN`; đơn quá hạn trả 422 `BUSINESS_RULE_VIOLATION`; chế độ mô phỏng trả 409 `STATE_CONFLICT` | BR-19 |
+| 4 | UC-03, F-02a | Đơn, khối tiền, số thực nhận, ngày tiền về dự kiến, hạn, quá hạn, dòng gốc | Thiếu Q1 trả 403 `ROLE_FORBIDDEN` | BR-07, BR-08 |

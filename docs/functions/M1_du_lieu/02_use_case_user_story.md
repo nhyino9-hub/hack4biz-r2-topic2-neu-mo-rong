@@ -35,9 +35,9 @@ Module M1 chỉ có một use case. Use case của module khác dùng dữ liệ
 ### 2.2 Luồng chính
 
 1. Người có Q2 mở SC-8. Giao diện hiển thị ô chọn bảng, ô chọn tệp, chế độ kiểm tra, ngày đánh giá theo P-01 (02/12/2026) và danh sách lần nạp gần nhất.
-2. Người dùng chọn `table_code` trong danh sách 18 bảng tại R-M1-07. Giao diện gọi `GET /api/v1/imports/templates/{table_code}` khi người dùng bấm "Tải tệp mẫu".
+2. Người dùng chọn `table_code` trong danh sách 18 bảng tại R-M1-07. Giao diện gọi `GET /api/import-templates/{table_code}` khi người dùng bấm "Tải tệp mẫu".
 3. Người dùng chọn tệp CSV của cửa hàng và chế độ `validate` hoặc `commit`, bấm "Kiểm tra" hoặc "Nạp".
-4. Giao diện gửi `POST /api/v1/imports` kèm tệp, `table_code`, `mode`.
+4. Giao diện gửi `POST /api/merchants/{merchant_id}/imports` kèm tệp, `table_code`, `mode`.
 5. Backend lấy danh tính và mã cửa hàng từ phiên; kiểm quyền Q2 (R-M1-15). Thiếu Q2 thì chuyển ngoại lệ E1. Thanh trên chung đang ở chế độ mô phỏng (F-12, M2) thì chuyển ngoại lệ E9.
 6. Backend kiểm cấu trúc tệp: tiêu đề đúng tên cột và thứ tự, mã hóa UTF-8, tách trường hợp lệ, có ít nhất một dòng dữ liệu (R-M1-01, R-M1-02). Không đạt thì chuyển ngoại lệ E2.
 7. Backend xử lý từng dòng theo thứ tự trong tệp. Mỗi dòng được kiểm: phạm vi cửa hàng, cột bắt buộc, kiểu giá trị, miền mã, khóa ngoài, trùng trong tệp, trùng hoặc xung đột với dữ liệu đã nạp (R-M1-03 đến R-M1-09, R-M1-11).
@@ -54,8 +54,8 @@ Module M1 chỉ có một use case. Use case của module khác dùng dữ liệ
 |---|---|---|
 | A1 | Chế độ `validate` | Bước 8 chỉ đếm; không ghi bảng đích; kết quả có cùng bốn bộ đếm và danh sách lỗi |
 | A2 | Nạp lại cùng tệp hoặc chạy lại lần nạp đã có | Mọi dòng từng hợp lệ thành `E_DUP_EXISTING`; `valid_rows = 0`; không tạo bản ghi, cảnh báo hay số tiền mới; kết quả phân loại giống lần đầu (R-M1-10) |
-| A3 | Tải tệp mẫu trước khi nạp | Gọi `GET /api/v1/imports/templates/{table_code}`; luồng tiếp tục ở bước 3 |
-| A4 | Xem lại lịch sử lần nạp | Gọi `GET /api/v1/imports` và `GET /api/v1/imports/{import_id}`; xem lại danh sách lỗi qua `GET /api/v1/imports/{import_id}/errors`. Q1 xem lịch sử nạp ở chế độ chỉ đọc (D-07) |
+| A3 | Tải tệp mẫu trước khi nạp | Gọi `GET /api/import-templates/{table_code}`; luồng tiếp tục ở bước 3 |
+| A4 | Xem lại lịch sử lần nạp | Gọi `GET /api/merchants/{merchant_id}/imports` và `GET /api/imports/{import_id}`; xem lại danh sách lỗi qua `GET /api/imports/{import_id}/errors`. Q1 xem lịch sử nạp ở chế độ chỉ đọc (D-07) |
 | A5 | Có cảnh báo toàn vẹn | Lần nạp vẫn hoàn tất; SC-8 hiển thị cảnh báo; xử lý lệch thuộc M2 |
 | A6 | Nạp bổ sung dữ liệu mới cho cùng ngày đánh giá | Dòng mới được ghi; dòng đã có theo R-M1-09 |
 
@@ -63,15 +63,15 @@ Module M1 chỉ có một use case. Use case của module khác dùng dữ liệ
 
 | Mã | Điều kiện | Xử lý |
 |---|---|---|
-| E1 | Tài khoản không có Q2 | Trả 403 `PERMISSION_DENIED` (`details.required = "Q2"`); ghi nhật ký lần bị chặn; không tạo lần nạp; SC-8 hiển thị thông báo không đủ quyền |
+| E1 | Tài khoản không có Q2 | Trả 403 `ROLE_FORBIDDEN` (`details.required = "Q2"`); ghi nhật ký lần bị chặn; không tạo lần nạp; SC-8 hiển thị thông báo không đủ quyền |
 | E2 | Tiêu đề sai, tệp rỗng, chỉ có tiêu đề, hoặc không đọc được | Trả 422 `BUSINESS_RULE_VIOLATION` (`details.reason` theo loại lỗi cấu trúc); `status = REJECTED`; không dòng nào được ghi; SC-8 hiển thị mã lỗi cấu trúc |
 | E3 | Một hoặc nhiều dòng lỗi | Ghi nhận đúng từng dòng kèm mã lỗi; dòng hợp lệ vẫn được ghi; `status = COMPLETED_WITH_ERRORS` (R-M1-11) |
 | E4 | Dòng mang `merchant_id` khác cửa hàng của phiên | Dòng lỗi `E_SCOPE`; không ghi; tiếp tục dòng sau |
 | E5 | Khóa ngoài chưa tồn tại | Dòng lỗi `E_REF`; SC-8 gợi ý nạp bảng gốc trước theo thứ tự tại R-M1-06 |
-| E6 | `table_code` không thuộc 18 bảng | Trả 400 `VALIDATION_ERROR` (`details.reason = "TABLE_UNSUPPORTED"`); không tạo lần nạp |
+| E6 | `table_code` không thuộc 18 bảng | Trả 422 `VALIDATION_ERROR` (`details.reason = "TABLE_UNSUPPORTED"`); không tạo lần nạp |
 | E7 | Tệp có cột dữ liệu người mua | Dữ liệu được kiểm như mọi cột khác; giá trị cột người mua không hiển thị trong kết quả và báo cáo lỗi (R-M1-17) |
 | E8 | Dòng trùng khóa nhưng khác nội dung | Dòng lỗi `E_CONFLICT`; không ghi đè dữ liệu cũ |
-| E9 | Thanh trên chung đang ở chế độ mô phỏng (F-12, M2) | Trả 409 `INVALID_STATE`; thao tác nạp bị vô hiệu; không tạo lần nạp, không ghi bảng đích |
+| E9 | Thanh trên chung đang ở chế độ mô phỏng (F-12, M2) | Trả 409 `STATE_CONFLICT`; thao tác nạp bị vô hiệu; không tạo lần nạp, không ghi bảng đích |
 
 ### 2.5 Hậu điều kiện
 

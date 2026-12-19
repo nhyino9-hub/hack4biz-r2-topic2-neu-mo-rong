@@ -44,5 +44,5 @@ Nguồn: BRD v1.1 (docs/brd/BRD_DOSANA_v1.1.md)
 | 03_luong_nghiep_vu.md | Sơ đồ Mermaid luồng nghiệp vụ, đánh dấu luật, AI, người |
 | 04_wireframe.md | Đặc tả SC-1, SC-9, SC-10, SC-11 |
 | 05_so_do_tuan_tu.md | Sơ đồ tuần tự các luồng chính |
-| 06_api.md | Endpoint `/api/v1/dashboard`, `/reports`, `/cashflow-health`, `/payout-calendar`, `/ai/summarize` |
+| 06_api.md | Endpoint `/api/merchants/{merchant_id}/dashboard`, `/reports`, `/cashflow-health`, `/payout-calendar`, `/ai/summarize` |
 | 07_prompt.md | Đặc tả prompt luồng AI L2 |

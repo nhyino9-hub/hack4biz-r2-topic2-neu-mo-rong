@@ -1,334 +1,76 @@
-# M1. Dữ liệu – 06. Đặc tả API
+# M1. Dữ liệu – 06. API
 
-Tài liệu mô tả endpoint của module M1 theo quy ước API mục 13 file `00_quy_uoc_va_danh_muc.md`: REST, JSON, tiền là số nguyên VND, ngày theo ISO 8601 giờ Việt Nam (`+07:00`), tiền tố `/api/v1`, nhóm đường dẫn `/imports`. Mọi API ghi kiểm quyền theo BR-33 và ghi nhật ký theo BR-22; phạm vi cửa hàng lấy từ phiên đăng nhập.
+Tài liệu đặc tả API của module M1 do BA biên soạn, đối chiếu mã nguồn Backend nhánh `develop` và hợp đồng API v0.2 (`backend/CONTRACT.md`) ngày 19/12/2026. Bản một trang: `docs/overview/05_api_mot_trang.md`. Trạng thái endpoint dùng bốn giá trị: Đã có code; Hợp đồng v0.2; Đề xuất v0.3; Lộ trình. Tại 19/12/2026, cả năm endpoint của M1 thuộc trạng thái Lộ trình; module chưa có endpoint nào ở ba trạng thái còn lại.
 
-Quy ước chung:
+## 1. Quy ước chung
 
-- Định dạng lỗi: `{"error": {"code": "...", "message": "...", "details": {}}}`.
-- Mã lỗi theo bộ mã chung mục 13 file `00_quy_uoc_va_danh_muc.md`: `UNAUTHENTICATED` (401); `PERMISSION_DENIED` (403, `details.required` ghi quyền cần); `CROSS_TENANT_DENIED` (403, khác cửa hàng); `NOT_FOUND` (404); `INVALID_STATE` (409, ghi trong chế độ mô phỏng); `VALIDATION_ERROR` (400); `BUSINESS_RULE_VIOLATION` (422). Mã HTTP tương ứng: 400 dữ liệu sai; 401 chưa đăng nhập; 403 thiếu quyền; 404 không tìm thấy; 409 xung đột trạng thái; 422 vi phạm quy tắc nghiệp vụ; 503 chỉ ở API AI. Module M1 không có API AI.
-- Chi tiết nghiệp vụ giữ trong `details.reason` (ví dụ `FILE_EMPTY`, `HEADER_MISMATCH`, `TABLE_UNSUPPORTED`); `details.resource` ghi loại đối tượng khi trả `NOT_FOUND`.
-- Lỗi từng dòng của tệp không trả về bằng HTTP lỗi; chúng nằm trong `errors[]` của kết quả lần nạp (mục 2.5).
-- Mọi giá trị trong ví dụ JSON là minh họa cấu trúc, trừ giá trị có nguồn: ngày đánh giá `2026-12-02T23:59:59+07:00` theo P-01, số dòng lỗi 3 theo BR-28, tên cột theo `docs/data-dictionary.md`. Cần xác nhận: mã lần nạp, các bộ đếm, số dòng, tài khoản trong ví dụ — Backend.
-
-## 1. Tổng hợp endpoint
-
-| # | Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|---|
-| 1 | POST | `/api/v1/imports` | Q2 | Nạp tệp CSV (`commit`) hoặc kiểm tra trước (`validate`) |
-| 2 | GET | `/api/v1/imports` | Q1, Q2 (Q1 chỉ đọc) | Danh sách lần nạp của cửa hàng |
-| 3 | GET | `/api/v1/imports/{import_id}` | Q1, Q2 (Q1 chỉ đọc) | Chi tiết một lần nạp, gồm cảnh báo toàn vẹn |
-| 4 | GET | `/api/v1/imports/{import_id}/errors` | Q1, Q2 (Q1 chỉ đọc) | Danh sách dòng lỗi của một lần nạp |
-| 5 | GET | `/api/v1/imports/templates/{table_code}` | Q2 | Tải tệp CSV mẫu của một bảng |
-
-Không có endpoint PUT, PATCH, DELETE (R-M1-20).
-
-## 2. POST /api/v1/imports
-
-| Thuộc tính | Giá trị |
+| Quy ước | Giá trị |
 |---|---|
-| Phương thức | POST |
-| Đường dẫn | `/api/v1/imports` |
-| Quyền | Q2 (bộ mẫu: Kế toán, Chủ cửa hàng); thiếu Q2 trả 403 và ghi nhật ký |
-| Mô tả | Nhận một tệp CSV cho một bảng, kiểm tra cấu trúc và từng dòng; ở `mode = commit` ghi các dòng hợp lệ vào bảng đích; trả báo cáo lần nạp |
+| Tiền tố | `/api/*`; không dùng tiền tố cũ |
+| Danh tính demo | Header `X-Demo-Actor-Id`, `X-Demo-Role`; actor và tài nguyên phải cùng cửa hàng |
+| Chống ghi trùng | `Idempotency-Key` và `expected_version` cho API ghi theo hợp đồng v0.2; áp dụng cho lần nạp `commit` khi endpoint được bổ sung |
+| Tiền | Số nguyên VND, không dùng số thực |
+| Thời gian | ISO 8601 `+07:00`; ngày `YYYY-MM-DD` |
+| Khung lỗi API ghi | `{"detail": {"code", "message"}}` |
+| Khung lỗi API đọc | `{"detail": "..."}` dạng chuỗi, giữ nguyên theo hợp đồng v0.2 mục 14.7 |
+| Vai trò | `SUBMITTER` = Kế toán (Q2); `APPROVER_L1` = Quản lý (Q3); `APPROVER_L2` = Chủ cửa hàng (Q3, Q5); quyền đọc Q1 có ở cả ba vai trò demo |
+| AI | Chỉ tư vấn (`advisory_only`); M1 không có API AI |
 
-### 2.1 Tham số vào
+## 2. Danh sách endpoint
 
-`Content-Type: multipart/form-data`.
+| Mã | Phương thức | Đường dẫn | Vai trò | Mục đích | Trạng thái | Quy tắc nghiệp vụ (BR/R) | UC/US/SC |
+|---|---|---|---|---|---|---|---|
+| API-M1-01 | `POST` | `/api/merchants/{merchant_id}/imports` | Q2 (`SUBMITTER`) | Nạp tệp CSV cho một bảng ở chế độ `validate` hoặc `commit` | Lộ trình | BR-28, BR-33, R-M1-01 đến R-M1-16 | UC-01, D-07 |
+| API-M1-02 | `GET` | `/api/merchants/{merchant_id}/imports` | Q1, Q2 (Q1 chỉ đọc) | Danh sách lần nạp của cửa hàng | Lộ trình | BR-28, R-M1-14, R-M1-15, R-M1-20 | D-07 |
+| API-M1-03 | `GET` | `/api/imports/{import_id}` | Q1, Q2 (Q1 chỉ đọc) | Chi tiết một lần nạp, gồm cảnh báo toàn vẹn | Lộ trình | BR-28, R-M1-12, R-M1-17 | D-07 |
+| API-M1-04 | `GET` | `/api/imports/{import_id}/errors` | Q1, Q2 (Q1 chỉ đọc) | Danh sách dòng lỗi, dòng trùng của một lần nạp | Lộ trình | BR-28, R-M1-08, R-M1-09, R-M1-11, R-M1-17 | D-07 |
+| API-M1-05 | `GET` | `/api/import-templates/{table_code}` | Q2 (`SUBMITTER`) | Tải tệp CSV mẫu gồm đúng dòng tiêu đề của bảng | Lộ trình | BR-28, R-M1-01, R-M1-07, R-M1-19 | – |
 
-| Trường | Kiểu | Bắt buộc | Quy tắc |
+Module M1 không có phương thức `PUT`, `PATCH`, `DELETE` (R-M1-20).
+
+## 3. Chi tiết endpoint MVP
+
+Module M1 không có endpoint trạng thái Đã có code, Hợp đồng v0.2 hoặc Đề xuất v0.3 tại 19/12/2026. Cả năm endpoint thuộc Lộ trình, đặc tả ở mục 4. Khi bổ sung vào hợp đồng, API ghi dùng khung lỗi `{"detail": {"code", "message"}}`, header danh tính demo và `Idempotency-Key` cho lần `commit`.
+
+## 4. Endpoint lộ trình
+
+| Đường dẫn mới | Mục đích | Quy tắc nghiệp vụ giữ từ thiết kế cũ | Lý do chưa có trong MVP |
 |---|---|---|---|
-| `file` | Tệp | Có | Tệp CSV theo mẫu của bảng; UTF-8, phân tách dấu phẩy, RFC 4180 |
-| `table_code` | Chuỗi | Có | Một trong 18 bảng tại R-M1-07, ví dụ `sales_orders` |
-| `mode` | Chuỗi | Có | `validate` hoặc `commit` |
-| `note` | Chuỗi | Không | Ghi chú của người nạp |
+| `POST /api/merchants/{merchant_id}/imports` | Nhận một tệp CSV cho một bảng, trả báo cáo lần nạp | Một tệp cho một bảng, tiêu đề khớp mẫu (R-M1-01); UTF-8, RFC 4180 (R-M1-02); kiểm kiểu, cột bắt buộc, miền mã, khóa ngoài (R-M1-03 đến R-M1-06); khóa tự nhiên chống trùng trong tệp và với dữ liệu đã nạp (R-M1-07 đến R-M1-10); một dòng lỗi không dừng cả lần nạp (R-M1-11); cảnh báo toàn vẹn `W_ORDER_TOTAL_MISMATCH`, `W_SETTLEMENT_TOTAL_MISMATCH`, `W_GL_UNBALANCED` (R-M1-12); lưu nguyên giá trị gốc (R-M1-13); ghi `evaluated_date` theo P-01 (R-M1-14); quyền Q2 và nhật ký kiểm toán (R-M1-15, R-M1-16); không trả dữ liệu người mua (R-M1-17); mã lỗi dòng `E_SCOPE`, `E_MISSING`, `E_FORMAT`, `E_DOMAIN`, `E_REF`, `E_CONFLICT`, `E_DUP_FILE`, `E_DUP_EXISTING` | Chưa có mã nguồn Backend trên `develop` tại 19/12/2026; MVP dùng bộ dữ liệu mẫu nạp sẵn để chạy đối soát |
+| `GET /api/merchants/{merchant_id}/imports` | Danh sách lần nạp của cửa hàng, sắp xếp theo `created_at` giảm dần | Lọc theo bảng, trạng thái `COMPLETED`, `COMPLETED_WITH_ERRORS`, `REJECTED`, khoảng thời gian; phân trang; Q1 chỉ đọc (R-M1-15, R-M1-20) | Phụ thuộc API-M1-01 chưa có; chưa có bản ghi nạp để đọc |
+| `GET /api/imports/{import_id}` | Chi tiết một lần nạp, gồm các bộ đếm và cảnh báo toàn vẹn | Trả `import_id`, `table_code`, `file_name`, `mode`, `status`, các bộ đếm dòng, `warnings[]`, `evaluated_date`, `created_by`, `created_at`, `finished_at`; không trả dữ liệu người mua (R-M1-12, R-M1-17); khác cửa hàng trả `NOT_FOUND` | Phụ thuộc API-M1-01 chưa có |
+| `GET /api/imports/{import_id}/errors` | Danh sách dòng lỗi, dòng trùng của một lần nạp | Mỗi phần tử gồm `row_number`, `column`, `error_code`, `message`; không trả giá trị ô; lọc theo `error_code`, phân trang (R-M1-08, R-M1-09, R-M1-11, R-M1-17) | Phụ thuộc API-M1-01 chưa có |
+| `GET /api/import-templates/{table_code}` | Trả tệp CSV mẫu gồm đúng dòng tiêu đề của bảng, không có dòng dữ liệu | Đúng 18 bảng tại R-M1-07; tên cột và thứ tự theo `docs/data-dictionary.md`; `table_code` ngoài danh mục trả `VALIDATION_ERROR` (R-M1-01, R-M1-19) | Phụ thuộc API-M1-01 chưa có; chưa có màn hình nạp dữ liệu trong MVP |
 
-Không nhận `merchant_id` từ client; mã cửa hàng lấy từ phiên.
+Ghi chú: đường dẫn mới đặt `{merchant_id}` trên đường dẫn; phạm vi cửa hàng kiểm theo `merchant_id` của tài nguyên và actor, khác cửa hàng trả `NOT_FOUND`. Dòng dữ liệu có `merchant_id` khác cửa hàng vẫn là lỗi dòng `E_SCOPE`, không phải lỗi HTTP (R-M1-15). Lỗi cấu trúc tệp (`FILE_EMPTY`, `TABLE_EMPTY`, `HEADER_MISMATCH`, `FILE_UNREADABLE`, `ROW_LIMIT_EXCEEDED`) trả `VALIDATION_ERROR` theo hợp đồng v0.2; mã lý do chi tiết giữ trong `message` khi dev chưa có trường mở rộng.
 
-### 2.2 Ví dụ yêu cầu
+## 5. Luật nghiệp vụ theo quyết định 19/12/2026
 
-```http
-POST /api/v1/imports
-Content-Type: multipart/form-data; boundary=----dosana
-Authorization: Bearer <token phiên>
+Chỉ nêu các luật liên quan module M1.
 
-------dosana
-Content-Disposition: form-data; name="table_code"
-
-sales_orders
-------dosana
-Content-Disposition: form-data; name="mode"
-
-commit
-------dosana
-Content-Disposition: form-data; name="file"; filename="sales_orders.csv"
-Content-Type: text/csv
-
-order_id,merchant_id,channel_code,...
-------dosana--
-```
-
-### 2.3 Ví dụ trả về
-
-HTTP 201 khi `mode = commit`; HTTP 200 khi `mode = validate`.
-
-```json
-{
-  "import_id": "IMP-0001",
-  "table_code": "sales_orders",
-  "file_name": "sales_orders.csv",
-  "mode": "commit",
-  "status": "COMPLETED_WITH_ERRORS",
-  "total_rows": 24,
-  "valid_rows": 21,
-  "duplicate_rows": 0,
-  "error_rows": 3,
-  "missing_rows": 1,
-  "errors": [
-    {"row_number": 12, "column": "order_id", "error_code": "E_MISSING", "message": "Thiếu trường bắt buộc"},
-    {"row_number": 18, "column": "gmv_vnd", "error_code": "E_FORMAT", "message": "Sai định dạng số nguyên VND"},
-    {"row_number": 19, "column": "fulfillment_status", "error_code": "E_DOMAIN", "message": "Giá trị ngoài miền cho phép"}
-  ],
-  "warnings": [],
-  "evaluated_date": "2026-12-02T23:59:59+07:00",
-  "created_by": "ke_toan_mch018",
-  "created_at": "2026-12-16T09:15:00+07:00",
-  "finished_at": "2026-12-16T09:15:02+07:00"
-}
-```
-
-Cần xác nhận: các bộ đếm `total_rows`, `valid_rows`, `duplicate_rows`, `missing_rows`, số dòng 12/18/19 và tài khoản trong ví dụ — Ban tổ chức (tệp kiểm thử 3 dòng lỗi) và Backend.
-
-### 2.4 Tham số và kết quả
-
-| Trường | Nguồn | Ghi chú |
+| Luật | Áp dụng cho M1 | Chỗ hợp đồng v0.2 còn khác và yêu cầu dev |
 |---|---|---|
-| `import_id`, `status`, `total_rows`, `valid_rows`, `duplicate_rows`, `error_rows`, `missing_rows` | Hệ thống tính | Định nghĩa tại `01_yeu_cau_chi_tiet.md` mục 5 |
-| `errors[]` | Bộ luật | Phân trang khi đọc lại qua endpoint 4; trong phản hồi POST trả tối đa theo giới hạn cần xác nhận với Backend |
-| `warnings[]` | Bộ luật | Cảnh báo `W_ORDER_TOTAL_MISMATCH`, `W_SETTLEMENT_TOTAL_MISMATCH`, `W_GL_UNBALANCED` |
-| `evaluated_date` | P-01 | `2026-12-02T23:59:59+07:00` ở chế độ chuẩn |
-| `created_by` | Phiên | Tài khoản thực hiện |
-| `created_at`, `finished_at` | Hệ thống | ISO 8601 `+07:00` |
+| Không sửa, không xóa dữ liệu đã nạp; chỉ thêm bản ghi | Mọi thao tác ghi của M1 là thêm bản ghi; không có `PUT`, `PATCH`, `DELETE`; nạp lại cùng dữ liệu không tạo bản ghi, cảnh báo, số tiền trùng (BR-28, R-M1-10, R-M1-20) | Hợp đồng v0.2 chưa có endpoint nạp dữ liệu của M1; yêu cầu dev bổ sung vào hợp đồng khi triển khai |
+| Chế độ mô phỏng không ghi đè chế độ chuẩn; thao tác ghi trong chế độ mô phỏng bị vô hiệu | Nạp dữ liệu khi thanh trên chung ở chế độ mô phỏng bị vô hiệu, trả `STATE_CONFLICT`; `evaluated_date` ở chế độ chuẩn luôn là P-01 `2026-12-02T23:59:59+07:00` (R-M1-14) | Hợp đồng v0.2 chưa mô tả chế độ mô phỏng cho API nạp; yêu cầu dev kiểm ngày và mốc đánh giá theo DEV-05 |
+| Che dữ liệu người mua | Kết quả nạp và báo cáo lỗi không trả `customer_name`, `customer_phone_masked`, `payer_name`; dòng lỗi chỉ nêu `row_number`, `column`, `error_code`, `message` (R-M1-17) | Hợp đồng v0.2 đã có nguyên tắc không PII; yêu cầu dev kiểm ở endpoint nạp và báo cáo lỗi theo DEV-06 |
+| Phạm vi cửa hàng và vai trò | Đường dẫn mới mang `{merchant_id}`; dòng có `merchant_id` khác cửa hàng là `E_SCOPE`; truy cập tài nguyên khác cửa hàng trả `NOT_FOUND` (R-M1-01, R-M1-15) | Phù hợp hợp đồng v0.2 (cross-shop trả `404 NOT_FOUND`); cần dev áp dụng khi bổ sung API |
+| API ghi dùng danh tính demo, chống ghi trùng và nhật ký | `X-Demo-Actor-Id`, `X-Demo-Role`, `Idempotency-Key`; mọi lần nạp và lần bị chặn quyền đều ghi nhật ký (R-M1-16) | Hợp đồng v0.2 chưa có endpoint M1; yêu cầu dev dùng đúng header và khung lỗi `{"detail": {"code", "message"}}` khi bổ sung |
 
-### 2.5 Mã lỗi dòng trong `errors[]`
+## 6. Ánh xạ mã lỗi
 
-| `error_code` | Nghĩa | Nhóm đếm |
-|---|---|---|
-| `E_SCOPE` | `merchant_id` khác cửa hàng của phiên | `error_rows` |
-| `E_MISSING` | Thiếu trường bắt buộc | `error_rows`, `missing_rows` |
-| `E_FORMAT` | Sai định dạng; sai số cột so với tiêu đề | `error_rows` |
-| `E_DOMAIN` | Giá trị ngoài miền cho phép | `error_rows` |
-| `E_REF` | Khóa ngoài chưa tồn tại | `error_rows` |
-| `E_CONFLICT` | Khóa đã tồn tại, nội dung khác | `error_rows` |
-| `E_DUP_FILE` | Khóa tự nhiên lặp trong cùng tệp | `duplicate_rows` |
-| `E_DUP_EXISTING` | Khóa đã tồn tại, nội dung giống hệt | `duplicate_rows` |
-
-### 2.6 Mã lỗi HTTP
-
-| HTTP | Mã lỗi | Điều kiện |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | Thiếu trường `file` (`details.field = "file"`) |
-| 400 | `VALIDATION_ERROR` | `table_code` không thuộc 18 bảng tại R-M1-07 (`details.field = "table_code"`, `details.reason = "TABLE_UNSUPPORTED"`) |
-| 400 | `VALIDATION_ERROR` | `mode` khác `validate`, `commit` (`details.field = "mode"`) |
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập hoặc phiên hết hạn |
-| 403 | `PERMISSION_DENIED` | Tài khoản không có Q2 (`details.required = "Q2"`); ghi nhật ký lần bị chặn |
-| 409 | `INVALID_STATE` | Gọi API ghi khi thanh trên chung đang ở chế độ mô phỏng (F-12, D-03); thao tác nạp bị vô hiệu |
-| 422 | `BUSINESS_RULE_VIOLATION` | Tệp không giải mã được UTF-8 hoặc không tách được trường CSV (`details.reason = "FILE_UNREADABLE"`) |
-| 422 | `BUSINESS_RULE_VIOLATION` | Tệp 0 byte (`details.reason = "FILE_EMPTY"`) |
-| 422 | `BUSINESS_RULE_VIOLATION` | Tệp chỉ có tiêu đề, không có dòng dữ liệu (`details.reason = "TABLE_EMPTY"`) |
-| 422 | `BUSINESS_RULE_VIOLATION` | Tiêu đề thiếu cột, thừa cột hoặc sai tên cột so với mẫu (`details.reason = "HEADER_MISMATCH"`) |
-| 422 | `BUSINESS_RULE_VIOLATION` | Vượt giới hạn số dòng mỗi lần nạp (`details.reason = "ROW_LIMIT_EXCEEDED"`); Cần xác nhận: ngưỡng giới hạn — Backend |
-
-Ví dụ lỗi:
-
-```json
-{
-  "error": {
-    "code": "BUSINESS_RULE_VIOLATION",
-    "message": "Tiêu đề tệp không khớp tệp mẫu của bảng sales_orders",
-    "details": {"table_code": "sales_orders", "reason": "HEADER_MISMATCH"}
-  }
-}
-```
-
-## 3. GET /api/v1/imports
-
-| Thuộc tính | Giá trị |
+| Mã đặc tả cũ | Mã triển khai |
 |---|---|
-| Phương thức | GET |
-| Đường dẫn | `/api/v1/imports` |
-| Quyền | Q1, Q2 (Q1 xem lịch sử nạp, chỉ đọc); thiếu quyền trả 403 `PERMISSION_DENIED` (`details.required = "Q1 hoặc Q2"`) |
-| Mô tả | Danh sách lần nạp của cửa hàng trong phiên, sắp xếp theo `created_at` giảm dần |
+| `UNAUTHENTICATED` (401) | `ACTOR_REQUIRED` (401) |
+| `PERMISSION_DENIED` (403) | `ROLE_FORBIDDEN` (403) |
+| `CROSS_TENANT_DENIED` (403) | `NOT_FOUND` (404) |
+| `NOT_FOUND` (404) | `NOT_FOUND` (404) |
+| `INVALID_STATE` (409) | `STATE_CONFLICT` (409) |
+| `VALIDATION_ERROR` (400) | `VALIDATION_ERROR` (422) |
+| `BUSINESS_RULE_VIOLATION` (422, lỗi cấu trúc tệp) | `VALIDATION_ERROR` (422) |
+| – (mới theo hợp đồng v0.2) | `IDEMPOTENCY_CONFLICT` (409) khi trùng `Idempotency-Key` với yêu cầu khác |
 
-### 3.1 Tham số vào
+## Lịch sử thay đổi
 
-| Tham số | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|
-| `table_code` | Chuỗi | Không | Lọc theo bảng |
-| `status` | Chuỗi | Không | `COMPLETED`, `COMPLETED_WITH_ERRORS`, `REJECTED` |
-| `from`, `to` | Chuỗi ISO 8601 | Không | Lọc theo `created_at` |
-| `page` | Số nguyên | Không | Mặc định 1 |
-| `page_size` | Số nguyên | Không | Mặc định và trần: Cần xác nhận — Backend (đề xuất 20, trần 100) |
-
-### 3.2 Ví dụ trả về
-
-```json
-{
-  "items": [
-    {
-      "import_id": "IMP-0001",
-      "table_code": "sales_orders",
-      "file_name": "sales_orders.csv",
-      "mode": "commit",
-      "status": "COMPLETED_WITH_ERRORS",
-      "total_rows": 24,
-      "valid_rows": 21,
-      "duplicate_rows": 0,
-      "error_rows": 3,
-      "missing_rows": 1,
-      "evaluated_date": "2026-12-02T23:59:59+07:00",
-      "created_by": "ke_toan_mch018",
-      "created_at": "2026-12-16T09:15:00+07:00",
-      "finished_at": "2026-12-16T09:15:02+07:00"
-    }
-  ],
-  "page": 1,
-  "page_size": 20,
-  "total": 1
-}
-```
-
-Cần xác nhận: tên trường phân trang và giá trị mặc định — Backend.
-
-### 3.3 Mã lỗi HTTP
-
-| HTTP | Mã lỗi | Điều kiện |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | `page`, `page_size`, `status` hoặc khoảng thời gian sai (`details.field`) |
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q1 hoặc Q2 (`details.required = "Q1 hoặc Q2"`) |
-
-## 4. GET /api/v1/imports/{import_id}
-
-| Thuộc tính | Giá trị |
+| Ngày | Nội dung |
 |---|---|
-| Phương thức | GET |
-| Đường dẫn | `/api/v1/imports/{import_id}` |
-| Quyền | Q1, Q2 (Q1 xem lịch sử nạp, chỉ đọc); thiếu quyền trả 403 `PERMISSION_DENIED` (`details.required = "Q1 hoặc Q2"`) |
-| Mô tả | Chi tiết một lần nạp thuộc cửa hàng trong phiên, gồm cảnh báo toàn vẹn |
-
-### 4.1 Tham số vào
-
-| Tham số | Vị trí | Kiểu | Mô tả |
-|---|---|---|---|
-| `import_id` | Đường dẫn | Chuỗi | Mã lần nạp; không thuộc cửa hàng phiên trả 404 |
-
-### 4.2 Ví dụ trả về
-
-```json
-{
-  "import_id": "IMP-0001",
-  "table_code": "sales_orders",
-  "file_name": "sales_orders.csv",
-  "mode": "commit",
-  "status": "COMPLETED_WITH_ERRORS",
-  "total_rows": 24,
-  "valid_rows": 21,
-  "duplicate_rows": 0,
-  "error_rows": 3,
-  "missing_rows": 1,
-  "warnings": [],
-  "evaluated_date": "2026-12-02T23:59:59+07:00",
-  "created_by": "ke_toan_mch018",
-  "created_at": "2026-12-16T09:15:00+07:00",
-  "finished_at": "2026-12-16T09:15:02+07:00"
-}
-```
-
-Phần tử `warnings[]` khi có: `{"warning_code": "W_GL_UNBALANCED", "ref_id": "<journal_id>", "message": "Tổng Nợ khác tổng Có"}`.
-
-### 4.3 Mã lỗi HTTP
-
-| HTTP | Mã lỗi | Điều kiện |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q1 hoặc Q2 (`details.required = "Q1 hoặc Q2"`) |
-| 404 | `NOT_FOUND` | `import_id` không tồn tại hoặc thuộc cửa hàng khác (`details.resource = "import"`) |
-
-## 5. GET /api/v1/imports/{import_id}/errors
-
-| Thuộc tính | Giá trị |
-|---|---|
-| Phương thức | GET |
-| Đường dẫn | `/api/v1/imports/{import_id}/errors` |
-| Quyền | Q1, Q2 (Q1 xem lịch sử nạp, chỉ đọc); thiếu quyền trả 403 `PERMISSION_DENIED` (`details.required = "Q1 hoặc Q2"`) |
-| Mô tả | Danh sách dòng lỗi, dòng trùng của một lần nạp; chỉ trả số dòng, tên cột, mã lỗi, thông điệp; không trả giá trị ô |
-
-### 5.1 Tham số vào
-
-| Tham số | Vị trí | Kiểu | Mô tả |
-|---|---|---|---|
-| `import_id` | Đường dẫn | Chuỗi | Mã lần nạp |
-| `error_code` | Truy vấn | Chuỗi | Lọc theo một mã trong mục 2.5 |
-| `page`, `page_size` | Truy vấn | Số nguyên | Phân trang |
-
-### 5.2 Ví dụ trả về
-
-```json
-{
-  "import_id": "IMP-0001",
-  "items": [
-    {"row_number": 12, "column": "order_id", "error_code": "E_MISSING", "message": "Thiếu trường bắt buộc"},
-    {"row_number": 18, "column": "gmv_vnd", "error_code": "E_FORMAT", "message": "Sai định dạng số nguyên VND"},
-    {"row_number": 19, "column": "fulfillment_status", "error_code": "E_DOMAIN", "message": "Giá trị ngoài miền cho phép"}
-  ],
-  "page": 1,
-  "page_size": 50,
-  "total": 3
-}
-```
-
-Cần xác nhận: số dòng và bộ đếm trong ví dụ — Ban tổ chức và Backend.
-
-### 5.3 Mã lỗi HTTP
-
-| HTTP | Mã lỗi | Điều kiện |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | `error_code`, `page`, `page_size` sai (`details.field`) |
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q1 hoặc Q2 (`details.required = "Q1 hoặc Q2"`) |
-| 404 | `NOT_FOUND` | `import_id` không tồn tại hoặc thuộc cửa hàng khác (`details.resource = "import"`) |
-
-## 6. GET /api/v1/imports/templates/{table_code}
-
-| Thuộc tính | Giá trị |
-|---|---|
-| Phương thức | GET |
-| Đường dẫn | `/api/v1/imports/templates/{table_code}` |
-| Quyền | Q2; thiếu Q2 trả 403 `PERMISSION_DENIED` (`details.required = "Q2"`) |
-| Mô tả | Trả tệp CSV mẫu gồm đúng dòng tiêu đề của bảng, không có dòng dữ liệu |
-
-### 6.1 Tham số vào
-
-| Tham số | Vị trí | Kiểu | Mô tả |
-|---|---|---|---|
-| `table_code` | Đường dẫn | Chuỗi | Một trong 18 bảng tại R-M1-07 |
-
-### 6.2 Ví dụ trả về
-
-`Content-Type: text/csv; charset=utf-8`; `Content-Disposition: attachment; filename="sales_orders_template.csv"`.
-
-```csv
-order_id,merchant_id,channel_code,channel_order_ref,order_time,fulfillment_status,promise_deliver_by,delivered_at,cancelled_at,oms_payment_status,oms_settlement_status,oms_paid_amount_vnd,currency,gmv_vnd,discount_merchant_vnd,discount_platform_vnd,shipping_customer_vnd,shipping_merchant_vnd,seller_basis_vnd,customer_payable_vnd,vat_rate_bps,vat_base_vnd,vat_amount_vnd,einvoice_status,einvoice_form,einvoice_series,einvoice_number,einvoice_issued_at,customer_name,customer_phone_masked,ship_city,note
-```
-
-Tên cột và thứ tự lấy từ `docs/data-dictionary.md` của bộ dữ liệu. Mỗi bảng trong 18 bảng có một tệp mẫu tương ứng theo cùng quy tắc.
-
-### 6.3 Mã lỗi HTTP
-
-| HTTP | Mã lỗi | Điều kiện |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | `table_code` không thuộc 18 bảng tại R-M1-07 (`details.reason = "TABLE_UNSUPPORTED"`) |
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q2 (`details.required = "Q2"`) |
-
-Cần đối chiếu với Backend trước khi nộp.
+| 19/12/2026 | Viết lại theo mã nguồn Backend và hợp đồng v0.2; đổi đường dẫn cũ theo bảng ánh xạ; thêm trạng thái triển khai |

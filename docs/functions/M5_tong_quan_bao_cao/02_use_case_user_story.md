@@ -27,7 +27,7 @@ Phần UC-03 thuộc M5 là lịch theo ngày, tuần tại SC-11 (P1); phần t
   7. Hệ thống dựng danh sách việc theo thứ tự QT, gắn vai trò phụ trách từ C5.
   8. Giao diện hiển thị số liệu, bộ lọc trạng thái, kênh, bên giữ tiền, mã nguyên nhân; thanh trên chung hiển thị nhãn "Mô phỏng" nếu áp dụng; nút [Nạp dữ liệu] hiển thị cho tài khoản có Q2 và mở SC-8.
 - **Luồng thay thế:**
-  - 2a. Tài khoản thiếu Q1: trả 403 `PERMISSION_DENIED`, giao diện hiện thông báo không đủ quyền.
+  - 2a. Tài khoản thiếu Q1: trả 403 `ROLE_FORBIDDEN`, giao diện hiện thông báo không đủ quyền.
   - 4a. Cửa hàng chưa có dữ liệu đối soát: hiển thị trạng thái rỗng, tổng bằng 0.
   - 6a. Bất biến lệch: chặn hiển thị, trả 422, ghi nhật ký.
   - 8a. Người dùng đổi bộ lọc: gọi lại API kèm tham số lọc, không đổi số liệu gốc.
