@@ -278,3 +278,187 @@ export interface DraftResponse {
   source: AiResponseSource
   model: string
 }
+
+export type CashflowMilestone = 'T1' | 'T2' | 'T3'
+
+export type CashflowMode = 'standard' | 'simulation'
+
+export type CashflowCohortStatus = 'IN_TRANSIT' | 'OVERDUE'
+
+export type CashflowSupplementaryStatus =
+  | 'simulated_no_new_evidence'
+  | 'not_applicable'
+
+export interface CashflowTimelineCounts {
+  cohort_total: number
+  in_transit: number
+  overdue: number
+}
+
+export interface CashflowBaseSnapshot {
+  total_orders: number
+  matched: number
+  exception_other: number
+  in_transit: number
+}
+
+export interface CashflowChangedOrder {
+  order_id: string
+  channel_code: string
+  from_status: CashflowCohortStatus
+  to_status: CashflowCohortStatus
+  expected_payout_date: string
+  grace_end_date: string
+  open_exposure_vnd: number
+}
+
+export interface CashflowSupplementaryStatement {
+  status: CashflowSupplementaryStatus
+  simulated: boolean
+  note: string
+}
+
+export interface CashflowTimelineResponse {
+  merchant_id: string
+  milestone: CashflowMilestone
+  as_of: string
+  base_as_of: string
+  mode: CashflowMode
+  simulation: boolean
+  label: string
+  counts: CashflowTimelineCounts
+  base_snapshot: CashflowBaseSnapshot
+  in_transit_vnd: number
+  overdue_vnd: number
+  changed_orders: CashflowChangedOrder[]
+  supplementary_statement: CashflowSupplementaryStatement
+}
+
+export type CashflowHealthLevel = 'stable' | 'watch' | 'action' | 'insufficient'
+
+export type CashflowAiSummaryStatus =
+  | 'consent_required'
+  | 'not_requested'
+  | 'generated'
+  | 'unavailable'
+
+export type CashflowParameterSource =
+  'team_proposed_pending_vpbank_confirmation'
+
+export interface CashflowCs1 {
+  verified_received_vnd: number
+  matched_orders: number
+}
+
+export interface CashflowCs2 {
+  numerator_vnd: number
+  denominator_vnd: number
+  ratio: number | null
+}
+
+export interface CashflowCs3a {
+  count: number
+  amount_vnd: number
+  ratio: number | null
+}
+
+export interface CashflowCs3b {
+  count: number
+  exposure_vnd: number
+  ratio: number | null
+}
+
+export interface CashflowChannelShare {
+  channel_code: string
+  gross_vnd: number
+  share: number
+}
+
+export interface CashflowCs4 {
+  channels: CashflowChannelShare[]
+  top_channel_code: string | null
+  top_channel_share: number | null
+  cod_share: number | null
+}
+
+export interface CashflowCs5 {
+  in_transit: number
+  expected_net_vnd: number
+  payable_vnd: number
+}
+
+export interface CashflowRatingReason {
+  code: string
+  text: string
+}
+
+export interface CashflowRating {
+  level: CashflowHealthLevel
+  label_vi: string
+  reasons: CashflowRatingReason[]
+}
+
+export interface CashflowThresholds {
+  cs2_stable_min: number
+  cs2_watch_min: number
+  cs3a_stable_max: number
+  cs3b_stable_max: number
+  cs3b_watch_max: number
+}
+
+export interface CashflowAiSummary {
+  status: CashflowAiSummaryStatus
+  bullets: string[] | null
+  source: AiResponseSource | null
+  model: string | null
+  generated_at: string | null
+  advisory_only: boolean
+  disclaimer: string | null
+  notice: string | null
+}
+
+export interface CashflowHealthCore {
+  as_of: string
+  total_orders: number
+  cs1: CashflowCs1
+  cs2: CashflowCs2
+  cs3a: CashflowCs3a
+  cs3b: CashflowCs3b
+  cs4: CashflowCs4
+  cs5: CashflowCs5
+  rating: CashflowRating
+  thresholds: CashflowThresholds
+  parameter_source: CashflowParameterSource
+  not_credit_score: boolean
+  disclaimer: string
+}
+
+export interface CashflowHealthResponse extends CashflowHealthCore {
+  merchant_id: string
+  ai_summary: CashflowAiSummary
+}
+
+export type CashflowAiSummaryRequest = Record<string, never>
+
+export interface VpbankSummaryPeriod {
+  as_of: string
+  label: string
+}
+
+export interface VpbankSummaryDelivery {
+  mode: 'simulated'
+  sent: boolean
+  recipient: 'VPBank'
+}
+
+export interface VpbankSummaryResponse {
+  summary_id: string | null
+  merchant_id: string
+  period: VpbankSummaryPeriod
+  generated_at: string
+  health: CashflowHealthCore
+  ai_summary: CashflowAiSummary
+  delivery: VpbankSummaryDelivery
+  contains_pii: boolean
+  disclaimer: string
+}

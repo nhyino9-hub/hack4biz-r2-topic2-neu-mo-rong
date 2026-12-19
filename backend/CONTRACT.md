@@ -748,3 +748,100 @@ Mã `reason_codes` chuẩn: `KEEP_CURRENT_WITHIN_GAP`, `SWITCH_GAP_AT_LEAST_10`,
 - Backend: `cd backend && python -m unittest discover -s tests -v`
 - Frontend: `cd frontend && npm test && npm run lint && npm run build`
 - Contract test riêng cho mục 15 sẽ bổ sung khi hiện thực route (slice sau).
+
+## 16. P1 Cashflow Slim (F-12 / F-13 / F-14 — contract v0.4, slice S1)
+
+- Phạm vi slice S1: chỉ hợp đồng + DTO types (`backend/CONTRACT.md`, `backend/app/api/schemas.py`, `frontend/src/domain/types.ts`); chưa có route, service, domain runtime hay UI.
+- Advisory-only; tiền là số nguyên VND; không PII. Trường không có bằng chứng trả `null`, không trả `0` giả.
+- Mọi endpoint trong mục này dùng header demo 14.1: `X-Demo-Actor-Id` và `X-Demo-Role` (bắt buộc; `Idempotency-Key` không bắt buộc). Actor và `merchant_id` phải cùng cửa hàng; khác cửa hàng → `404 NOT_FOUND`. Thiếu/không hợp lệ actor → `401 ACTOR_REQUIRED`; role thiếu/không khớp roster → `403 ROLE_FORBIDDEN`. Lỗi theo envelope 14.7; thành công HTTP `200`, JSON trực tiếp không bọc envelope.
+
+### 16.1 Endpoint P1
+
+| Method & path | Request | Response `200` | Lỗi chính |
+|---|---|---|---|
+| `GET /api/merchants/{merchant_id}/cashflow/timeline?milestone=T1\|T2\|T3` | Query `milestone` mặc định `T2`; giá trị ngoài enum → `422 VALIDATION_ERROR` | `CashflowTimelineResponse` | 401, 403, 404, 422 |
+| `GET /api/merchants/{merchant_id}/cashflow-health` | — | `CashflowHealthResponse` | 401, 403, 404 |
+| `POST /api/merchants/{merchant_id}/cashflow-health/ai-summary` | `{}` | `CashflowAiSummary` | 401, 403 `CONSENT_REQUIRED`/`CONSENT_REVOKED`, 404, 503 `AI_UNAVAILABLE` |
+| `GET /api/merchants/{merchant_id}/vpbank-summary/preview` | — | `VpbankSummaryResponse` (`summary_id = null`) | 401, 403 `CONSENT_REQUIRED`, 404 |
+| `POST /api/merchants/{merchant_id}/vpbank-summary` | `{}` | `VpbankSummaryResponse` (`summary_id` được set) | 401, 403 `CONSENT_REQUIRED`, 404 |
+
+### 16.2 F-12 Cashflow Timeline
+
+- Milestone chuẩn:
+  - `T1`: `as_of = 2026-11-30`, `mode = "simulation"`, `simulation = true`.
+  - `T2`: `as_of = 2026-12-02`, `mode = "standard"`, `simulation = false` — snapshot chuẩn.
+  - `T3`: `as_of = 2026-12-04`, `mode = "simulation"`, `simulation = true`.
+- `base_as_of = 2026-12-02` cho mọi milestone (luôn dựa trên snapshot T2).
+- **Safe Gate:** milestone simulation không bao giờ ghi/ghi đè snapshot standard. Chỉ tái đánh giá cohort `IN_TRANSIT` từ kết quả T2 đã lưu; `grace_end_date = expected_payout_date + 1 day`; với `as_of` của milestone: `as_of > grace_end_date` → `OVERDUE`, ngược lại `IN_TRANSIT`. Tiền, exposure và root cause không đổi.
+- T1/T3 là **simulation cohort view**, **không phải** historical rerun đầy đủ; đơn đã settled/exception không được suy diễn ngược (reverse-derived).
+- `counts` chỉ tính trên cohort `IN_TRANSIT` của T2 (`cohort_total`, `in_transit`, `overdue`).
+- `base_snapshot` là đếm cố định của T2 (`total_orders`, `matched`, `exception_other`, `in_transit`), không phụ thuộc milestone đang xem.
+- `changed_orders[]` là các đơn đổi trạng thái so với T2: `{order_id, channel_code, from_status, to_status, expected_payout_date, grace_end_date, open_exposure_vnd}`; `from_status`/`to_status` ∈ `IN_TRANSIT|OVERDUE`.
+- `in_transit_vnd`: tổng tiền của các đơn còn `IN_TRANSIT` trong cohort; `overdue_vnd`: tổng tiền của các đơn đã `OVERDUE` trong cohort.
+- `supplementary_statement`: `{status, simulated, note}`. T3: `status = "simulated_no_new_evidence"`, `simulated = true`, `note` nêu rõ đây là kiểm tra mô phỏng, không có bằng chứng tiền mới và không bao giờ được trình bày như sao kê thật. T1/T2: `status = "not_applicable"`, `simulated = false`.
+- Response `CashflowTimelineResponse`: `merchant_id`, `milestone`, `as_of`, `base_as_of`, `mode`, `simulation`, `label`, `counts`, `base_snapshot`, `in_transit_vnd`, `overdue_vnd`, `changed_orders[]`, `supplementary_statement`.
+
+### 16.3 F-13 Cashflow Health (CS1–CS5, Rating P-10)
+
+- `as_of` = `base_as_of` = `2026-12-02`; `total_orders` = tổng đơn của merchant.
+- `expected_net = contractual_net_vnd ?? estimated_net_vnd` (fallback `estimated_net_vnd` khi `contractual_net_vnd` null).
+- CS1: `verified_received_vnd` = tổng `actual_net_vnd` của các đơn có `root_cause_code = "NONE"` (matched orders); `matched_orders` = số đơn đó.
+- CS2: đơn due = `expected_payout_date <= base_as_of`, `expected_net` khác null, `root_cause_code != "IN_TRANSIT"`. `numerator_vnd = Σ clamp(actual_net_vnd, 0, expected_net)`, `denominator_vnd = Σ expected_net`, `ratio = numerator_vnd / denominator_vnd` (`null` khi `denominator_vnd == 0`).
+- CS3a (thu thừa): `open_exposure_vnd < 0` và `root_cause_code != "IN_TRANSIT"`; `count`, `amount_vnd = Σ abs(open_exposure_vnd)`, `ratio = count / total_orders` (`null` khi `total_orders == 0`).
+- CS3b (sai lệch khác): `is_exception` và không phải thu thừa (`open_exposure_vnd >= 0`) và `root_cause_code != "IN_TRANSIT"`; `count`, `exposure_vnd = Σ open_exposure_vnd dương`, `ratio = count / total_orders` (`null` khi `total_orders == 0`).
+- CS4 (hiển thị): `channels[] = {channel_code, gross_vnd, share}` với `gross_vnd = Σ customer_payable_vnd`, `share = gross_vnd / tổng gross` (`0` nếu tổng gross = 0); `top_channel_code`/`top_channel_share` theo gross lớn nhất (hòa → `channel_code` tăng dần), `null` khi không có kênh; `cod_share` = share của các kênh có `channel_code` chứa `COD` (không phân biệt hoa thường), `null` khi không có kênh COD.
+- CS5 (hiển thị): đơn `IN_TRANSIT`; `in_transit` = số đơn, `expected_net_vnd = Σ (expected_net ?? customer_payable_vnd)`, `payable_vnd = Σ customer_payable_vnd`.
+- CS1/CS4/CS5 chỉ hiển thị, không tham gia xếp hạng.
+
+Rating P-10:
+
+| Component | stable | watch | action | insufficient |
+|---|---|---|---|---|
+| CS2 | ratio `>= 0.98` | `>= 0.95` | `< 0.95` | ratio `null` |
+| CS3a | ratio `== 0` | — | ratio `> 0` | ratio `null` |
+| CS3b | ratio `<= 0.02` | `<= 0.05` | `> 0.05` | ratio `null` |
+
+- Xếp hạng chung theo thứ tự mức độ nghiêm trọng: `action > watch > insufficient > stable`.
+- `rating = {level, label_vi, reasons[]}`; `label_vi`: `stable` = `Ổn định`, `watch` = `Cần theo dõi`, `action` = `Cần xử lý`, `insufficient` = `Chưa đủ dữ liệu`; mỗi reason `{code, text}` với `code` ổn định (uppercase) và `text` tiếng Việt không PII.
+- `thresholds = {cs2_stable_min: 0.98, cs2_watch_min: 0.95, cs3a_stable_max: 0.0, cs3b_stable_max: 0.02, cs3b_watch_max: 0.05}`.
+- `parameter_source = "team_proposed_pending_vpbank_confirmation"`, `not_credit_score = true`, disclaimer bắt buộc: ngưỡng là tham số đề xuất chờ VPBank xác nhận, không phải điểm tín dụng.
+- `ai_summary`: `{status, bullets, source, model, generated_at, advisory_only, disclaimer, notice}`. `status`: `consent_required | not_requested | generated | unavailable`; `bullets` là mảng đúng 3 chuỗi khi `generated`, ngược lại `null`; `source`: `mock | http | null`; `model`, `generated_at`, `disclaimer`, `notice`: string | null; `advisory_only` boolean. `GET cashflow-health` mặc định `ai_summary.status = "not_requested"` khi chưa gọi POST.
+- Response `CashflowHealthResponse`: `merchant_id`, `as_of`, `total_orders`, `cs1..cs5`, `rating`, `thresholds`, `parameter_source`, `not_credit_score`, `disclaimer`, `ai_summary`.
+
+### 16.4 AI summary POST
+
+`POST /api/merchants/{merchant_id}/cashflow-health/ai-summary`, body `{}`.
+
+- Consent `ai_explanation` đọc từ DB mỗi lần, không cache, fail-closed: kiểm tra **trước** và **sau** lời gọi advisor.
+  - Tắt/không đọc được: `403 CONSENT_REQUIRED`.
+  - Bị thu hồi giữa lúc gọi: hủy kết quả, không trả nội dung, `403 CONSENT_REVOKED`.
+- Audit: `AI_CASHFLOW_SUMMARY_REQUESTED` khi thành công; `AI_REQUEST_BLOCKED` khi thiếu/thu hồi consent hoặc AI lỗi/guard fail.
+- Advisor port `summarize_cashflow` chỉ nhận payload whitelist metrics (CS1–CS5, rating, thresholds, as_of, total_orders); **không PII**, không dữ liệu đơn/khách hàng.
+- Mock advisor: template 3 bullets, gắn `source = "mock"`, `model = "mock-template-v1"`.
+- HTTP advisor: `POST {AI_URL}/v1/cashflow-summary`, timeout **>= 60 giây**; lỗi mạng/timeout/5xx/response sai → `503 AI_UNAVAILABLE`; **không fallback mock im lặng**.
+- Guard số liệu: mọi con số xuất hiện trong `bullets` phải khớp metrics/thresholds được phép; lệch → `503 AI_UNAVAILABLE`.
+- Response `CashflowAiSummary` (cùng shape `ai_summary`): 3 bullets, `advisory_only = true`, disclaimer.
+
+### 16.5 F-14 VPBank summary
+
+- `GET /api/merchants/{merchant_id}/vpbank-summary/preview` và `POST /api/merchants/{merchant_id}/vpbank-summary` đều yêu cầu consent `vpbank_sharing = true`, đọc DB mỗi lần, fail-closed; tắt/không đọc được/thu hồi → `403 CONSENT_REQUIRED`.
+- Audit: `VPBANK_SUMMARY_PREVIEWED` (preview), `VPBANK_SUMMARY_CREATED_SIMULATED` (create), `VPBANK_SUMMARY_BLOCKED` (consent thiếu/thu hồi/lỗi).
+- Preview trả `summary_id = null`; create trả `summary_id` chuỗi do server sinh. Cả hai chỉ mô phỏng: `delivery.mode = "simulated"`, `delivery.sent = false`, `delivery.recipient = "VPBank"`. Không gửi thật, không RM portal, không tự động chia sẻ.
+- `ai_summary`: chỉ `generated` khi consent `ai_explanation = true`; nếu `ai_explanation` tắt → `status = "consent_required"`, `bullets = null`. Nếu AI lỗi → `status = "unavailable"`, số liệu health vẫn trả bình thường.
+- Response `VpbankSummaryResponse`: `summary_id` (string | null), `merchant_id`, `period {as_of, label}`, `generated_at`, `health` (cùng shape `CashflowHealthCore`: CS1–CS5 + rating + thresholds + parameter_source + not_credit_score + disclaimer, `as_of`, `total_orders`), `ai_summary`, `delivery {mode, sent, recipient}`, `contains_pii = false`, `disclaimer`.
+- Không trả `order_id`, dữ liệu khách hàng, chi tiết giao dịch, điểm tín dụng, số tiền vay; không có kết luận tự động.
+
+### 16.6 DTO types đồng bộ 3 nơi
+
+Các type/DTO mới đã đồng bộ `backend/app/api/schemas.py` và `frontend/src/domain/types.ts`:
+
+- Timeline: `CashflowMilestone`, `CashflowMode`, `CashflowCohortStatus`, `CashflowSupplementaryStatus`, `CashflowTimelineCounts`, `CashflowBaseSnapshot`, `CashflowChangedOrder`, `CashflowSupplementaryStatement`, `CashflowTimelineResponse`.
+- Health: `CashflowHealthLevel`, `CashflowParameterSource`, `CashflowAiSummaryStatus`, `CashflowCs1`, `CashflowCs2`, `CashflowCs3a`, `CashflowCs3b`, `CashflowChannelShare`, `CashflowCs4`, `CashflowCs5`, `CashflowRatingReason`, `CashflowRating`, `CashflowThresholds`, `CashflowAiSummary`, `CashflowHealthCore`, `CashflowHealthResponse`, `CashflowAiSummaryRequest`.
+- VPBank: `VpbankSummaryPeriod`, `VpbankSummaryDelivery`, `VpbankSummaryResponse`.
+
+### 16.7 Kiểm chứng slice S1
+
+- Slice S1 chỉ thêm hợp đồng + DTO types; chưa sửa route/runtime/UI.
+- Backend: `cd backend && python -m unittest discover -s tests -v`
+- Frontend: `cd frontend && npm test && npm run lint && npm run build`
+- Contract test riêng cho mục 16 sẽ bổ sung khi hiện thực route (slice sau).

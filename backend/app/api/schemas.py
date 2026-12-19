@@ -302,3 +302,179 @@ class DraftResponse(BaseModel):
     generatedAt: str
     source: AiResponseSource
     model: str
+
+
+CashflowMilestone = Literal["T1", "T2", "T3"]
+CashflowMode = Literal["standard", "simulation"]
+CashflowCohortStatus = Literal["IN_TRANSIT", "OVERDUE"]
+CashflowSupplementaryStatus = Literal["simulated_no_new_evidence", "not_applicable"]
+CashflowHealthLevel = Literal["stable", "watch", "action", "insufficient"]
+CashflowAiSummaryStatus = Literal[
+    "consent_required", "not_requested", "generated", "unavailable"
+]
+CashflowParameterSource = Literal["team_proposed_pending_vpbank_confirmation"]
+
+
+class CashflowTimelineCounts(BaseModel):
+    cohort_total: int
+    in_transit: int
+    overdue: int
+
+
+class CashflowBaseSnapshot(BaseModel):
+    total_orders: int
+    matched: int
+    exception_other: int
+    in_transit: int
+
+
+class CashflowChangedOrder(BaseModel):
+    order_id: str
+    channel_code: str
+    from_status: CashflowCohortStatus
+    to_status: CashflowCohortStatus
+    expected_payout_date: str
+    grace_end_date: str
+    open_exposure_vnd: int
+
+
+class CashflowSupplementaryStatement(BaseModel):
+    status: CashflowSupplementaryStatus
+    simulated: bool
+    note: str
+
+
+class CashflowTimelineResponse(BaseModel):
+    merchant_id: str
+    milestone: CashflowMilestone
+    as_of: str
+    base_as_of: str
+    mode: CashflowMode
+    simulation: bool
+    label: str
+    counts: CashflowTimelineCounts
+    base_snapshot: CashflowBaseSnapshot
+    in_transit_vnd: int
+    overdue_vnd: int
+    changed_orders: list[CashflowChangedOrder]
+    supplementary_statement: CashflowSupplementaryStatement
+
+
+class CashflowCs1(BaseModel):
+    verified_received_vnd: int
+    matched_orders: int
+
+
+class CashflowCs2(BaseModel):
+    numerator_vnd: int
+    denominator_vnd: int
+    ratio: float | None
+
+
+class CashflowCs3a(BaseModel):
+    count: int
+    amount_vnd: int
+    ratio: float | None
+
+
+class CashflowCs3b(BaseModel):
+    count: int
+    exposure_vnd: int
+    ratio: float | None
+
+
+class CashflowChannelShare(BaseModel):
+    channel_code: str
+    gross_vnd: int
+    share: float
+
+
+class CashflowCs4(BaseModel):
+    channels: list[CashflowChannelShare]
+    top_channel_code: str | None
+    top_channel_share: float | None
+    cod_share: float | None
+
+
+class CashflowCs5(BaseModel):
+    in_transit: int
+    expected_net_vnd: int
+    payable_vnd: int
+
+
+class CashflowRatingReason(BaseModel):
+    code: str
+    text: str
+
+
+class CashflowRating(BaseModel):
+    level: CashflowHealthLevel
+    label_vi: str
+    reasons: list[CashflowRatingReason]
+
+
+class CashflowThresholds(BaseModel):
+    cs2_stable_min: float
+    cs2_watch_min: float
+    cs3a_stable_max: float
+    cs3b_stable_max: float
+    cs3b_watch_max: float
+
+
+class CashflowAiSummary(BaseModel):
+    status: CashflowAiSummaryStatus
+    bullets: list[str] | None
+    source: AiResponseSource | None
+    model: str | None
+    generated_at: str | None
+    advisory_only: bool
+    disclaimer: str | None
+    notice: str | None
+
+
+class CashflowHealthCore(BaseModel):
+    as_of: str
+    total_orders: int
+    cs1: CashflowCs1
+    cs2: CashflowCs2
+    cs3a: CashflowCs3a
+    cs3b: CashflowCs3b
+    cs4: CashflowCs4
+    cs5: CashflowCs5
+    rating: CashflowRating
+    thresholds: CashflowThresholds
+    parameter_source: CashflowParameterSource
+    not_credit_score: bool
+    disclaimer: str
+
+
+class CashflowHealthResponse(CashflowHealthCore):
+    merchant_id: str
+    ai_summary: CashflowAiSummary
+
+
+class CashflowAiSummaryRequest(StrictRequestModel):
+    pass
+
+
+class VpbankSummaryPeriod(BaseModel):
+    as_of: str
+    label: str
+
+
+class VpbankSummaryDelivery(BaseModel):
+    mode: Literal["simulated"]
+    sent: bool
+    recipient: Literal["VPBank"]
+
+
+class VpbankSummaryResponse(BaseModel):
+    summary_id: str | None
+    merchant_id: str
+    period: VpbankSummaryPeriod
+    generated_at: str
+    health: CashflowHealthCore
+    ai_summary: CashflowAiSummary
+    delivery: VpbankSummaryDelivery
+    contains_pii: bool
+    disclaimer: str
