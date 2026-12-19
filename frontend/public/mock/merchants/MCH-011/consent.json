@@ -1,6 +1,7 @@
 {
-  "representative_name": "Đặng Quốc Hùng (mock)",
-  "purpose": "Chia sẻ dữ liệu doanh thu đã đối soát phục vụ thẩm định hạn mức tín dụng",
-  "status": "PENDING",
-  "at": "2026-09-10T10:00:00+07:00"
+  "merchant_id": "MCH-011",
+  "vpbank_sharing": false,
+  "ai_explanation": false,
+  "updated_at": "2026-09-10T10:00:00+07:00",
+  "updated_by": "owner_01"
 }

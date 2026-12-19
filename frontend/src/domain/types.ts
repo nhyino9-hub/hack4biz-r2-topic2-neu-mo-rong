@@ -116,13 +116,12 @@ export interface AuditLogEntry {
   source_record_ids: string[]
 }
 
-export type ConsentStatus = 'GRANTED' | 'PENDING' | 'REVOKED'
-
 export interface MerchantConsent {
-  representative_name: string
-  purpose: string
-  status: ConsentStatus
-  at: string
+  merchant_id: string
+  vpbank_sharing: boolean
+  ai_explanation: boolean
+  updated_at: string | null
+  updated_by: string | null
 }
 
 export type ConsentPurposeKey = 'vpbank_sharing' | 'ai_explanation'

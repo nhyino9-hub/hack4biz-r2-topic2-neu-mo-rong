@@ -20,13 +20,14 @@ describe('BrowserConsentStorage', () => {
       ai_explanation: true,
     })
 
-    const revoked: MerchantConsent = {
-      representative_name: 'Rep',
-      purpose: 'VPBank AI',
-      status: 'REVOKED',
-      at: '2026-12-01T00:00:00Z',
+    const apiDenied: MerchantConsent = {
+      merchant_id: 'MCH-1',
+      vpbank_sharing: false,
+      ai_explanation: false,
+      updated_at: '2026-12-01T00:00:00Z',
+      updated_by: 'owner_01',
     }
-    assert.deepEqual(storage.resolve('MCH-1', revoked), {
+    assert.deepEqual(storage.resolve('MCH-1', apiDenied), {
       vpbank_sharing: false,
       ai_explanation: false,
     })

@@ -32,43 +32,22 @@ export function apiDefaultForPurpose(
   consent: MerchantConsent | null,
   purposeKey: ConsentPurposeKey,
 ): boolean {
-  if (!consent || consent.status !== 'GRANTED') return false
-  const raw = typeof consent.purpose === 'string' ? consent.purpose : ''
-  const text = raw.toLocaleLowerCase('vi-VN')
-  if (purposeKey === 'vpbank_sharing') {
-    return (
-      text.includes('vpbank') ||
-      text.includes('hạn mức') ||
-      text.includes('tín dụng') ||
-      text.includes('cho vay') ||
-      text.includes('ngân sách') ||
-      text.includes('ngân hàng') ||
-      text.includes('dòng tiền')
-    )
-  }
-  return (
-    /(^|[^\p{L}\p{N}_])AI($|[^\p{L}\p{N}_])/u.test(raw) ||
-    text.includes('giải thích') ||
-    text.includes('trí tuệ nhân tạo')
-  )
+  if (!consent) return false
+  return consent[purposeKey] === true
 }
 
 export function resolveConsentState(
-  stored: StoredConsentMap,
+  _stored: StoredConsentMap,
   apiConsent: MerchantConsent | null,
 ): ConsentState {
-  if (apiConsent?.status === 'REVOKED') {
+  if (!apiConsent) {
     return {
       vpbank_sharing: false,
       ai_explanation: false,
     }
   }
   return {
-    vpbank_sharing:
-      stored.vpbank_sharing ??
-      apiDefaultForPurpose(apiConsent, 'vpbank_sharing'),
-    ai_explanation:
-      stored.ai_explanation ??
-      apiDefaultForPurpose(apiConsent, 'ai_explanation'),
+    vpbank_sharing: apiDefaultForPurpose(apiConsent, 'vpbank_sharing'),
+    ai_explanation: apiDefaultForPurpose(apiConsent, 'ai_explanation'),
   }
 }

@@ -104,10 +104,11 @@ describe('Frontend DI container', () => {
       },
       getAuditLogs: async () => [],
       getConsent: async () => ({
-        representative_name: '',
-        purpose: '',
-        status: 'PENDING',
-        at: '',
+        merchant_id: 'MCH-DI',
+        vpbank_sharing: false,
+        ai_explanation: false,
+        updated_at: null,
+        updated_by: null,
       }),
     }
 
