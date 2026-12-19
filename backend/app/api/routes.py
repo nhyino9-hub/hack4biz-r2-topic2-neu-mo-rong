@@ -1,10 +1,16 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 
 from app.api import schemas
-from app.api.dependencies import get_query_service
+from app.api.dependencies import (
+    get_demo_mode,
+    get_query_service,
+    get_write_service,
+)
+from app.application.errors import WriteError
 from app.application.query_service import MerchantQueryService
+from app.application.write_service import WriteService
 
 router = APIRouter()
 
@@ -46,9 +52,11 @@ def merchant_orders(
 @router.get("/api/orders/{order_id}", response_model=schemas.OrderDetail)
 def order_detail(
     order_id: str,
-    service: MerchantQueryService = Depends(get_query_service),
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
 ) -> dict:
-    return service.get_order(order_id)
+    return service.get_order_detail(order_id, x_demo_actor_id, x_demo_role)
 
 
 @router.get(
@@ -71,3 +79,121 @@ def merchant_consent(
     service: MerchantQueryService = Depends(get_query_service),
 ) -> dict:
     return service.get_consent(merchant_id)
+
+
+@router.get("/api/demo-actors", response_model=list[schemas.DemoActor])
+def demo_actors(
+    merchant_id: str | None = None,
+    demo_mode: bool = Depends(get_demo_mode),
+    service: WriteService = Depends(get_write_service),
+) -> list[dict]:
+    if not demo_mode:
+        raise WriteError("NOT_FOUND", 404, "Demo mode is disabled.")
+    return service.list_demo_actors(merchant_id)
+
+
+@router.post(
+    "/api/proposals/{action_id}/submit",
+    response_model=schemas.ProposalView,
+)
+def submit_proposal(
+    action_id: str,
+    body: schemas.SubmitRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    idempotency_key: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.submit(
+        action_id,
+        x_demo_actor_id,
+        x_demo_role,
+        idempotency_key,
+        body.expected_version,
+        body.note,
+    )
+
+
+@router.post(
+    "/api/proposals/{action_id}/approve",
+    response_model=schemas.ProposalView,
+)
+def approve_proposal(
+    action_id: str,
+    body: schemas.ApproveRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    idempotency_key: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.approve(
+        action_id,
+        x_demo_actor_id,
+        x_demo_role,
+        idempotency_key,
+        body.expected_version,
+        body.note,
+    )
+
+
+@router.post(
+    "/api/proposals/{action_id}/reject",
+    response_model=schemas.ProposalView,
+)
+def reject_proposal(
+    action_id: str,
+    body: schemas.RejectRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    idempotency_key: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.reject(
+        action_id,
+        x_demo_actor_id,
+        x_demo_role,
+        idempotency_key,
+        body.expected_version,
+        body.reason,
+    )
+
+
+@router.post(
+    "/api/orders/{order_id}/wait-confirmations",
+    response_model=schemas.WaitConfirmationResponse,
+)
+def wait_confirmations(
+    order_id: str,
+    body: schemas.WaitConfirmationRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    idempotency_key: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.wait_confirmation(
+        order_id,
+        x_demo_actor_id,
+        x_demo_role,
+        idempotency_key,
+        body.note,
+    )
+
+
+@router.put(
+    "/api/merchants/{merchant_id}/consent",
+    response_model=schemas.MerchantConsent,
+)
+def update_merchant_consent(
+    merchant_id: str,
+    body: schemas.ConsentUpdateRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.update_consent(
+        merchant_id,
+        x_demo_actor_id,
+        x_demo_role,
+        body.vpbank_sharing,
+        body.ai_explanation,
+    )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import Depends, Request
 
 from app.application.query_service import MerchantQueryService
+from app.application.write_service import WriteService
 from app.container import AppContainer, build_container
 
 
@@ -15,7 +16,19 @@ def get_container(request: Request) -> AppContainer:
     return build_container()
 
 
+def get_demo_mode(
+    container: AppContainer = Depends(get_container),
+) -> bool:
+    return container.config.demo_mode
+
+
 def get_query_service(
     container: AppContainer = Depends(get_container),
 ) -> MerchantQueryService:
     return container.get_query_service()
+
+
+def get_write_service(
+    container: AppContainer = Depends(get_container),
+) -> WriteService:
+    return container.get_write_service()

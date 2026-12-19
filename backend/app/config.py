@@ -56,12 +56,19 @@ def _env_bool(name: str, default: bool) -> bool:
     return default
 
 
+DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
 def cors_origins_from_env() -> list[str]:
     raw = os.environ.get("CORS_ORIGINS")
     if raw is None or not raw.strip():
-        return ["*"]
-    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
-    return origins or ["*"]
+        return list(DEFAULT_CORS_ORIGINS)
+    origins = [
+        origin.strip()
+        for origin in raw.split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
+    return origins or list(DEFAULT_CORS_ORIGINS)
 
 
 @dataclass(frozen=True)

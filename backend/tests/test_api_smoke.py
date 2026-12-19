@@ -49,6 +49,8 @@ ORDER_DETAIL_KEYS = {
     "changes_books",
     "owner_team",
     "evidence",
+    "proposal",
+    "next_actions",
 }
 FEES_KEYS = {
     "processing_fee_vnd",
@@ -156,8 +158,18 @@ class ApiSmokeTests(unittest.TestCase):
                     self.results_by_order[order["order_id"]].merchant_id, merchant_id
                 )
 
+    @staticmethod
+    def _order_headers(merchant_id: str) -> dict[str, str]:
+        prefix = merchant_id.lower().replace("-", "")
+        return {
+            "X-Demo-Actor-Id": f"{prefix}_submitter",
+            "X-Demo-Role": "SUBMITTER",
+        }
+
     def test_order_detail_contract_fields(self) -> None:
-        response = self.client.get("/api/orders/ORD-00373")
+        response = self.client.get(
+            "/api/orders/ORD-00373", headers=self._order_headers("MCH-011")
+        )
         self.assertEqual(response.status_code, 200)
         order = response.json()
         self.assertEqual(set(order), ORDER_DETAIL_KEYS)
@@ -202,7 +214,10 @@ class ApiSmokeTests(unittest.TestCase):
             },
         }
         for order_id, want in cases.items():
-            response = self.client.get(f"/api/orders/{order_id}")
+            response = self.client.get(
+                f"/api/orders/{order_id}",
+                headers=self._order_headers(want["merchant_id"]),
+            )
             self.assertEqual(response.status_code, 200)
             order = response.json()
             for field, value in want.items():
@@ -239,7 +254,12 @@ class ApiSmokeTests(unittest.TestCase):
         self.assertIsNone(body["updated_by"])
 
     def test_unknown_ids_return_404(self) -> None:
-        self.assertEqual(self.client.get("/api/orders/ORD-99999").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                "/api/orders/ORD-99999", headers=self._order_headers("MCH-018")
+            ).status_code,
+            404,
+        )
         self.assertEqual(
             self.client.get("/api/merchants/MCH-999/dashboard").status_code, 404
         )
@@ -255,17 +275,20 @@ class ApiSmokeTests(unittest.TestCase):
 
     def test_no_pii_in_responses(self) -> None:
         endpoints = [
-            "/api/merchants",
-            "/api/merchants/MCH-018/dashboard",
-            "/api/merchants/MCH-011/dashboard",
-            "/api/merchants/MCH-018/orders",
-            "/api/merchants/MCH-011/orders",
-            "/api/orders/ORD-00047",
-            "/api/orders/ORD-00373",
-            "/api/orders/ORD-02186",
-            "/api/orders/ORD-01646",
+            ("/api/merchants", {}),
+            ("/api/merchants/MCH-018/dashboard", {}),
+            ("/api/merchants/MCH-011/dashboard", {}),
+            ("/api/merchants/MCH-018/orders", {}),
+            ("/api/merchants/MCH-011/orders", {}),
+            ("/api/orders/ORD-00047", self._order_headers("MCH-018")),
+            ("/api/orders/ORD-00373", self._order_headers("MCH-011")),
+            ("/api/orders/ORD-02186", self._order_headers("MCH-018")),
+            ("/api/orders/ORD-01646", self._order_headers("MCH-030")),
         ]
-        payloads = [self.client.get(path).json() for path in endpoints]
+        payloads = [
+            self.client.get(path, headers=headers).json()
+            for path, headers in endpoints
+        ]
         blob = json.dumps(payloads, ensure_ascii=False)
 
         forbidden_keys = {

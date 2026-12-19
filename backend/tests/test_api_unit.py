@@ -231,9 +231,17 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
                 self.assertEqual(orders[0]["approval_status"], "APPROVED")
 
                 # Order detail: unconfirmed settlement line included in evidence; ORD-2 contractual_net_vnd is null
-                d1 = client.get("/api/orders/ORD-1").json()
+                order_headers = {
+                    "X-Demo-Actor-Id": "mcha_submitter",
+                    "X-Demo-Role": "SUBMITTER",
+                }
+                d1 = client.get(
+                    "/api/orders/ORD-1", headers=order_headers
+                ).json()
                 self.assertTrue(any(ev["record_id"] == "LN-1" for ev in d1["evidence"]))
-                d2 = client.get("/api/orders/ORD-2").json()
+                d2 = client.get(
+                    "/api/orders/ORD-2", headers=order_headers
+                ).json()
                 self.assertIsNone(d2["contractual_net_vnd"])
 
                 # Populated audit logs and normalized consent (new shape)
@@ -265,7 +273,11 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
                     "/api/merchants/MCH-MISSING/audit-logs",
                     "/api/merchants/MCH-MISSING/consent",
                 ):
-                    self.assertEqual(client.get(path).status_code, 404, path)
+                    self.assertEqual(
+                        client.get(path, headers=order_headers).status_code,
+                        404,
+                        path,
+                    )
 
     def test_config_empty_env_vars_and_cors_origins(self) -> None:
         with patch.dict(
