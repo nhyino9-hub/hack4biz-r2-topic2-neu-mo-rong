@@ -587,3 +587,164 @@ Enum sự kiện audit:
 - Hợp đồng này dùng role generic: **người duyệt cấp 1** (`APPROVER_L1`) và **người duyệt cấp 2** (`APPROVER_L2`) gắn với định danh actor có tên (`display_name` từ `demo_actors`).
 - Đề xuất ánh xạ thực tế (⚠️ **đang chờ mentor và Yen xác nhận — không phải luật đã chốt, không hardcode**): kế toán hoặc trưởng vận hành duyệt cấp 1 (không phải "kế toán trưởng"); chủ cửa hàng duyệt cấp 2; người nộp là nhân viên kế toán hoặc nhân viên vận hành.
 - Cửa hàng một chủ vẫn cần một **người được ủy quyền thứ hai**; một người không thể tự duyệt cả hai cấp.
+
+## 15. Channel Scores + VPBank Alternative (contract v0.3 — slice S1)
+
+- Phạm vi slice S1: chỉ hợp đồng + DTO types (`backend/CONTRACT.md`, `backend/app/api/schemas.py`, `frontend/src/domain/types.ts`); chưa có route, runtime hay UI code.
+- Advisory-only; tiền là số nguyên VND; không PII. Trường không có bằng chứng trả `null`, không trả `0` giả.
+
+### 15.1 Endpoint và xác thực demo
+
+`GET /api/merchants/{merchant_id}/channel-scores`
+
+- Header demo theo 14.1: `X-Demo-Actor-Id`, `X-Demo-Role` (bắt buộc; `Idempotency-Key` không bắt buộc vì đây là read API).
+- Actor và `merchant_id` phải cùng cửa hàng; khác cửa hàng → `404 NOT_FOUND` (không tiết lộ resource có tồn tại hay không).
+- Thiếu/không hợp lệ actor → `401 ACTOR_REQUIRED`; role thiếu/không khớp roster → `403 ROLE_FORBIDDEN`.
+- Lỗi theo envelope 14.7; thành công HTTP `200`, trả JSON trực tiếp không bọc envelope.
+
+### 15.2 Trọng số và tiêu chí chấm kênh
+
+Bảy tiêu chí, tổng trọng số 100 (P-13):
+
+| key | weight |
+|---|---:|
+| `fee_vs_contract` | 15 |
+| `effective_fee` | 15 |
+| `payout_speed` | 20 |
+| `match_rate` | 20 |
+| `money_at_risk` | 15 |
+| `debt_age` | 5 |
+| `third_party_dependence` | 10 |
+
+- Điểm từng tiêu chí quy về thang `0–100` (điểm cao hơn = tốt hơn cho cửa hàng).
+- Mỗi criterion item:
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `key` | một trong 7 key ở trên | Mã tiêu chí |
+| `weight` | int | Trọng số |
+| `status` | `"available" \| "derived" \| "missing"` | `available` = có bằng chứng đo được; `derived` = suy ra từ bằng chứng có sẵn theo luật; `missing` = không đủ bằng chứng |
+| `value` | number \| null | Giá trị thô theo `unit`; `null` khi `missing` |
+| `unit` | string | Đơn vị cố định của tiêu chí (ví dụ `ratio`, `days`, `VND`, `count`) |
+| `score` | number \| null | Điểm 0–100; `null` khi `missing` |
+| `source` | string \| null | Nguồn bằng chứng; `null` khi `missing` |
+| `as_of` | string ISO-8601 date \| null | Ngày dữ liệu; `null` khi `missing` |
+
+- Không impute, không điền mặc định, không dùng dữ liệu giả gán cho VPBank để chấm.
+
+### 15.3 Coverage, điểm tổng và xếp hạng
+
+- `coverage_weight = sum(weight)` của các tiêu chí có `status` là `available` hoặc `derived` (0–100).
+- `partial_score = sum(score_i * weight_i) / 100` trên các tiêu chí đã có điểm, **giữ nguyên mẫu số 100, không renormalize theo coverage**; `null` nếu `coverage_weight == 0`.
+- `total_score`: chỉ có giá trị khi `coverage_weight == 100` (cả 7 tiêu chí available/derived). Thiếu bất kỳ tiêu chí nào → `total_score = null`; **không** renormalize partial vào total, **không** impute. Khi đủ coverage, `total_score == partial_score`.
+- `rank`: `null` khi `total_score == null`; ngược lại xếp hạng 1-based trong các kênh có `total_score`, giảm dần theo `total_score`, hòa điểm xếp theo `channel_code` tăng dần.
+- Làm tròn `partial_score`/`total_score` tới 2 chữ số thập phân khi trả JSON.
+
+`ChannelScoresResponse`:
+
+| Trường | Kiểu |
+|---|---|
+| `merchant_id` | string |
+| `as_of` | string ISO-8601 date (ngày đánh giá) |
+| `weights` | object 7 key → int (`ChannelScoreWeights`) |
+| `channels` | `ChannelScore[]` |
+| `recommendation` | `ChannelRecommendation` |
+| `vpbank_alternative` | `VpbankAlternative \| null` |
+
+`ChannelScore`:
+
+| Trường | Kiểu |
+|---|---|
+| `channel_code` | string |
+| `criteria` | `CriteriaItem[]` (luôn đủ 7 item theo thứ tự bảng trọng số; item thiếu vẫn có mặt với `status = "missing"`) |
+| `coverage_weight` | int 0–100 |
+| `partial_score` | number \| null |
+| `total_score` | number \| null |
+| `rank` | int \| null |
+
+### 15.4 Khuyến nghị
+
+`ChannelRecommendation`:
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `status` | `"keep_current" \| "recommend_switch" \| "consider_switch_partial_evidence"` | Kết luận khuyến nghị |
+| `headline_vnd_delta` | int \| null | Chênh lệch VND có dấu của phương án so với hiện tại (âm = tiết kiệm); `null` khi không đủ bằng chứng so phí |
+| `missing` | string[] | Các criterion key còn thiếu trong phép so (không trùng, sắp xếp) |
+| `reason_codes` | string[] | Mã lý do ổn định (uppercase) cho client hiển thị |
+
+Quy tắc quyết định (so kênh hiện tại với phương án thay thế tốt nhất; `gap = alternative.total_score - current.total_score`):
+
+- Chỉ khi **cả hai phía** có `coverage_weight == 100`:
+  - `gap >= 10` → `recommend_switch`.
+  - `gap < 10` → `keep_current`.
+- Nếu một trong hai phía có `coverage_weight < 100` → `consider_switch_partial_evidence`; không kết luận `keep_current`/`recommend_switch` khi thiếu bằng chứng; `total_score`/`rank` của phía thiếu là `null`; chỉ công bố `partial_score` + `coverage_weight` + `missing`.
+- Không có phương án thay thế: `keep_current` nếu kênh hiện tại coverage 100, ngược lại `consider_switch_partial_evidence`.
+
+Mã `reason_codes` chuẩn: `KEEP_CURRENT_WITHIN_GAP`, `SWITCH_GAP_AT_LEAST_10`, `PARTIAL_EVIDENCE`, `MISSING_CRITERIA`, `NO_ALTERNATIVE` (client xử lý mã lạ như thông tin bổ sung).
+
+### 15.5 VPBank Alternative
+
+- Chỉ trả `vpbank_alternative` khác `null` khi khuyến nghị kênh nêu dịch vụ không phải của VPBank, hoặc giữ cấu hình không phải VPBank, và có sản phẩm VPBank gần nhất cho dòng tiền; không áp dụng cho hành động cấp đơn (khiếu nại/hoàn tiền).
+- Ánh xạ dòng tiền → sản phẩm gần nhất:
+  - thẻ/ví/QR cổng trên web → `EcomPay`;
+  - VietQR/chuyển khoản → `MerchantQR`;
+  - thẻ tại quầy → `SmartPOS` hoặc `SoftPOS`;
+  - COD và sàn → không có sản phẩm thay thế cùng dòng tiền (`vpbank_alternative = null`; khiếu nại cấp đơn chỉ hỗ trợ bằng chứng).
+- Biểu phí VPBank công bố, hiệu lực `2026-08-01`, **chưa VAT** (P-11 / S-20):
+
+| Sản phẩm | `fee_rate` | `fee_fixed_vnd` | Ghi chú |
+|---|---:|---:|---|
+| `MerchantQR` | 0.003 | 0 | 0,3% (VietQR Pay) |
+| `EcomPay` | 0.007 | 1500 | 0,7% + 1.500 VND/giao dịch, thẻ nội địa |
+| `SmartPOS` | 0 | 200000 | Thuê 200.000 VND/tháng |
+| `SoftPOS` | 0 | 50000 | Thuê 50.000 VND/tháng |
+
+- `fee_rate` là phân số thập phân (`0.003` = 0,3%; `0.007` = 0,7%).
+- Không dùng phí ưu đãi 0% đã hết hạn; không dùng phí trong dữ liệu giả làm phí VPBank.
+
+`VpbankAlternative`:
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `product` | `"MerchantQR" \| "EcomPay" \| "SmartPOS" \| "SoftPOS"` | Sản phẩm VPBank gần nhất |
+| `kind` | `"replacement" \| "channel_shift"` | `replacement` = thay cùng dòng tiền; `channel_shift` = giữ cấu hình hiện tại và chuyển/dịch dòng tiền sang sản phẩm VPBank gần nhất |
+| `fee_rate` | number | Theo bảng phí |
+| `fee_fixed_vnd` | int | Theo bảng phí |
+| `fee_source` | `"vpbank_published_2026-08-01"` | Luôn giá trị cố định |
+| `payout_timing` | `"needs_vpbank_confirmation"` | VPBank chưa công bố thời gian tiền về; không bịa/ước lượng |
+| `estimated_fee_vnd` | int \| null | Phí ước tính theo biểu phí công bố và dữ liệu quy mô cửa hàng; `null` nếu thiếu dữ liệu quy mô |
+| `vnd_delta_headline` | int \| null | Chênh lệch VND có dấu so với lựa chọn hiện tại/top; âm = tiết kiệm; chỉ nêu "tiết kiệm phí" khi đủ biểu phí và điều kiện so |
+| `coverage` | `{coverage_weight, missing[]}` | Coverage của các tiêu chí của phương án |
+| `criteria` | `CriteriaItem[]` | Cùng shape criterion item ở 15.2; tiêu chí thiếu đánh dấu `missing`, không impute |
+
+`VpbankAlternativeCoverage`:
+
+| Trường | Kiểu |
+|---|---|
+| `coverage_weight` | int 0–100 |
+| `missing` | string[] criterion key |
+
+### 15.6 Explain / Draft response bổ sung `source` và `model`
+
+- `POST /api/orders/{order_id}/explain` và `POST /api/orders/{order_id}/draft` **giữ nguyên** hợp đồng 14.3 và 14.9: path, request body, consent gate, khóa `IN_TRANSIT` cho draft, error codes, `advisory_only`, disclaimer, lưu `ai_analyses`.
+- Response camelCase bổ sung 2 trường ở cả hai endpoint:
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `source` | `"mock" \| "http"` | Adapter đã tạo response: `mock` = mock advisor/LLM; `http` = gọi AI Service qua HTTP |
+| `model` | string (không rỗng) | Định danh model đã sinh nội dung (ví dụ `mock-llm` cho mock; tên model thật cho http); không chứa PII |
+
+- Shape explain đầy đủ: `{orderId, whatHappened, why, nextStep, advisoryOnly, disclaimer, generatedAt, source, model}`.
+- Shape draft đầy đủ: `{orderId, draftType, text, advisoryOnly, disclaimer, generatedAt, source, model}`.
+- Đồng bộ 3 nơi theo `docs/CODE_CONVENTION.md` mục 5:
+  1. `backend/CONTRACT.md` (mục 15.6 này)
+  2. `backend/app/api/schemas.py` (`OrderExplanationResponse`, `DraftResponse`, `AiResponseSource`)
+  3. `frontend/src/domain/types.ts` (`OrderExplanationResponse`, `DraftResponse`, `AiResponseSource`)
+
+### 15.7 Kiểm chứng slice S1
+
+- Slice S1 chỉ thêm hợp đồng + DTO types; chưa sửa route/runtime/UI.
+- Backend: `cd backend && python -m unittest discover -s tests -v`
+- Frontend: `cd frontend && npm test && npm run lint && npm run build`
+- Contract test riêng cho mục 15 sẽ bổ sung khi hiện thực route (slice sau).

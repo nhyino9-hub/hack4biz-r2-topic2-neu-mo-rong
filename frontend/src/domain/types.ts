@@ -165,3 +165,116 @@ export interface VpbankSuggestionData {
   settlementTimeText: string
   sourceText: string
 }
+
+export type ChannelCriterionKey =
+  | 'fee_vs_contract'
+  | 'effective_fee'
+  | 'payout_speed'
+  | 'match_rate'
+  | 'money_at_risk'
+  | 'debt_age'
+  | 'third_party_dependence'
+
+export type ChannelCriterionStatus = 'available' | 'derived' | 'missing'
+
+export interface ChannelScoreCriterion {
+  key: ChannelCriterionKey
+  weight: number
+  status: ChannelCriterionStatus
+  value: number | null
+  unit: string
+  score: number | null
+  source: string | null
+  as_of: string | null
+}
+
+export interface ChannelScoreWeights {
+  fee_vs_contract: number
+  effective_fee: number
+  payout_speed: number
+  match_rate: number
+  money_at_risk: number
+  debt_age: number
+  third_party_dependence: number
+}
+
+export interface ChannelScore {
+  channel_code: string
+  criteria: ChannelScoreCriterion[]
+  coverage_weight: number
+  partial_score: number | null
+  total_score: number | null
+  rank: number | null
+}
+
+export type ChannelRecommendationStatus =
+  | 'keep_current'
+  | 'recommend_switch'
+  | 'consider_switch_partial_evidence'
+
+export interface ChannelRecommendation {
+  status: ChannelRecommendationStatus
+  headline_vnd_delta: number | null
+  missing: ChannelCriterionKey[]
+  reason_codes: string[]
+}
+
+export type VpbankAlternativeProduct =
+  | 'MerchantQR'
+  | 'EcomPay'
+  | 'SmartPOS'
+  | 'SoftPOS'
+
+export type VpbankAlternativeKind = 'replacement' | 'channel_shift'
+
+export interface VpbankAlternativeCoverage {
+  coverage_weight: number
+  missing: ChannelCriterionKey[]
+}
+
+export interface VpbankAlternative {
+  product: VpbankAlternativeProduct
+  kind: VpbankAlternativeKind
+  fee_rate: number
+  fee_fixed_vnd: number
+  fee_source: 'vpbank_published_2026-08-01'
+  payout_timing: 'needs_vpbank_confirmation'
+  estimated_fee_vnd: number | null
+  vnd_delta_headline: number | null
+  coverage: VpbankAlternativeCoverage
+  criteria: ChannelScoreCriterion[]
+}
+
+export interface ChannelScoresResponse {
+  merchant_id: string
+  as_of: string
+  weights: ChannelScoreWeights
+  channels: ChannelScore[]
+  recommendation: ChannelRecommendation
+  vpbank_alternative: VpbankAlternative | null
+}
+
+export type AiResponseSource = 'mock' | 'http'
+
+export interface OrderExplanationResponse {
+  orderId: string
+  whatHappened: string
+  why: string
+  nextStep: string
+  advisoryOnly: boolean
+  disclaimer: string
+  generatedAt: string
+  source: AiResponseSource
+  model: string
+}
+
+export interface DraftResponse {
+  orderId: string
+  draftType: DraftType
+  text: string
+  advisoryOnly: boolean
+  disclaimer: string
+  generatedAt: string
+  source: AiResponseSource
+  model: string
+}
