@@ -84,10 +84,11 @@ class _FakeReadRepository:
         if merchant_id != "MCH-FAKE":
             return None
         return {
-            "representative_name": "",
-            "purpose": "Test",
-            "status": "PENDING",
-            "at": "",
+            "merchant_id": "MCH-FAKE",
+            "vpbank_sharing": False,
+            "ai_explanation": False,
+            "updated_at": None,
+            "updated_by": None,
         }
 
 

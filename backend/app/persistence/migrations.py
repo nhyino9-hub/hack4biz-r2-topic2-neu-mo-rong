@@ -1,0 +1,242 @@
+from __future__ import annotations
+
+import sqlite3
+
+ACTION_PROPOSAL_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("submitted_by_actor_id", "TEXT"),
+    ("submitted_at", "TEXT"),
+    ("decided_at", "TEXT"),
+    ("rejection_reason", "TEXT"),
+    ("version", "INTEGER NOT NULL DEFAULT 1"),
+    ("stale", "INTEGER NOT NULL DEFAULT 0"),
+    ("stale_at", "TEXT"),
+    ("superseded_by_action_id", "TEXT"),
+)
+
+AUDIT_LOG_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("role", "TEXT"),
+    ("action_id", "TEXT"),
+    ("before_status", "TEXT"),
+    ("after_status", "TEXT"),
+    ("reason", "TEXT"),
+    ("idempotency_key", "TEXT"),
+)
+
+AUDIT_LOG_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS audit_logs (
+    audit_id              TEXT PRIMARY KEY,
+    at                    TEXT NOT NULL,
+    actor                 TEXT NOT NULL,
+    action                TEXT NOT NULL,
+    order_id              TEXT,
+    merchant_id           TEXT NOT NULL,
+    source_record_ids_json TEXT NOT NULL,
+    role                  TEXT,
+    action_id             TEXT,
+    before_status         TEXT,
+    after_status          TEXT,
+    reason                TEXT,
+    idempotency_key       TEXT
+)
+"""
+
+AUDIT_LOG_COLUMN_ORDER = (
+    "audit_id",
+    "at",
+    "actor",
+    "action",
+    "order_id",
+    "merchant_id",
+    "source_record_ids_json",
+    "role",
+    "action_id",
+    "before_status",
+    "after_status",
+    "reason",
+    "idempotency_key",
+)
+
+NEW_TABLE_STATEMENTS = (
+    """
+    CREATE TABLE IF NOT EXISTS proposal_decisions (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        action_id  TEXT NOT NULL,
+        level      INTEGER NOT NULL,
+        actor_id   TEXT NOT NULL,
+        decision   TEXT NOT NULL,
+        note       TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(action_id, level)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS demo_actors (
+        actor_id     TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        role         TEXT NOT NULL,
+        merchant_id  TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+        actor_id           TEXT NOT NULL,
+        endpoint           TEXT NOT NULL,
+        key                TEXT NOT NULL,
+        request_hash       TEXT NOT NULL,
+        response_status    INTEGER NOT NULL,
+        response_body_json TEXT NOT NULL,
+        created_at         TEXT NOT NULL,
+        PRIMARY KEY (actor_id, endpoint, key)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS wait_confirmations (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id    TEXT NOT NULL,
+        merchant_id TEXT NOT NULL,
+        actor_id    TEXT NOT NULL,
+        note        TEXT,
+        created_at  TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS merchant_consents (
+        merchant_id TEXT NOT NULL,
+        purpose     TEXT NOT NULL,
+        granted     INTEGER NOT NULL DEFAULT 0,
+        updated_by  TEXT,
+        updated_at  TEXT,
+        PRIMARY KEY (merchant_id, purpose)
+    )
+    """,
+)
+
+DEMO_ROLE_PRESETS = (
+    ("_submitter", "Kế toán viên demo", "SUBMITTER"),
+    ("_approver_l1", "Kế toán trưởng demo", "APPROVER_L1"),
+    ("_approver_l2", "Chủ cửa hàng demo", "APPROVER_L2"),
+)
+
+CONTRACT_EXAMPLE_ACTORS = (
+    ("acc_staff_01", "Kế toán viên demo", "SUBMITTER"),
+    ("acc_lead_01", "Kế toán trưởng demo", "APPROVER_L1"),
+    ("owner_01", "Chủ cửa hàng demo", "APPROVER_L2"),
+)
+
+
+def _table_exists(connection: sqlite3.Connection, table: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (table,),
+    ).fetchone()
+    return row is not None
+
+
+def _columns(connection: sqlite3.Connection, table: str) -> dict[str, sqlite3.Row]:
+    rows = connection.execute(f"PRAGMA table_info({table})").fetchall()
+    return {row[1]: row for row in rows}
+
+
+def _add_missing_columns(
+    connection: sqlite3.Connection,
+    table: str,
+    columns: tuple[tuple[str, str], ...],
+) -> None:
+    if not _table_exists(connection, table):
+        return
+    existing = _columns(connection, table)
+    for name, definition in columns:
+        if name not in existing:
+            connection.execute(
+                f"ALTER TABLE {table} ADD COLUMN {name} {definition}"
+            )
+
+
+def _migrate_merchant_consents(connection: sqlite3.Connection) -> None:
+    if _table_exists(connection, "merchant_consents"):
+        columns = _columns(connection, "merchant_consents")
+        if "representative_name" in columns or "status" in columns:
+            if not _table_exists(connection, "merchant_consents_legacy"):
+                connection.execute(
+                    "ALTER TABLE merchant_consents RENAME TO merchant_consents_legacy"
+                )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS merchant_consents (
+            merchant_id TEXT NOT NULL,
+            purpose     TEXT NOT NULL,
+            granted     INTEGER NOT NULL DEFAULT 0,
+            updated_by  TEXT,
+            updated_at  TEXT,
+            PRIMARY KEY (merchant_id, purpose)
+        )
+        """
+    )
+
+
+def _migrate_audit_logs(connection: sqlite3.Connection) -> None:
+    if not _table_exists(connection, "audit_logs"):
+        return
+    _add_missing_columns(connection, "audit_logs", AUDIT_LOG_COLUMNS)
+    columns = _columns(connection, "audit_logs")
+    order_id = columns.get("order_id")
+    if order_id is None or order_id[3] == 0:
+        return
+    copied = [name for name in AUDIT_LOG_COLUMN_ORDER if name in columns]
+    column_sql = ", ".join(copied)
+    connection.execute("DROP TABLE IF EXISTS audit_logs_new")
+    connection.execute(AUDIT_LOG_TABLE_SQL.replace("audit_logs", "audit_logs_new"))
+    connection.execute(
+        f"INSERT INTO audit_logs_new ({column_sql}) "
+        f"SELECT {column_sql} FROM audit_logs"
+    )
+    connection.execute("DROP TABLE audit_logs")
+    connection.execute("ALTER TABLE audit_logs_new RENAME TO audit_logs")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_audit_merchant_at "
+        "ON audit_logs (merchant_id, at)"
+    )
+
+
+def _seed_demo_actors(connection: sqlite3.Connection) -> None:
+    if not _table_exists(connection, "merchants"):
+        return
+    merchant_ids = [
+        row[0]
+        for row in connection.execute(
+            "SELECT merchant_id FROM merchants ORDER BY merchant_id"
+        ).fetchall()
+    ]
+    rows: list[tuple[str, str, str, str]] = []
+    for merchant_id in merchant_ids:
+        prefix = merchant_id.lower().replace("-", "")
+        for suffix, display_name, role in DEMO_ROLE_PRESETS:
+            rows.append((f"{prefix}{suffix}", display_name, role, merchant_id))
+    if "MCH-018" in merchant_ids:
+        for actor_id, display_name, role in CONTRACT_EXAMPLE_ACTORS:
+            rows.append((actor_id, display_name, role, "MCH-018"))
+    if rows:
+        connection.executemany(
+            "INSERT OR IGNORE INTO demo_actors "
+            "(actor_id, display_name, role, merchant_id) VALUES (?, ?, ?, ?)",
+            rows,
+        )
+
+
+def ensure_write_schema(connection: sqlite3.Connection) -> None:
+    owns_transaction = not connection.in_transaction
+    if owns_transaction:
+        connection.execute("BEGIN")
+    try:
+        for statement in NEW_TABLE_STATEMENTS:
+            connection.execute(statement)
+        _add_missing_columns(connection, "action_proposals", ACTION_PROPOSAL_COLUMNS)
+        _migrate_merchant_consents(connection)
+        _migrate_audit_logs(connection)
+        _seed_demo_actors(connection)
+    except Exception:
+        if owns_transaction and connection.in_transaction:
+            connection.execute("ROLLBACK")
+        raise
+    if owns_transaction:
+        connection.execute("COMMIT")

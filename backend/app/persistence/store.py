@@ -9,6 +9,7 @@ from app.application.ports import PersistMeta, PersistStats
 from app.domain.joins import OrderEvidence
 from app.domain.kpi import KpiBundle
 from app.domain.reconciliation import ReconciledOrder
+from app.persistence.migrations import ensure_write_schema
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -28,6 +29,7 @@ class ReconciliationStore:
         connection = self._connect()
         try:
             connection.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+            ensure_write_schema(connection)
             connection.commit()
         finally:
             connection.close()
@@ -62,6 +64,7 @@ class ReconciliationStore:
         connection = self._connect()
         try:
             with connection:
+                ensure_write_schema(connection)
                 existing_result_statuses = {
                     row["order_id"]: row["approval_status"]
                     for row in connection.execute(
@@ -71,12 +74,13 @@ class ReconciliationStore:
                         (as_of, meta.rule_version),
                     ).fetchall()
                 }
-                existing_proposal_statuses = {
-                    row["action_id"]: row["status"]
+                existing_proposals = {
+                    row["action_id"]: row
                     for row in connection.execute(
-                        "SELECT action_id, status FROM action_proposals "
-                        "WHERE as_of_date = ? AND rule_version = ? "
-                        "AND status != 'PROPOSED'",
+                        "SELECT action_id, status, submitted_by_actor_id, submitted_at, "
+                        "decided_at, rejection_reason, version, stale "
+                        "FROM action_proposals "
+                        "WHERE as_of_date = ? AND rule_version = ?",
                         (as_of, meta.rule_version),
                     ).fetchall()
                 }
@@ -94,7 +98,7 @@ class ReconciliationStore:
                         result,
                         meta,
                         computed_at,
-                        existing_proposal_statuses.get(
+                        existing_proposals.get(
                             f"{result.order_id}:{meta.rule_version}:{as_of}"
                         ),
                     )
@@ -157,9 +161,32 @@ class ReconciliationStore:
                     link_rows,
                 )
                 connection.executemany(
-                    "INSERT INTO action_proposals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO action_proposals ("
+                    "action_id, order_id, merchant_id, root_cause_code, amount_vnd, "
+                    "owner_team, approval_level, changes_books, status, evidence_json, "
+                    "created_at, rule_version, as_of_date, submitted_by_actor_id, "
+                    "submitted_at, decided_at, rejection_reason, version, stale, "
+                    "stale_at, superseded_by_action_id) VALUES ("
+                    "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     proposal_rows,
                 )
+                connection.execute(
+                    "UPDATE action_proposals SET stale = 1, stale_at = ? "
+                    "WHERE status IN ('PROPOSED', 'PENDING_APPROVAL') "
+                    "AND NOT (as_of_date = ? AND rule_version = ?)",
+                    (computed_at, as_of, meta.rule_version),
+                )
+                for result in results:
+                    if not result.is_exception:
+                        continue
+                    new_action_id = f"{result.order_id}:{meta.rule_version}:{as_of}"
+                    connection.execute(
+                        "UPDATE action_proposals SET superseded_by_action_id = ? "
+                        "WHERE order_id = ? "
+                        "AND status IN ('PROPOSED', 'PENDING_APPROVAL') "
+                        "AND NOT (as_of_date = ? AND rule_version = ?)",
+                        (new_action_id, result.order_id, as_of, meta.rule_version),
+                    )
                 connection.executemany(
                     "INSERT INTO merchant_channel_kpis VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     kpi_rows,
@@ -372,10 +399,27 @@ class ReconciliationStore:
         result: ReconciledOrder,
         meta: PersistMeta,
         computed_at: str,
-        preserved_status: str | None = None,
+        existing: sqlite3.Row | None = None,
     ) -> tuple:
+        action_id = f"{result.order_id}:{meta.rule_version}:{meta.as_of_date.isoformat()}"
+        if existing is None:
+            status = "PROPOSED"
+            submitted_by = None
+            submitted_at = None
+            decided_at = None
+            rejection_reason = None
+            version = 1
+            stale = 0
+        else:
+            status = existing["status"]
+            submitted_by = existing["submitted_by_actor_id"]
+            submitted_at = existing["submitted_at"]
+            decided_at = existing["decided_at"]
+            rejection_reason = existing["rejection_reason"]
+            version = existing["version"]
+            stale = existing["stale"]
         return (
-            f"{result.order_id}:{meta.rule_version}:{meta.as_of_date.isoformat()}",
+            action_id,
             result.order_id,
             result.merchant_id,
             result.root_cause_code,
@@ -383,11 +427,19 @@ class ReconciliationStore:
             result.owner_team,
             result.approval_level,
             int(result.changes_books),
-            preserved_status or "PROPOSED",
+            status,
             json.dumps(list(result.evidence_ids)),
             computed_at,
             meta.rule_version,
             meta.as_of_date.isoformat(),
+            submitted_by,
+            submitted_at,
+            decided_at,
+            rejection_reason,
+            version,
+            stale,
+            None,
+            None,
         )
 
     @staticmethod

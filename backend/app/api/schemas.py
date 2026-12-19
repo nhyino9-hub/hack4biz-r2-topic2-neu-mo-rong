@@ -12,7 +12,6 @@ ApprovalLevel = Literal[0, 1, 2]
 ApprovalStatus = Literal[
     "NONE", "PROPOSED", "PENDING_APPROVAL", "APPROVED", "REJECTED"
 ]
-ConsentStatus = Literal["GRANTED", "PENDING", "REVOKED"]
 EvidenceSource = Literal[
     "OMS", "Payment", "Refund", "COD", "Settlement", "BankStatement", "GL", "Ticket"
 ]
@@ -112,7 +111,8 @@ class AuditLogEntry(BaseModel):
 
 
 class MerchantConsent(BaseModel):
-    representative_name: str
-    purpose: str
-    status: ConsentStatus
-    at: str
+    merchant_id: str
+    vpbank_sharing: bool
+    ai_explanation: bool
+    updated_at: str | None
+    updated_by: str | None

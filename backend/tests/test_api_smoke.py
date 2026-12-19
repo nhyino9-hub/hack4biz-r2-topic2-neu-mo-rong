@@ -68,7 +68,13 @@ EVIDENCE_SOURCES = {
     "Ticket",
 }
 AUDIT_KEYS = {"at", "actor", "action", "order_id", "source_record_ids"}
-CONSENT_KEYS = {"representative_name", "purpose", "status", "at"}
+CONSENT_KEYS = {
+    "merchant_id",
+    "vpbank_sharing",
+    "ai_explanation",
+    "updated_at",
+    "updated_by",
+}
 
 
 class ApiSmokeTests(unittest.TestCase):
@@ -226,7 +232,11 @@ class ApiSmokeTests(unittest.TestCase):
         self.assertEqual(consent.status_code, 200)
         body = consent.json()
         self.assertEqual(set(body), CONSENT_KEYS)
-        self.assertEqual(body["status"], "PENDING")
+        self.assertEqual(body["merchant_id"], "MCH-018")
+        self.assertFalse(body["vpbank_sharing"])
+        self.assertFalse(body["ai_explanation"])
+        self.assertIsNone(body["updated_at"])
+        self.assertIsNone(body["updated_by"])
 
     def test_unknown_ids_return_404(self) -> None:
         self.assertEqual(self.client.get("/api/orders/ORD-99999").status_code, 404)

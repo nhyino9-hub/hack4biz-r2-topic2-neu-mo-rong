@@ -168,15 +168,30 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
                         "INSERT OR REPLACE INTO merchant_ageing VALUES ('MCH-A', ?, ?, 1, '2026-12-02')",
                         (bucket, amount),
                     )
-                # Seed populated audit_logs and multiple merchant_consents
+                # Seed populated audit_logs and normalized merchant_consents
                 con.execute(
-                    "INSERT INTO audit_logs VALUES ('AUD-1','2026-12-01T10:00:00Z','Alice','APPROVE','ORD-1','MCH-A','[\"PAY-1\"]')"
+                    "INSERT INTO audit_logs ("
+                    "audit_id, at, actor, action, order_id, merchant_id, "
+                    "source_record_ids_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        "AUD-1",
+                        "2026-12-01T10:00:00Z",
+                        "Alice",
+                        "APPROVE",
+                        "ORD-1",
+                        "MCH-A",
+                        "[\"PAY-1\"]",
+                    ),
                 )
                 con.execute(
-                    "INSERT INTO merchant_consents VALUES ('CON-1','MCH-A','Old Rep','Chia sẻ VPBank','GRANTED','2026-11-01T00:00:00Z')"
+                    "INSERT INTO merchant_consents "
+                    "(merchant_id, purpose, granted, updated_by, updated_at) VALUES "
+                    "('MCH-A', 'vpbank_sharing', 1, 'owner_01', '2026-12-02T00:00:00Z')"
                 )
                 con.execute(
-                    "INSERT INTO merchant_consents VALUES ('CON-2','MCH-A','New Rep','Thu hồi chia sẻ','REVOKED','2026-12-02T00:00:00Z')"
+                    "INSERT INTO merchant_consents "
+                    "(merchant_id, purpose, granted, updated_by, updated_at) VALUES "
+                    "('MCH-A', 'ai_explanation', 0, 'owner_01', '2026-12-02T00:00:00Z')"
                 )
                 con.commit()
             finally:
@@ -221,13 +236,26 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
                 d2 = client.get("/api/orders/ORD-2").json()
                 self.assertIsNone(d2["contractual_net_vnd"])
 
-                # Populated audit logs and latest consent (ORDER BY at DESC)
+                # Populated audit logs and normalized consent (new shape)
                 logs = client.get("/api/merchants/MCH-A/audit-logs").json()
                 self.assertEqual(len(logs), 1)
                 self.assertEqual(logs[0]["source_record_ids"], ["PAY-1"])
                 consent = client.get("/api/merchants/MCH-A/consent").json()
-                self.assertEqual(consent["status"], "REVOKED")
-                self.assertEqual(consent["representative_name"], "New Rep")
+                self.assertEqual(
+                    set(consent),
+                    {
+                        "merchant_id",
+                        "vpbank_sharing",
+                        "ai_explanation",
+                        "updated_at",
+                        "updated_by",
+                    },
+                )
+                self.assertEqual(consent["merchant_id"], "MCH-A")
+                self.assertTrue(consent["vpbank_sharing"])
+                self.assertFalse(consent["ai_explanation"])
+                self.assertEqual(consent["updated_at"], "2026-12-02T00:00:00Z")
+                self.assertEqual(consent["updated_by"], "owner_01")
 
                 # All 5 unknown-ID 404 endpoints
                 for path in (

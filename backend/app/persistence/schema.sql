@@ -111,23 +111,69 @@ CREATE TABLE IF NOT EXISTS non_revenue_summary (
 );
 
 CREATE TABLE IF NOT EXISTS action_proposals (
-    action_id       TEXT PRIMARY KEY,
-    order_id        TEXT NOT NULL,
-    merchant_id     TEXT NOT NULL,
-    root_cause_code TEXT NOT NULL,
-    amount_vnd      INTEGER NOT NULL,
-    owner_team      TEXT NOT NULL,
-    approval_level  INTEGER NOT NULL,
-    changes_books   INTEGER NOT NULL,
-    status          TEXT NOT NULL,
-    evidence_json   TEXT NOT NULL,
-    created_at      TEXT NOT NULL,
-    rule_version    TEXT NOT NULL,
-    as_of_date      TEXT NOT NULL
+    action_id              TEXT PRIMARY KEY,
+    order_id               TEXT NOT NULL,
+    merchant_id            TEXT NOT NULL,
+    root_cause_code        TEXT NOT NULL,
+    amount_vnd             INTEGER NOT NULL,
+    owner_team             TEXT NOT NULL,
+    approval_level         INTEGER NOT NULL,
+    changes_books          INTEGER NOT NULL,
+    status                 TEXT NOT NULL,
+    evidence_json          TEXT NOT NULL,
+    created_at             TEXT NOT NULL,
+    rule_version           TEXT NOT NULL,
+    as_of_date             TEXT NOT NULL,
+    submitted_by_actor_id  TEXT,
+    submitted_at           TEXT,
+    decided_at             TEXT,
+    rejection_reason       TEXT,
+    version                INTEGER NOT NULL DEFAULT 1,
+    stale                  INTEGER NOT NULL DEFAULT 0,
+    stale_at               TEXT,
+    superseded_by_action_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_proposals_asof_rule
     ON action_proposals (as_of_date, rule_version);
+
+CREATE TABLE IF NOT EXISTS proposal_decisions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    action_id  TEXT NOT NULL,
+    level      INTEGER NOT NULL,
+    actor_id   TEXT NOT NULL,
+    decision   TEXT NOT NULL,
+    note       TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(action_id, level)
+);
+
+CREATE TABLE IF NOT EXISTS demo_actors (
+    actor_id     TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    role         TEXT NOT NULL,
+    merchant_id  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    actor_id           TEXT NOT NULL,
+    endpoint           TEXT NOT NULL,
+    key                TEXT NOT NULL,
+    request_hash       TEXT NOT NULL,
+    response_status    INTEGER NOT NULL,
+    response_body_json TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    PRIMARY KEY (actor_id, endpoint, key)
+);
+
+CREATE TABLE IF NOT EXISTS wait_confirmations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id    TEXT NOT NULL,
+    merchant_id TEXT NOT NULL,
+    actor_id    TEXT NOT NULL,
+    note        TEXT,
+    created_at  TEXT NOT NULL
+);
 
 -- Created empty for B2/B3 compatibility. B1 never writes invented rows.
 CREATE TABLE IF NOT EXISTS audit_logs (
@@ -135,25 +181,28 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     at                    TEXT NOT NULL,
     actor                 TEXT NOT NULL,
     action                TEXT NOT NULL,
-    order_id              TEXT NOT NULL,
+    order_id              TEXT,
     merchant_id           TEXT NOT NULL,
-    source_record_ids_json TEXT NOT NULL
+    source_record_ids_json TEXT NOT NULL,
+    role                  TEXT,
+    action_id             TEXT,
+    before_status         TEXT,
+    after_status          TEXT,
+    reason                TEXT,
+    idempotency_key       TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_merchant_at
     ON audit_logs (merchant_id, at);
 
 CREATE TABLE IF NOT EXISTS merchant_consents (
-    consent_id          TEXT PRIMARY KEY,
-    merchant_id         TEXT NOT NULL,
-    representative_name TEXT NOT NULL,
-    purpose             TEXT NOT NULL,
-    status              TEXT NOT NULL,
-    at                  TEXT NOT NULL
+    merchant_id TEXT NOT NULL,
+    purpose     TEXT NOT NULL,
+    granted     INTEGER NOT NULL DEFAULT 0,
+    updated_by  TEXT,
+    updated_at  TEXT,
+    PRIMARY KEY (merchant_id, purpose)
 );
-
-CREATE INDEX IF NOT EXISTS idx_consent_merchant_at
-    ON merchant_consents (merchant_id, at);
 
 CREATE TABLE IF NOT EXISTS ai_analyses (
     analysis_id  TEXT PRIMARY KEY,

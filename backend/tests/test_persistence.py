@@ -6,7 +6,10 @@ import unittest
 from app.domain.root_causes import ROOT_CAUSE_META
 from app.pipeline import run_pipeline
 
-from pipeline_support import get_pipeline
+try:
+    from tests.pipeline_support import get_pipeline
+except ImportError:
+    from pipeline_support import get_pipeline
 
 THRESHOLD = 1_000_000
 
@@ -137,6 +140,10 @@ class PersistenceTests(unittest.TestCase):
             "merchant_ageing",
             "non_revenue_summary",
             "action_proposals",
+            "proposal_decisions",
+            "demo_actors",
+            "idempotency_keys",
+            "wait_confirmations",
             "audit_logs",
             "merchant_consents",
             "ai_analyses",

@@ -24,12 +24,8 @@ EVIDENCE_SOURCE = {
 }
 
 AGEING_ORDER = {bucket: index for index, bucket in enumerate(AGEING_BUCKETS)}
-PENDING_CONSENT = {
-    "representative_name": "",
-    "purpose": "Chưa thu thập đồng ý chia sẻ dữ liệu trong B1",
-    "status": "PENDING",
-    "at": "",
-}
+CONSENT_PURPOSES = ("vpbank_sharing", "ai_explanation")
+CONSENT_COLUMNS = {"merchant_id", "purpose", "granted", "updated_by", "updated_at"}
 
 
 class ReadQueries:
@@ -289,21 +285,50 @@ class ReadQueries:
             for row in rows
         ]
 
+    @staticmethod
+    def _empty_consent(merchant_id: str) -> dict:
+        return {
+            "merchant_id": merchant_id,
+            "vpbank_sharing": False,
+            "ai_explanation": False,
+            "updated_at": None,
+            "updated_by": None,
+        }
+
     def consent(self, merchant_id: str) -> dict | None:
         with closing(self._connect()) as connection:
             if not self._merchant_exists(connection, merchant_id):
                 return None
-            row = connection.execute(
-                "SELECT representative_name, purpose, status, at "
-                "FROM merchant_consents WHERE merchant_id = ? "
-                "ORDER BY at DESC LIMIT 1",
-                (merchant_id,),
+            table_exists = connection.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name = 'merchant_consents'"
             ).fetchone()
-        if row is None:
-            return dict(PENDING_CONSENT)
-        return {
-            "representative_name": row["representative_name"],
-            "purpose": row["purpose"],
-            "status": row["status"],
-            "at": row["at"],
-        }
+            if table_exists is None:
+                return self._empty_consent(merchant_id)
+            columns = {
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(merchant_consents)"
+                ).fetchall()
+            }
+            if not CONSENT_COLUMNS.issubset(columns):
+                return self._empty_consent(merchant_id)
+            rows = connection.execute(
+                "SELECT purpose, granted, updated_by, updated_at "
+                "FROM merchant_consents WHERE merchant_id = ?",
+                (merchant_id,),
+            ).fetchall()
+        result = self._empty_consent(merchant_id)
+        if not rows:
+            return result
+        latest = None
+        for row in rows:
+            if row["purpose"] in CONSENT_PURPOSES:
+                result[row["purpose"]] = bool(row["granted"])
+            if latest is None or (row["updated_at"] or "") >= (
+                latest["updated_at"] or ""
+            ):
+                latest = row
+        result["updated_at"] = latest["updated_at"]
+        result["updated_by"] = latest["updated_by"]
+        return result
