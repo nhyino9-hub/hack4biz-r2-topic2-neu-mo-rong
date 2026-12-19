@@ -1906,3 +1906,41 @@ svg {
 .mb-12 {
   margin-bottom: 12px;
 }
+
+/* ---------- Thanh trên chung: chuông cảnh báo và nút Chạy hằng ngày ---------- */
+
+.selector-bell {
+  padding: 0 9px;
+}
+
+.selector-bell svg {
+  color: var(--text-soft);
+}
+
+.bell-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--red);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.topbar-run {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  gap: 6px;
+}
+
+.topbar-run svg {
+  width: 15px;
+  height: 15px;
+}

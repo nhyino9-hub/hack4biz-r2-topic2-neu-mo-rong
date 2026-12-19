@@ -57,6 +57,7 @@ AI không là module riêng. Mọi tính năng AI chạy qua bộ quy tắc chun
 |---|---|---|---|
 | F-02a | Số tiền ròng và ngày tiền về dự kiến từng đơn (Dự báo) | P0 | Đủ 2.400 đơn, 40 cửa hàng |
 | F-02b | So khớp, phân loại, gán 22 mã nguyên nhân, xếp ưu tiên (Đánh giá) | P0 | Đủ 2.400 đơn; IN_TRANSIT không bị coi là mất |
+| F-28 | Chạy tự động hằng ngày và cảnh báo | P0 | Nút [Chạy hằng ngày] cho người có Q2; bộ kết nối mô phỏng theo ngày đánh giá; cảnh báo AL-00 đến AL-04 trong ứng dụng; bản tin hằng ngày xem trong ứng dụng; lịch chạy thật, kết nối API thật, email hoặc Zalo, F-29 ở lộ trình |
 | F-12 | Chạy theo ngày đánh giá, chế độ mô phỏng | P1 | Hai mốc: T2 02/12/2026 (chế độ chuẩn) và T3 04/12/2026 (mô phỏng); không ghi đè chế độ chuẩn; nạp sao kê bổ sung là phần cắt đầu tiên |
 | F-25 | Tín hiệu gian lận | P2 | Tầm nhìn |
 
@@ -91,7 +92,7 @@ AI không là module riêng. Mọi tính năng AI chạy qua bộ quy tắc chun
 | F-24 | Khuyến nghị kênh theo cửa hàng | P0 | Bắt buộc cho MCH-018 và MCH-011 |
 | F-06 | Phương án VPBank (đề bài mục 6.3) | P0 | Hiện khi điều kiện áp dụng; COD và sàn theo BR-24 v1.1 |
 | F-14 | Bản tóm tắt gửi VPBank | P1 | Xem trước và gửi mô phỏng; chỉ khi đồng ý đang bật |
-| F-22 | Góc nhìn RM | P1 | Vai trò RM chỉ xem trong F-26; dùng lại SC-1, SC-5, SC-10; không có màn hình riêng |
+| F-22 | Góc nhìn RM | P1 | Vai trò RM chỉ xem trong F-26; màn hình riêng chỉ xem `RmView` (nhánh `feat/ui-screens-r2`, chấp nhận ngày 19/12/2026, DC-13); chỉ cửa hàng được phân công và đang bật đồng ý chia sẻ |
 | F-16 | Tối ưu kênh nâng cao | P2 | Tầm nhìn |
 | F-18 | Kết nối nhu cầu tài chính (vay vốn, thấu chi, kết nối tư vấn) | P2 | Chỉ trình bày trong slide; không chấm điểm tín dụng, không đề xuất số tiền vay |
 
@@ -105,6 +106,7 @@ AI không là module riêng. Mọi tính năng AI chạy qua bộ quy tắc chun
 | F-11 | Che dữ liệu người mua, tách dữ liệu theo cửa hàng | P0 | Bắt buộc |
 | F-26 | Phân quyền theo vai trò (RBAC) | P0; P1 | P0: chạy bằng bộ mẫu Q1–Q5, ba vai trò mẫu, hai vai trò phía ngân hàng. P1: màn hình SC-12 |
 | F-27 | Bảng cấu hình | P0; P1 | P0: đọc C1–C6 từ bộ mẫu. P1: màn hình SC-13 |
+| F-29 | Máy chủ MCP chỉ đọc để theo dõi hằng ngày | P2 | Lộ trình; công cụ chỉ đọc theo quyền và phạm vi cửa hàng; không có công cụ ghi; dữ liệu người mua đã che; RM chỉ dùng khi cửa hàng đang bật đồng ý chia sẻ với VPBank |
 
 ### Ngoài module
 
@@ -118,7 +120,7 @@ AI không là module riêng. Mọi tính năng AI chạy qua bộ quy tắc chun
 |---|---|---|---|---|---|
 | SC-0 | Đăng nhập và chọn cửa hàng | N | P0 | Danh tính và phạm vi cửa hàng lấy từ phiên; RM chọn trong danh sách cửa hàng được phân công và đã đồng ý (P1) | F-11, F-26, F-22 |
 | SC-1 | Tổng quan cửa hàng | M5 | P0 | 6 chỉ số đề bài theo cửa hàng và kênh; bản đồ tiền theo bên giữ; danh sách việc (tiền thu thừa của khách đứng đầu); bộ chọn ngày đánh giá và nhãn "Mô phỏng" (P1, F-12) | F-03, F-12 |
-| SC-2 | Danh sách đơn lệch | M2 | P0 | Lọc theo trạng thái, kênh, bên giữ tiền, mã nguyên nhân; thứ tự QT; khoản còn trong hạn mang nhãn "Chờ", không có nút khiếu nại | F-02b, F-03 |
+| SC-2 | Việc cần xử lý | M2 | P0 | Trang đầu sau đăng nhập; khối cảnh báo F-28; kết luận AI một dòng và người phụ trách; lọc theo trạng thái, kênh, bên giữ tiền, mã nguyên nhân; thứ tự QT; khoản còn trong hạn mang nhãn "Chờ", không có nút khiếu nại | F-02b, F-03 |
 | SC-3 | Chi tiết đơn và hồ sơ | M3 | P0 | Khối tiền (số tiền ròng, ngày tiền về dự kiến); dòng gốc, công thức, bằng chứng, nguyên nhân; vai trò phụ trách; khung AI (L1); vòng đời; "Hãng đã phản hồi", "Còn thiếu"; chứng từ; xác nhận "chờ"; đóng hồ sơ | F-02a, F-04, F-05, F-07, F-09 |
 | SC-4 | Hàng chờ duyệt | M4 | P0 | Hồ sơ chờ theo cấp; số cấp yêu cầu, vai trò từng cấp; duyệt, từ chối (lý do bắt buộc), gửi; trạng thái "Chờ duyệt cấp N" | F-08, F-09 |
 | SC-5 | Kênh thu và phương án VPBank | M6 | P0 | Điểm từng kênh theo bảy tiêu chí; giữ, đổi, thêm, bỏ; phương án VPBank khi đủ điều kiện, có nguồn và ngày hiệu lực; AI (L3) | F-24, F-06 |
