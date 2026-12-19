@@ -223,6 +223,10 @@ def _seed_demo_actors(connection: sqlite3.Connection) -> None:
         )
 
 
+def seed_demo_actors(connection: sqlite3.Connection) -> None:
+    _seed_demo_actors(connection)
+
+
 def ensure_write_schema(connection: sqlite3.Connection) -> None:
     owns_transaction = not connection.in_transaction
     if owns_transaction:
@@ -233,7 +237,7 @@ def ensure_write_schema(connection: sqlite3.Connection) -> None:
         _add_missing_columns(connection, "action_proposals", ACTION_PROPOSAL_COLUMNS)
         _migrate_merchant_consents(connection)
         _migrate_audit_logs(connection)
-        _seed_demo_actors(connection)
+        seed_demo_actors(connection)
     except Exception:
         if owns_transaction and connection.in_transaction:
             connection.execute("ROLLBACK")

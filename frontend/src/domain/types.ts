@@ -112,7 +112,7 @@ export interface AuditLogEntry {
   at: string
   actor: string
   action: string
-  order_id: string
+  order_id: string | null
   source_record_ids: string[]
 }
 

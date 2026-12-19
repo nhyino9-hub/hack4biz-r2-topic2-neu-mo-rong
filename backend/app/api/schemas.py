@@ -181,7 +181,7 @@ class AuditLogEntry(BaseModel):
     at: str
     actor: str
     action: str
-    order_id: str
+    order_id: str | None
     source_record_ids: list[str]
 
 

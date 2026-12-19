@@ -9,7 +9,7 @@ from app.application.ports import PersistMeta, PersistStats
 from app.domain.joins import OrderEvidence
 from app.domain.kpi import KpiBundle
 from app.domain.reconciliation import ReconciledOrder
-from app.persistence.migrations import ensure_write_schema
+from app.persistence.migrations import ensure_write_schema, seed_demo_actors
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -78,7 +78,8 @@ class ReconciliationStore:
                     row["action_id"]: row
                     for row in connection.execute(
                         "SELECT action_id, status, submitted_by_actor_id, submitted_at, "
-                        "decided_at, rejection_reason, version, stale "
+                        "decided_at, rejection_reason, version, stale, stale_at, "
+                        "superseded_by_action_id "
                         "FROM action_proposals "
                         "WHERE as_of_date = ? AND rule_version = ?",
                         (as_of, meta.rule_version),
@@ -107,6 +108,7 @@ class ReconciliationStore:
                 ]
 
                 self._upsert_merchants(connection, dataset)
+                seed_demo_actors(connection)
                 connection.execute(
                     "INSERT OR REPLACE INTO import_batches "
                     "(batch_id, dataset_hash, as_of_date, imported_at, row_counts_json, status) "
@@ -410,6 +412,8 @@ class ReconciliationStore:
             rejection_reason = None
             version = 1
             stale = 0
+            stale_at = None
+            superseded_by = None
         else:
             status = existing["status"]
             submitted_by = existing["submitted_by_actor_id"]
@@ -418,6 +422,8 @@ class ReconciliationStore:
             rejection_reason = existing["rejection_reason"]
             version = existing["version"]
             stale = existing["stale"]
+            stale_at = existing["stale_at"]
+            superseded_by = existing["superseded_by_action_id"]
         return (
             action_id,
             result.order_id,
@@ -438,8 +444,8 @@ class ReconciliationStore:
             rejection_reason,
             version,
             stale,
-            None,
-            None,
+            stale_at,
+            superseded_by,
         )
 
     @staticmethod

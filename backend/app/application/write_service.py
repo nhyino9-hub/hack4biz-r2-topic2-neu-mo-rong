@@ -585,6 +585,14 @@ class WriteService:
 
             decisions = tx.list_decisions(action_id)
             next_level = 1 if not decisions else 2
+            if next_level == 2 and any(
+                decision["actor_id"] == actor_id for decision in decisions
+            ):
+                raise WriteError(
+                    "DUPLICATE_APPROVER",
+                    403,
+                    "Cấp 2 cần người duyệt khác người đã duyệt cấp 1.",
+                )
             now = self._clock()
             masked_reason = self._mask(reason)
             tx.insert_decision(
