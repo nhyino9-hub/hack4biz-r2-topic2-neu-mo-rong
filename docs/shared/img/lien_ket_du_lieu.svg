@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="700" viewBox="0 0 1600 700" role="img" aria-label="Liên kết dữ liệu đối soát: đối chiếu theo thứ tự đơn, thanh toán hoặc hoàn tiền hoặc vận đơn COD, quyết toán, sao kê, sổ; khóa nối channel_order_ref bỏ khoảng trắng, provider_txn_id, settlement_id, bank_reference bằng end_to_end_id, order_id, payment_id; tiền mặt so kiểm quỹ với tổng thanh toán tiền mặt cùng ngày, không có payout" font-family="Segoe UI, Arial, sans-serif">
+<title>Liên kết dữ liệu đối soát: đối chiếu theo thứ tự đơn, thanh toán hoặc hoàn tiền hoặc vận đơn COD, quyết toán, sao kê, sổ; khóa nối channel_order_ref bỏ khoảng trắng, provider_txn_id, settlement_id, bank_reference bằng end_to_end_id, order_id, payment_id; tiền mặt so kiểm quỹ với tổng thanh toán tiền mặt cùng ngày, không có payout</title>
+<defs><marker id="ah475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1600" height="700" fill="#ffffff"/>
+<path d="M224,154 L372,154" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M224,462 L372,462" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M124,112 L124,92 Q124,84 132,84 L830,84 Q838,84 838,92 L838,112" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M596,154 L726,154" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M484,196 L484,262" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M838,196 L838,262" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M950,304 L1060,304" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M1260,304 L1372,304" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<path d="M1474,196 L1474,262" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M124,512 L124,644 Q124,652 132,652 L1466,652 Q1474,652 1474,644 L1474,346" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M596,584 L642,584 Q650,584 650,576 L650,190 Q650,182 642,182 L596,182" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<polygon points="16,12 282,12 294,32 282,52 16,52" fill="#334155"/>
+<polygon points="298,12 645,12 657,32 645,52 298,52 310,32" fill="#334155"/>
+<polygon points="661,12 989,12 1001,32 989,52 661,52 673,32" fill="#334155"/>
+<polygon points="1005,12 1300,12 1312,32 1300,52 1005,52 1017,32" fill="#334155"/>
+<polygon points="1316,12 1568,12 1580,32 1568,52 1316,52 1328,32" fill="#334155"/>
+<rect x="24" y="112" width="200" height="400" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="372" y="112" width="224" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="372" y="262" width="224" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="372" y="412" width="224" height="100" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="726" y="112" width="224" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="726" y="262" width="224" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="1060" y="248" width="200" height="112" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="1372" y="112" width="204" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="1372" y="262" width="204" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<rect x="372" y="548" width="224" height="72" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="155" y="36.55" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1. Đơn</text>
+<text x="477.5" y="36.55" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2. Thanh toán · hoàn tiền · vận đơn COD</text>
+<text x="831" y="36.55" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3. Quyết toán</text>
+<text x="1158.5" y="36.55" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">4. Sao kê</text>
+<text x="1448" y="36.55" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5. Sổ</text>
+<text x="124" y="276.8" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">sales_orders</text><text x="124" y="293.6" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Đơn hàng (OMS, POS)</text><text x="124" y="309.6" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">order_id</text><text x="124" y="325.44" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">channel_order_ref</text><text x="124" y="341.28" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">channel_code</text><text x="124" y="357.12" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">customer_payable_vnd</text>
+<text x="484" y="134.64" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">payments</text><text x="484" y="151.45" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Thanh toán (cổng, ví, thu hộ)</text><text x="484" y="167.44" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">payment_id · order_id · method_code</text><text x="484" y="183.28" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">provider_txn_id · provider_order_ref</text>
+<text x="484" y="292.56" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">refunds</text><text x="484" y="309.37" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Hoàn tiền</text><text x="484" y="325.36" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">refund_id · payment_id · order_id</text>
+<text x="484" y="434.72" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">cod_shipments</text><text x="484" y="451.53" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Vận đơn COD</text><text x="484" y="467.52" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">order_id · tracking_no</text><text x="484" y="483.36" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">expected_remit_date</text><text x="484" y="499.2" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">remittance_status</text>
+<text x="838" y="134.64" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">settlement_lines</text><text x="838" y="151.45" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Dòng quyết toán</text><text x="838" y="167.44" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">settlement_id · line_type</text><text x="838" y="183.28" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">channel_order_ref · provider_txn_id</text>
+<text x="838" y="284.64" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">settlements</text><text x="838" y="301.45" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Đợt quyết toán (lệnh chi)</text><text x="838" y="317.44" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">settlement_id · bank_reference</text><text x="838" y="333.28" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">net_vnd · settlement_date</text>
+<text x="1160" y="276.72" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">bank_statement</text><text x="1160" y="293.52" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Sao kê ngân hàng</text><text x="1160" y="309.52" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">end_to_end_id · amount_vnd</text><text x="1160" y="325.36" font-size="12" font-weight="400" fill="#92400e" text-anchor="middle">có dòng lãi, phí tài khoản,</text><text x="1160" y="341.2" font-size="12" font-weight="400" fill="#92400e" text-anchor="middle">góp vốn: không phải doanh thu</text>
+<text x="1474" y="134.64" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">gl_journal</text><text x="1474" y="151.45" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Sổ nhật ký</text><text x="1474" y="167.44" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">journal_id · order_id</text><text x="1474" y="183.28" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">account_code · debit, credit</text>
+<text x="1474" y="284.64" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">ar_subledger</text><text x="1474" y="301.45" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Sổ chi tiết phải thu</text><text x="1474" y="317.44" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">order_id · fee_booked</text><text x="1474" y="333.28" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">bank_booked · open_ar</text>
+<text x="484" y="572.55" font-size="13.5" font-weight="700" fill="#1f2937" text-anchor="middle">cash_drawer_daily</text><text x="484" y="589.37" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Kiểm quỹ tiền mặt cuối ngày</text><text x="484" y="605.36" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">business_date · variance_vnd</text>
+<rect x="233.26" y="128.24" width="129.48" height="51.52" rx="2" fill="#ffffff"/>
+<text x="298" y="142.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">order_id;</text><text x="298" y="158.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lệch provider_order_ref</text><text x="298" y="174.04" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">thì mã phía cổng thắng</text>
+<rect x="273.16" y="452.08" width="49.68" height="19.84" rx="2" fill="#ffffff"/>
+<text x="298" y="466.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">order_id</text>
+<rect x="349.38" y="74.08" width="263.23" height="19.84" rx="2" fill="#ffffff"/>
+<text x="481" y="88.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">channel_order_ref (bỏ khoảng trắng đầu và cuối)</text>
+<rect x="617.63" y="144.08" width="86.74" height="19.84" rx="2" fill="#ffffff"/>
+<text x="661" y="158.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">provider_txn_id</text>
+<rect x="450.3" y="219.08" width="67.39" height="19.84" rx="2" fill="#ffffff"/>
+<text x="484" y="233.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">payment_id</text>
+<rect x="799.45" y="219.08" width="77.1" height="19.84" rx="2" fill="#ffffff"/>
+<text x="838" y="233.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">settlement_id</text>
+<rect x="958.11" y="286.16" width="93.78" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1005" y="300.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">bank_reference</text><text x="1005" y="316.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">= end_to_end_id</text>
+<rect x="1270.12" y="278.24" width="91.75" height="51.52" rx="2" fill="#ffffff"/>
+<text x="1316" y="292.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">so với số đã ghi:</text><text x="1316" y="308.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tiền gửi, phí,</text><text x="1316" y="324.04" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">hoa hồng</text>
+<rect x="1423.49" y="211.16" width="101.03" height="35.68" rx="2" fill="#ffffff"/>
+<text x="1474" y="225.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">order_id</text><text x="1474" y="241.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">(suy ra từ nhật ký)</text>
+<rect x="876.46" y="642.08" width="247.08" height="19.84" rx="2" fill="#ffffff"/>
+<text x="1000" y="656.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">order_id: sổ nhật ký và sổ phải thu nối về đơn</text>
+<rect x="658" y="444.24" width="178.74" height="51.52" rx="2" fill="#ffffff"/>
+<text x="747.37" y="458.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tiền mặt: so với tổng payment</text><text x="747.37" y="474.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">CASH cùng cửa hàng, cùng ngày</text><text x="747.37" y="490.04" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">(không có payout)</text>
+<rect x="24" y="676" width="26" height="16" rx="3" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="56" y="688.5" font-size="12" fill="#1f2937">Bảng dữ liệu CSV của BTC</text>
+<line x1="210.572" y1="684" x2="236.572" y2="684" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<text x="242.572" y="688.5" font-size="12" fill="#1f2937">Khóa nối, theo thứ tự đối chiếu</text>
+<line x1="425.044" y1="684" x2="451.044" y2="684" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ah475569)"/>
+<text x="457.044" y="688.5" font-size="12" fill="#1f2937">So số tiền, không có khóa nối</text>
+</svg>

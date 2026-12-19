@@ -69,25 +69,19 @@ VPBank công bố biểu phí cho POS/SoftPOS, MerchantQR và EcomPay, hiệu l�
 
 ## 3. Số liệu tài chính chuyển sang slide
 
-**Mô hình minh họa, chưa phải dự báo kinh doanh hoặc ngân sách pilot được duyệt.** Dùng cùng phạm vi với [khách hàng mục tiêu §2.2](KHACH_HANG_MUC_TIEU.md#22-ước-tính-quy-mô-suy-luận--giả-định): tệp làm việc cố định **2.500 SME**, làm tròn từ 2.535 theo bốn tỷ lệ lọc giả định. Không coi toàn bộ 200.000 khách SME của VPBank là tệp phù hợp. Chưa lượng hóa khả năng cấp dữ liệu, bố trí người duyệt và đồng ý tham gia.
+Nguồn duy nhất từ ngày 19/12/2026: mô hình tài chính v2.2 tại BRD mục 13 và Phụ lục B; số tính bằng `docs/review/mo_hinh_tai_chinh_v2_2.py`; căn cứ đánh giá tại `docs/review/danh_gia_mo_hinh_tai_chinh_2_0_2026-12-19.md`. Bảng cũ (tệp 2.500, CapEx 7,5 tỷ, NPV −9,32 tỷ theo `research/roi_model.py`) không còn dùng.
 
-**Tách ba trục:** quy mô tệp giữ ở 2.500; adoption **năm 3** là **20% / 50% / 80%** theo ba kịch bản; tiến độ năm 1/2/3 đạt **40% / 75% / 100%** số hoạt động năm 3. Mọi tỷ lệ là giả định làm việc. Hồ sơ nội bộ đang diễn giải khác nhau về 20%/50%/80%; **chưa có đề bài gốc trong repository để xác nhận cách dùng Phụ lục B**. Cần đối chiếu trước khi khóa bài. Không gán ba mức adoption này lần lượt cho ba năm.
-
-Giữ dự toán thương mại từ bản nháp: **CapEx năm 0 7,5 tỷ**, **OpEx cố định 3 tỷ/năm**, biến đổi **200.000đ/merchant hoạt động/năm**. Giữ cùng mức lợi ích mỗi merchant để tách ảnh hưởng adoption: **CASA 35 triệu**, spread **3,5%**; chuyển đổi tín dụng **12%**, dư nợ tăng thêm bình quân **300 triệu**, biên sau rủi ro **3,5%**; tiết kiệm Ops **3 giờ × 100.000đ/năm**. Tổng lợi ích **2,785 triệu đồng/merchant hoạt động/năm**. Đây đều là giả định, chưa được VPBank xác nhận. Dùng chiết khấu **12%**, baseline **6 giờ/shop/tuần**, **52 tuần/năm**, **1.760 giờ/FTE-năm** và giả định giảm **50%** giờ merchant; các tham số trích từ hồ sơ đề bài cũng cần đối chiếu bản gốc.
-
-| Giả định và kết quả | Thấp | Cơ sở | Cao |
+| Chỉ tiêu (tệp N = 10.000, không thu phí, tỷ đồng) | Thấp | Cơ sở | Cao |
 |---|---:|---:|---:|
-| Adoption năm 3 [GIẢ ĐỊNH] | 20,0% | 50,0% | 80,0% |
-| Merchant hoạt động năm 1 / 2 / 3 | 200 / 375 / 500 | 500 / 938 / 1.250 | 800 / 1.500 / 2.000 |
-| Giờ merchant tiết kiệm 3 năm (giảm 50%) | 167.700 | 419.328 | 670.800 |
-| CASA tăng thêm năm 3 | 17,50 tỷ | 43,75 tỷ | 70,00 tỷ |
-| Lợi ích trực tiếp VPBank 3 năm | 2,99 tỷ | 7,49 tỷ | 11,98 tỷ |
-| Tổng chi phí danh nghĩa 3 năm (gồm CapEx) | 16,72 tỷ | 17,04 tỷ | 17,36 tỷ |
-| ROI danh nghĩa 3 năm | -82,1% | -56,1% | -31,0% |
-| NPV 3 năm, chiết khấu 12% | -12,55 tỷ | -9,32 tỷ | -6,09 tỷ |
+| Tổng lợi ích ngân hàng 3 năm | 1,64 | 10,27 | 19,65 |
+| Tổng chi phí 3 năm (gồm CapEx) | 14,95 | 12,45 | 10,25 |
+| ROI 3 năm (chưa chiết khấu) | −89,0% | −17,5% | +91,8% |
+| NPV, chiết khấu 12% | −11,12 | −2,45 | +6,56 |
+| NPV khi dừng ở cổng cuối năm 1 | −4,64 | −2,80 | — |
 
-Số merchant từng năm làm tròn half-up trước khi tính tiền (cơ sở năm 2: 937,5 thành 938). Lợi ích VPBank/năm = số hoạt động × 2,785 triệu. OpEx/năm = 3 tỷ + số hoạt động × 200.000đ. ROI = (tổng lợi ích − tổng chi phí gồm CapEx) / tổng chi phí. NPV = −7,5 tỷ + tổng (lợi ích − OpEx) từng năm / (1 + 12%)^năm. [Mô hình chi tiết và dòng tiền](research/06_mo_hinh_roi.md) · [Mã tính lại](research/roi_model.py) · [Kết quả máy đọc](research/roi_results.json)
+- Tham số Phụ lục B giữ mặc định: 3 năm sau go-live; chiết khấu 12%; mức áp dụng năm 1: 20%, năm 2: 50%, năm 3: 80%; 6 giờ/cửa hàng/tuần; 1.760 giờ/FTE-năm.
+- Tệp N = 10.000: SME và hộ kinh doanh bán đa kênh, dòng tiền ≥ 100 triệu đồng/tháng (2.500 SME theo phễu GA-01 + 7.500 hộ kinh doanh, giả định); VPBank đếm tệp ở cổng 0.
+- CapEx: thí điểm 2,5 tỷ + mở rộng 0,8 tỷ = 3,3 tỷ (phương án nhúng). Con số 7,5 tỷ bản cũ thuộc khoảng 5,1–7,8 tỷ của phương án tự xây độc lập, thuê ngoài.
+- Lợi ích cửa hàng báo riêng: 1.330 FTE-năm giờ đối soát tiết kiệm; tiền thu hồi giả định 27 tỷ đồng cho 15.000 lượt cửa hàng-năm.
+- Phí theo lượng dùng là dòng giả thuyết (NPV cơ sở −0,73 tỷ), không phải dòng chính.
 
-**Hàm ý:** NPV âm ở cả ba mức adoption với dự toán hiện tại. Chưa đủ căn cứ phê duyệt triển khai thương mại trên tệp cơ sở. Cần dự toán riêng pilot giới hạn, đo giờ tiết kiệm, CASA tăng thêm thực, chuyển đổi tín dụng có đồng ý, chi phí tích hợp và tỷ lệ duy trì. Không giảm chi phí hoặc nâng lợi ích chỉ để làm ROI dương. Tiết kiệm giờ merchant trình bày riêng, không cộng vào dòng tiền VPBank. Tiền thu hồi và phí dịch vụ tăng thêm giữ bằng 0 vì chưa đủ dữ liệu.
-
-**Mở rộng 10.000 merchant:** chỉ giữ trong phân tích có điều kiện tại mô hình chi tiết, tách khỏi bảng chính. Quy mô này vượt mức cao 9.600 của phép lọc hiện tại và cần VPBank xác nhận tệp bổ sung cùng chi phí. Không tự cộng hộ kinh doanh hoặc toàn bộ SME để bù quy mô.
