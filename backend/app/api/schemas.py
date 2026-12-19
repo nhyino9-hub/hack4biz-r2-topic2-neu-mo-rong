@@ -172,6 +172,14 @@ class ConsentUpdateRequest(StrictRequestModel):
     ai_explanation: StrictBool | None = None
 
 
+class ExplainRequest(StrictRequestModel):
+    pass
+
+
+class DraftRequest(StrictRequestModel):
+    draft_type: Literal["claim", "refund", "journal"] | None = None
+
+
 class OrderDetail(BaseModel):
     order_id: str
     merchant_id: str

@@ -68,11 +68,15 @@ class MerchantReadRepository(Protocol):
 
     def consent(self, merchant_id: str) -> dict | None: ...
 
+    def channel_inputs(self, merchant_id: str) -> dict | None: ...
+
 
 class AiAdvisorPort(Protocol):
     """Port for B3 AI Service integration (implemented in infrastructure when wired)."""
 
     def explain_order(self, order_payload: dict) -> dict: ...
+
+    def draft_order(self, order_payload: dict) -> dict: ...
 
 
 class WriteTransaction(Protocol):
@@ -109,6 +113,8 @@ class WriteTransaction(Protocol):
     ) -> None: ...
 
     def insert_audit(self, entry: dict) -> None: ...
+
+    def insert_ai_analysis(self, entry: dict) -> None: ...
 
     def insert_idempotency(
         self,

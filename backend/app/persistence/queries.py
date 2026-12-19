@@ -3,9 +3,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 from app.application.errors import StorageUnavailableError
+from app.domain.channel_scoring import channel_is_intermediary
 from app.domain.kpi import AGEING_BUCKETS, API_NON_REVENUE_KINDS
 from app.pii import mask_text
 
@@ -284,6 +286,213 @@ class ReadQueries:
             }
             for row in rows
         ]
+
+    @staticmethod
+    def _table_columns(
+        connection: sqlite3.Connection, table: str
+    ) -> set[str]:
+        table_exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table,),
+        ).fetchone()
+        if table_exists is None:
+            return set()
+        return {
+            row[1]
+            for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+
+    @staticmethod
+    def _debt_age_by_channel(
+        connection: sqlite3.Connection,
+        merchant_id: str,
+        as_of: str | None,
+        columns: set[str],
+    ) -> dict[str, float] | None:
+        required = {
+            "channel_code",
+            "open_exposure_vnd",
+            "expected_payout_date",
+            "as_of_date",
+        }
+        if not required.issubset(columns):
+            return None
+        if as_of is None:
+            return None
+        try:
+            as_of_date = date.fromisoformat(str(as_of)[:10])
+        except ValueError:
+            return None
+        where = "merchant_id = ? AND as_of_date = ?"
+        params: list[object] = [merchant_id, as_of]
+        if "rule_version" in columns:
+            latest_rule = connection.execute(
+                "SELECT max(rule_version) FROM reconciliation_results "
+                "WHERE merchant_id = ? AND as_of_date = ?",
+                (merchant_id, as_of),
+            ).fetchone()
+            if latest_rule is not None and latest_rule[0] is not None:
+                where += " AND rule_version = ?"
+                params.append(latest_rule[0])
+        rows = connection.execute(
+            "SELECT channel_code, open_exposure_vnd, expected_payout_date "
+            f"FROM reconciliation_results WHERE {where}",
+            params,
+        ).fetchall()
+        if not rows:
+            return None
+        weighted: dict[str, list[int]] = {}
+        for row in rows:
+            exposure = row["open_exposure_vnd"]
+            expected = row["expected_payout_date"]
+            if exposure is None or int(exposure) <= 0 or not expected:
+                continue
+            try:
+                expected_date = date.fromisoformat(str(expected)[:10])
+            except ValueError:
+                continue
+            days = (as_of_date - expected_date).days
+            if days <= 0:
+                continue
+            cell = weighted.setdefault(row["channel_code"], [0, 0])
+            cell[0] += days * int(exposure)
+            cell[1] += int(exposure)
+        return {
+            code: (values[0] / values[1] if values[1] else 0.0)
+            for code, values in weighted.items()
+        }
+
+    def channel_inputs(self, merchant_id: str) -> dict | None:
+        with closing(self._connect()) as connection:
+            if not self._merchant_exists(connection, merchant_id):
+                return None
+            kpi_columns = self._table_columns(connection, "merchant_channel_kpis")
+            result_columns = self._table_columns(
+                connection, "reconciliation_results"
+            )
+            latest_kpi = None
+            if kpi_columns:
+                row = connection.execute(
+                    "SELECT max(as_of_date) FROM merchant_channel_kpis "
+                    "WHERE merchant_id = ?",
+                    (merchant_id,),
+                ).fetchone()
+                latest_kpi = row[0] if row is not None else None
+            latest_result = None
+            if "as_of_date" in result_columns:
+                row = connection.execute(
+                    "SELECT max(as_of_date) FROM reconciliation_results "
+                    "WHERE merchant_id = ?",
+                    (merchant_id,),
+                ).fetchone()
+                latest_result = row[0] if row is not None else None
+            latest_as_of = latest_kpi or latest_result
+
+            channel_rows: list[dict] = []
+            if kpi_columns and latest_kpi is not None:
+                rate_column = next(
+                    (
+                        candidate
+                        for candidate in ("contract_fee_rate", "contract_rate")
+                        if candidate in kpi_columns
+                    ),
+                    None,
+                )
+                rate_sql = (
+                    f", {rate_column} AS contract_fee_rate"
+                    if rate_column
+                    else ", NULL AS contract_fee_rate"
+                )
+                rows = connection.execute(
+                    "SELECT channel_code, orders, match_rate, gross_vnd, "
+                    "deductions_vnd, effective_fee_rate, avg_settlement_days, "
+                    "open_exposure_vnd"
+                    + rate_sql
+                    + " FROM merchant_channel_kpis "
+                    "WHERE merchant_id = ? AND as_of_date = ? "
+                    "ORDER BY channel_code",
+                    (merchant_id, latest_kpi),
+                ).fetchall()
+                for row in rows:
+                    channel_rows.append(
+                        {
+                            "channel_code": row["channel_code"],
+                            "orders": row["orders"],
+                            "match_rate": round(row["match_rate"], 6),
+                            "gross_vnd": row["gross_vnd"],
+                            "deductions_vnd": row["deductions_vnd"],
+                            "effective_fee_rate": (
+                                round(row["effective_fee_rate"], 6)
+                                if row["effective_fee_rate"] is not None
+                                else None
+                            ),
+                            "avg_settlement_days": (
+                                round(row["avg_settlement_days"], 6)
+                                if row["avg_settlement_days"] is not None
+                                else None
+                            ),
+                            "open_exposure_vnd": row["open_exposure_vnd"],
+                            "contract_fee_rate": row["contract_fee_rate"],
+                            "as_of": latest_kpi,
+                        }
+                    )
+
+            debt_as_of = latest_result or latest_as_of
+            debt_map = self._debt_age_by_channel(
+                connection,
+                merchant_id,
+                debt_as_of,
+                result_columns,
+            )
+
+        classifications = {
+            row["channel_code"]: channel_is_intermediary(row["channel_code"])
+            for row in channel_rows
+        }
+        share: float | None
+        if any(value is None for value in classifications.values()):
+            share = None
+        else:
+            total_gross = sum(int(row["gross_vnd"] or 0) for row in channel_rows)
+            intermediary_gross = sum(
+                int(row["gross_vnd"] or 0)
+                for row in channel_rows
+                if classifications[row["channel_code"]]
+            )
+            share = (
+                round(intermediary_gross / total_gross, 6)
+                if total_gross > 0
+                else None
+            )
+
+        for row in channel_rows:
+            if debt_map is None:
+                row["debt_age"] = {
+                    "status": "missing",
+                    "value": None,
+                    "source": None,
+                    "as_of": None,
+                }
+            else:
+                row["debt_age"] = {
+                    "status": "derived",
+                    "value": round(debt_map.get(row["channel_code"], 0.0), 6),
+                    "source": "reconciliation_results",
+                    "as_of": debt_as_of,
+                }
+            row["third_party_share"] = share
+            row["third_party_source"] = (
+                "merchant_channel_kpis" if share is not None else None
+            )
+            row["third_party_as_of"] = (
+                latest_as_of if share is not None else None
+            )
+
+        return {
+            "merchant_id": merchant_id,
+            "as_of": latest_as_of,
+            "channels": channel_rows,
+        }
 
     @staticmethod
     def _empty_consent(merchant_id: str) -> dict:

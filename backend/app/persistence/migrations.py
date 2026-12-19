@@ -109,6 +109,16 @@ NEW_TABLE_STATEMENTS = (
         PRIMARY KEY (merchant_id, purpose)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS ai_analyses (
+        analysis_id  TEXT PRIMARY KEY,
+        order_id     TEXT NOT NULL,
+        merchant_id  TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        model        TEXT NOT NULL,
+        payload_json TEXT NOT NULL
+    )
+    """,
 )
 
 DEMO_ROLE_PRESETS = (

@@ -217,6 +217,38 @@ class SqliteWriteTransaction:
             ),
         )
 
+    def insert_ai_analysis(self, entry: dict) -> None:
+        payload = entry.get("payload")
+        if isinstance(payload, dict):
+            stored = dict(payload)
+            stored.setdefault("order_id", entry["order_id"])
+            stored.setdefault("merchant_id", entry["merchant_id"])
+            stored.setdefault("created_at", entry["created_at"])
+            stored.setdefault("model", entry["model"])
+            payload_json = json.dumps(
+                stored, ensure_ascii=False, sort_keys=True
+            )
+        elif isinstance(payload, str):
+            payload_json = payload
+        else:
+            payload_json = json.dumps(
+                entry.get("payload_json", {}), ensure_ascii=False, sort_keys=True
+            )
+        analysis_id = entry.get("analysis_id") or f"AIA-{uuid.uuid4().hex}"
+        self._connection.execute(
+            "INSERT INTO ai_analyses ("
+            "analysis_id, order_id, merchant_id, created_at, model, payload_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                analysis_id,
+                entry["order_id"],
+                entry["merchant_id"],
+                entry["created_at"],
+                entry["model"],
+                payload_json,
+            ),
+        )
+
     def insert_idempotency(
         self,
         actor_id: str,

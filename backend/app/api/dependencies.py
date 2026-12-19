@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from fastapi import Depends, Request
 
+from app.application.ai_service import AiService
+from app.application.channel_service import ChannelScoreService
 from app.application.query_service import MerchantQueryService
 from app.application.write_service import WriteService
 from app.container import AppContainer, build_container
@@ -32,3 +34,15 @@ def get_write_service(
     container: AppContainer = Depends(get_container),
 ) -> WriteService:
     return container.get_write_service()
+
+
+def get_channel_score_service(
+    container: AppContainer = Depends(get_container),
+) -> ChannelScoreService:
+    return container.get_channel_score_service()
+
+
+def get_ai_service(
+    container: AppContainer = Depends(get_container),
+) -> AiService:
+    return container.get_ai_service()

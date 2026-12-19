@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
+from app.application.ai_service import AiService
+from app.application.channel_service import ChannelScoreService
 from app.application.pipeline_service import ReconciliationPipelineService
 from app.application.ports import (
+    AiAdvisorPort,
     DatasetSource,
     MerchantReadRepository,
     ReconciliationWriter,
@@ -20,6 +23,7 @@ from app.application.ports import (
 from app.application.query_service import MerchantQueryService
 from app.application.write_service import WriteService
 from app.config import Config
+from app.infrastructure.ai_adapters import HttpAiAdvisorAdapter, MockAiAdvisor
 from app.ingest.loader import DatasetLoader
 from app.persistence.queries import ReadQueries
 from app.persistence.store import ReconciliationStore
@@ -40,6 +44,7 @@ class AppContainer:
     dataset_source: DatasetSource | None = None
     writer: ReconciliationWriter | None = None
     write_repository: WriteRepository | None = None
+    ai_advisor: AiAdvisorPort | None = None
 
     def get_read_repository(self) -> MerchantReadRepository:
         if self.read_repository is not None:
@@ -54,15 +59,46 @@ class AppContainer:
             return self.write_repository
         return SqliteWriteRepository(self.config.output_db)
 
-    def get_write_service(self) -> WriteService:
-        def clock() -> str:
-            return datetime.now(self.config.timezone).isoformat(timespec="seconds")
+    def _clock(self) -> str:
+        return datetime.now(self.config.timezone).isoformat(timespec="seconds")
 
+    def _utc_clock(self) -> str:
+        return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    def get_write_service(self) -> WriteService:
         return WriteService(
             repository=self.get_write_repository(),
             read_repository=self.get_read_repository(),
             mask_text=mask_text,
-            clock=clock,
+            clock=self._clock,
+        )
+
+    def get_ai_advisor(self) -> AiAdvisorPort:
+        if self.ai_advisor is not None:
+            return self.ai_advisor
+        if self.config.ai_mode == "http":
+            return HttpAiAdvisorAdapter(
+                self.config.ai_url,
+                self.config.ai_timeout_seconds,
+            )
+        if self.config.ai_mode == "mock":
+            return MockAiAdvisor()
+        raise ValueError(f"unsupported AI mode: {self.config.ai_mode}")
+
+    def get_ai_service(self) -> AiService:
+        return AiService(
+            repository=self.get_write_repository(),
+            read_repository=self.get_read_repository(),
+            advisor=self.get_ai_advisor(),
+            mask_text=mask_text,
+            clock=self._utc_clock,
+        )
+
+    def get_channel_score_service(self) -> ChannelScoreService:
+        return ChannelScoreService(
+            repository=self.get_read_repository(),
+            write_service=self.get_write_service(),
+            default_as_of=self.config.as_of_date.isoformat(),
         )
 
     def get_dataset_source(self) -> DatasetSource:
@@ -91,6 +127,7 @@ def build_container(
     dataset_source: DatasetSource | None = None,
     writer: ReconciliationWriter | None = None,
     write_repository: WriteRepository | None = None,
+    ai_advisor: AiAdvisorPort | None = None,
 ) -> AppContainer:
     resolved_config = config if config is not None else Config.from_env()
     return AppContainer(
@@ -99,4 +136,5 @@ def build_container(
         dataset_source=dataset_source,
         writer=writer,
         write_repository=write_repository,
+        ai_advisor=ai_advisor,
     )

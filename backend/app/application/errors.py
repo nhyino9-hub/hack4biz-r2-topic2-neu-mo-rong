@@ -27,3 +27,10 @@ class WriteError(ApplicationError):
         self.code = code
         self.status = status
         self.message = message
+
+
+class AiUnavailableError(ApplicationError):
+    """Raised when the AI advisor cannot produce a valid response."""
+
+
+AiUnavailable = AiUnavailableError

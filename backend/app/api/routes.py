@@ -4,10 +4,14 @@ from fastapi import APIRouter, Depends, Header
 
 from app.api import schemas
 from app.api.dependencies import (
+    get_ai_service,
+    get_channel_score_service,
     get_demo_mode,
     get_query_service,
     get_write_service,
 )
+from app.application.ai_service import AiService
+from app.application.channel_service import ChannelScoreService
 from app.application.errors import WriteError
 from app.application.query_service import MerchantQueryService
 from app.application.write_service import WriteService
@@ -36,6 +40,19 @@ def merchant_dashboard(
     service: MerchantQueryService = Depends(get_query_service),
 ) -> dict:
     return service.get_dashboard(merchant_id)
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/channel-scores",
+    response_model=schemas.ChannelScoresResponse,
+)
+def merchant_channel_scores(
+    merchant_id: str,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: ChannelScoreService = Depends(get_channel_score_service),
+) -> dict:
+    return service.get_channel_scores(merchant_id, x_demo_actor_id, x_demo_role)
 
 
 @router.get(
@@ -196,4 +213,34 @@ def update_merchant_consent(
         x_demo_role,
         body.vpbank_sharing,
         body.ai_explanation,
+    )
+
+
+@router.post(
+    "/api/orders/{order_id}/explain",
+    response_model=schemas.OrderExplanationResponse,
+)
+def explain_order(
+    order_id: str,
+    body: schemas.ExplainRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: AiService = Depends(get_ai_service),
+) -> dict:
+    return service.explain_order(order_id, x_demo_actor_id, x_demo_role)
+
+
+@router.post(
+    "/api/orders/{order_id}/draft",
+    response_model=schemas.DraftResponse,
+)
+def draft_order(
+    order_id: str,
+    body: schemas.DraftRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: AiService = Depends(get_ai_service),
+) -> dict:
+    return service.draft_order(
+        order_id, x_demo_actor_id, x_demo_role, body.draft_type
     )

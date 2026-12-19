@@ -25,6 +25,9 @@ def _is_write_path(request: Request) -> bool:
         return True
     if path.endswith("/wait-confirmations"):
         return True
+    if request.method == "POST" and path.startswith("/api/orders/"):
+        if path.endswith("/explain") or path.endswith("/draft"):
+            return True
     if (
         request.method == "PUT"
         and path.startswith("/api/merchants/")
