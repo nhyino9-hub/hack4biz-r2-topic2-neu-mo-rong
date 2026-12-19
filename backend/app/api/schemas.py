@@ -18,6 +18,22 @@ DecisionValue = Literal["APPROVED", "REJECTED"]
 EvidenceSource = Literal[
     "OMS", "Payment", "Refund", "COD", "Settlement", "BankStatement", "GL", "Ticket"
 ]
+ChannelCriterionKey = Literal[
+    "fee_vs_contract",
+    "effective_fee",
+    "payout_speed",
+    "match_rate",
+    "money_at_risk",
+    "debt_age",
+    "third_party_dependence",
+]
+ChannelCriterionStatus = Literal["available", "derived", "missing"]
+ChannelRecommendationStatus = Literal[
+    "keep_current", "recommend_switch", "consider_switch_partial_evidence"
+]
+VpbankAlternativeProduct = Literal["MerchantQR", "EcomPay", "SmartPOS", "SoftPOS"]
+VpbankAlternativeKind = Literal["replacement", "channel_shift"]
+AiResponseSource = Literal["mock", "http"]
 
 
 class HealthResponse(BaseModel):
@@ -191,3 +207,90 @@ class MerchantConsent(BaseModel):
     ai_explanation: bool
     updated_at: str | None
     updated_by: str | None
+
+
+class ChannelScoreCriterion(BaseModel):
+    key: ChannelCriterionKey
+    weight: int
+    status: ChannelCriterionStatus
+    value: int | float | None
+    unit: str
+    score: float | None
+    source: str | None
+    as_of: str | None
+
+
+class ChannelScoreWeights(BaseModel):
+    fee_vs_contract: int
+    effective_fee: int
+    payout_speed: int
+    match_rate: int
+    money_at_risk: int
+    debt_age: int
+    third_party_dependence: int
+
+
+class ChannelScore(BaseModel):
+    channel_code: str
+    criteria: list[ChannelScoreCriterion]
+    coverage_weight: int
+    partial_score: float | None
+    total_score: float | None
+    rank: int | None
+
+
+class ChannelRecommendation(BaseModel):
+    status: ChannelRecommendationStatus
+    headline_vnd_delta: int | None
+    missing: list[ChannelCriterionKey]
+    reason_codes: list[str]
+
+
+class VpbankAlternativeCoverage(BaseModel):
+    coverage_weight: int
+    missing: list[ChannelCriterionKey]
+
+
+class VpbankAlternative(BaseModel):
+    product: VpbankAlternativeProduct
+    kind: VpbankAlternativeKind
+    fee_rate: float
+    fee_fixed_vnd: int
+    fee_source: Literal["vpbank_published_2026-08-01"]
+    payout_timing: Literal["needs_vpbank_confirmation"]
+    estimated_fee_vnd: int | None
+    vnd_delta_headline: int | None
+    coverage: VpbankAlternativeCoverage
+    criteria: list[ChannelScoreCriterion]
+
+
+class ChannelScoresResponse(BaseModel):
+    merchant_id: str
+    as_of: str
+    weights: ChannelScoreWeights
+    channels: list[ChannelScore]
+    recommendation: ChannelRecommendation
+    vpbank_alternative: VpbankAlternative | None
+
+
+class OrderExplanationResponse(BaseModel):
+    orderId: str
+    whatHappened: str
+    why: str
+    nextStep: str
+    advisoryOnly: bool
+    disclaimer: str
+    generatedAt: str
+    source: AiResponseSource
+    model: str
+
+
+class DraftResponse(BaseModel):
+    orderId: str
+    draftType: Literal["claim", "refund", "journal"]
+    text: str
+    advisoryOnly: bool
+    disclaimer: str
+    generatedAt: str
+    source: AiResponseSource
+    model: str

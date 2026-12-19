@@ -656,7 +656,7 @@ Bảy tiêu chí, tổng trọng số 100 (P-13):
 | Trường | Kiểu |
 |---|---|
 | `channel_code` | string |
-| `criteria` | `CriteriaItem[]` (luôn đủ 7 item theo thứ tự bảng trọng số; item thiếu vẫn có mặt với `status = "missing"`) |
+| `criteria` | `ChannelScoreCriterion[]` (luôn đủ 7 item theo thứ tự bảng trọng số; item thiếu vẫn có mặt với `status = "missing"`) |
 | `coverage_weight` | int 0–100 |
 | `partial_score` | number \| null |
 | `total_score` | number \| null |
@@ -716,7 +716,7 @@ Mã `reason_codes` chuẩn: `KEEP_CURRENT_WITHIN_GAP`, `SWITCH_GAP_AT_LEAST_10`,
 | `estimated_fee_vnd` | int \| null | Phí ước tính theo biểu phí công bố và dữ liệu quy mô cửa hàng; `null` nếu thiếu dữ liệu quy mô |
 | `vnd_delta_headline` | int \| null | Chênh lệch VND có dấu so với lựa chọn hiện tại/top; âm = tiết kiệm; chỉ nêu "tiết kiệm phí" khi đủ biểu phí và điều kiện so |
 | `coverage` | `{coverage_weight, missing[]}` | Coverage của các tiêu chí của phương án |
-| `criteria` | `CriteriaItem[]` | Cùng shape criterion item ở 15.2; tiêu chí thiếu đánh dấu `missing`, không impute |
+| `criteria` | `ChannelScoreCriterion[]` | Cùng shape criterion item ở 15.2; tiêu chí thiếu đánh dấu `missing`, không impute |
 
 `VpbankAlternativeCoverage`:
 
