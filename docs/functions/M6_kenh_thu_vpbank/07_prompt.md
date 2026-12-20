@@ -1,5 +1,7 @@
 # M6. Kênh thu và VPBank – 07. Prompt luồng AI L3: tư vấn phương án VPBank bằng RAG
 
+> Đối chiếu mã nguồn ngày 19/12/2026: tài liệu Prompt Engineering nộp bài là `docs/specs/PROMPT_DOC.md` (nhánh `develop`), khớp mã nguồn `ai/app/` (khung JSON `what_happened`, `why`, `next_step`; `draft_type`: `claim`, `refund`, `journal`). File này là đặc tả nghiệp vụ; chênh lệch và việc cần sửa tại `docs/review/doi_chieu_nhanh_2026-12-19.md` (DC-08, DC-09, DC-12).
+
 Tài liệu đặc tả prompt cho luồng AI L3 của module M6 tại SC-5: tư vấn phương án dịch vụ VPBank dựa trên kết quả chấm kênh của bộ luật và tài liệu VPBank còn hiệu lực, có trích nguồn. Prompt dùng chung bộ quy tắc AI F-07 của module N: che dữ liệu trước khi gửi AI, AI không có quyền ghi, bộ luật kiểm lại đầu ra.
 
 ## 1. Mục đích và phạm vi
@@ -27,7 +29,7 @@ Khung AI L3 ghi nhãn "Do AI giải thích, có trích nguồn". Khi AI không p
 | `vpbank_plan` | Bộ luật | Dịch vụ ghép theo dòng tiền, so với lựa chọn hàng đầu, điều làm dịch vụ tốt hơn |
 | `vpbank_tariff` | Backend, P-11 | Biểu phí hiệu lực 01/08/2026, chưa VAT; trạng thái công bố |
 | `retrieved_documents` | Kho RAG | Đoạn tài liệu VPBank còn hiệu lực: `doc_id`, tên, ngày hiệu lực, nguồn, nội dung |
-| `question` | Người dùng | Câu hỏi tại SC-5 |
+| `question` | Danh sách câu hỏi chọn sẵn của hệ thống | Câu hỏi người dùng chọn tại SC-5; không nhận văn bản tự gõ (R-N-07); mặc định là gợi ý theo đơn |
 | Loại trừ | – | Dữ liệu cá nhân người mua, giao dịch chi tiết, số tiền ngoài kết quả bộ luật, dữ liệu giả lập gán làm phí VPBank |
 
 ## 3. System prompt

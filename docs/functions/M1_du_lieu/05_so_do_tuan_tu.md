@@ -12,12 +12,12 @@ sequenceDiagram
     participant L as Bộ luật
     participant D as Dữ liệu
     U->>G: Mở SC-8, chọn bảng sales_orders, tệp CSV, mode commit
-    G->>B: POST /api/v1/imports
+    G->>B: POST /api/merchants/{merchant_id}/imports
     B->>B: Lấy danh tính và mã cửa hàng từ phiên
     B->>B: Kiểm quyền Q2
     alt Không có Q2
         B->>D: Ghi nhật ký lần bị chặn
-        B-->>G: 403 PERMISSION_DENIED
+        B-->>G: 403 ROLE_FORBIDDEN
         G-->>U: Thông báo không đủ quyền nạp dữ liệu
     else Có Q2
         B->>L: Kiểm cấu trúc tệp gồm tiêu đề, mã hóa, số dòng
@@ -59,7 +59,7 @@ sequenceDiagram
     participant L as Bộ luật
     participant D as Dữ liệu
     U->>G: Chọn lại tệp sales_orders.csv đã nạp, mode commit
-    G->>B: POST /api/v1/imports
+    G->>B: POST /api/merchants/{merchant_id}/imports
     B->>L: Kiểm cấu trúc tệp
     L-->>B: Hợp lệ
     loop Từng dòng trong tệp
@@ -86,11 +86,11 @@ sequenceDiagram
     participant B as Backend
     participant D as Dữ liệu
     U->>G: Gọi nạp dữ liệu tại SC-8
-    G->>B: POST /api/v1/imports
+    G->>B: POST /api/merchants/{merchant_id}/imports
     B->>B: Lấy danh tính từ phiên, kiểm quyền Q2
     alt Thiếu Q2
         B->>D: Ghi nhật ký lần bị chặn
-        B-->>G: 403 PERMISSION_DENIED
+        B-->>G: 403 ROLE_FORBIDDEN
         G-->>U: Thông báo không đủ quyền nạp dữ liệu
     else Có Q2
         B-->>G: Tiếp tục luồng nạp theo sơ đồ 1

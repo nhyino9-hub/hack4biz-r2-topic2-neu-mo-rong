@@ -9,7 +9,7 @@ Bản chốt về khách hàng mục tiêu, persona, ca demo và việc còn m�
 | Hạng mục | Chốt |
 |---|---|
 | Khách hàng thí điểm | Doanh nghiệp nhỏ và vừa bán lẻ hàng hóa, có ít nhất một kênh online tự vận hành, có ít nhất một hãng COD hoặc sàn quyết toán theo đợt, chưa có ERP bao phủ đối soát xuyên kênh. Chỉ tuyển doanh nghiệp cung cấp được dữ liệu và bố trí được người xử lý cùng hai người duyệt định danh. Khả năng phân vai phải kiểm tra ở từng doanh nghiệp. |
-| Hộ kinh doanh | Thuộc thị trường mở rộng. Giữ MCH-030 làm ca kiểm thử MVP cho tình huống có khoản COD lớn. Chỉ mở thí điểm thực tế khi xác nhận được cách bố trí, cấp quyền và thu hồi quyền người duyệt thứ hai. |
+| Hộ kinh doanh | Thuộc thị trường mở rộng. Giữ MCH-030 làm ca kiểm thử MVP cho tình huống có khoản COD lớn. Chỉ mở thí điểm thực tế khi VPBank xác nhận chế độ một chủ: hệ thống tự áp theo loại hình khi đăng ký, chủ hộ tự duyệt, hồ sơ trên 1.000.000đ hoặc đổi sổ sách thêm xác thực lại (BRD 10.5). |
 | Phát biểu vấn đề | Merchant khó xác định từng đơn đã thu đúng, đã được quyết toán đúng và đã về tài khoản đúng hạn hay chưa. Cần tách tiền phải trả lại khách, tiền quá hạn đang nằm ở bên thứ ba, tiền bị trừ thiếu/sai và tiền còn trong hạn. |
 | Kênh ưu tiên | Đơn hàng, thanh toán và sao kê là nền đối chiếu. Ưu tiên COD và sàn để truy khoản tiền chưa về, QR/cổng web để phát hiện thu trùng và hoàn tiền. POS/SoftPOS phục vụ merchant có quầy. F&B và tích hợp production nằm trong lộ trình. |
 | Giá trị VPBank | Đối soát xuyên kênh, đề xuất dịch vụ thanh toán phù hợp, cơ hội tăng số dư giao dịch. Giả định CASA và bán chéo tín dụng cần kiểm chứng. Ghi nhận đồng ý trước khi dùng doanh thu đã xác minh cho mục đích khác. Tích hợp NEOBiz và chính sách giá là giả thuyết triển khai cần VPBank xác nhận. |
@@ -27,7 +27,7 @@ Căn cứ lựa chọn thị trường và các giả thuyết ưu tiên nằm �
 | Phương án | Mức phù hợp với bài toán | Điều kiện vận hành | Quyết định đề xuất |
 |---|---|---|---|
 | SME bán lẻ hàng hóa có online và COD/sàn | Có dòng tiền COD/sàn và sao kê cần đối chiếu. Nhu cầu thực tế có căn cứ từ quy trình nhà cung cấp; mức độ đau và khả năng tiếp cận cần kiểm chứng. | Tuyển doanh nghiệp có người chịu trách nhiệm đối soát và bố trí được hai người duyệt. | **Thí điểm ưu tiên.** Gồm doanh nghiệp nhỏ và vừa. |
-| Hộ kinh doanh có online và COD/sàn | Cùng nỗi đau, cần trải nghiệm đơn giản và ít thao tác. | Hộ một chủ cần làm rõ cách đăng ký người duyệt thứ hai và chi phí sử dụng. | **Lộ trình mở rộng**, giữ ca kiểm thử hộ trong MVP. |
+| Hộ kinh doanh có online và COD/sàn | Cùng nỗi đau, cần trải nghiệm đơn giản và ít thao tác. | Hộ một chủ dùng chế độ một chủ, không phải mời thêm người duyệt (cần VPBank xác nhận); chi phí sử dụng cần làm rõ. | **Lộ trình mở rộng**, giữ ca kiểm thử hộ trong MVP. |
 | Cửa hàng chỉ bán tại quầy | Nhu cầu xác nhận QR/POS đã có nhiều công cụ cung cấp. | Cần chứng minh thêm lợi ích của đối soát xuyên nguồn. | Ngoài trọng tâm tuyển pilot ban đầu. |
 | F&B qua app giao đồ ăn | Có nhu cầu đối chiếu doanh thu, phí và tiền về ngân hàng theo hướng dẫn ShopeeFood. | Nhóm cần bổ sung hợp đồng, dữ liệu và phỏng vấn chuyên ngành. | Chưa ưu tiên pilot đầu; chưa đủ bằng chứng để kết luận nhu cầu thấp hơn bán lẻ hàng hóa. |
 | Doanh nghiệp có ERP bao phủ đối soát | Có bài toán chuyên sâu nhưng khả năng trùng năng lực và yêu cầu tích hợp cao. | Đòi hỏi nguồn lực triển khai, bảo mật và kết nối riêng. | Ngoài trọng tâm pilot ban đầu. |
@@ -65,7 +65,7 @@ Các persona là nhân vật giả định để thiết kế và kiểm thử, 
 |---|---|---|
 | Chủ SME bán online kèm COD | Cần biết tổng tiền chưa về, bên đang giữ, khoản nào phải xử lý trước và lý do đổi/giữ kênh thanh toán. | Xem được danh sách ưu tiên và bằng chứng, duyệt đúng thẩm quyền. |
 | Kế toán/nhân viên thanh toán | Đang ghép file đơn, quyết toán và sao kê, xử lý thu trùng, phí và công nợ. | Truy từng con số về dữ liệu gốc, soạn hồ sơ nhanh, giảm công đối chiếu lặp lại. |
-| Chủ hộ trong lộ trình | Tự quản lý thu chi, cần tiếng Việt dễ hiểu và ít thao tác. | Biết số việc cần làm, tiền đang chờ và điều kiện người duyệt thứ hai. |
+| Chủ hộ trong lộ trình | Tự quản lý thu chi, cần tiếng Việt dễ hiểu và ít thao tác. | Biết số việc cần làm, tiền đang chờ và chế độ duyệt đang áp dụng. |
 | RM/người quản lý quan hệ VPBank | Cần trao đổi dịch vụ dựa trên dòng tiền đã xác minh và sự đồng ý theo mục đích. | Nhìn được chỉ số phù hợp quyền truy cập và lý do đề xuất dịch vụ. |
 
 Ưu tiên nghiệp vụ theo thứ tự **tiền của khách → khoản quá hạn → phí/khấu trừ cần kiểm → khoản đang chờ**. Nhu cầu đo ở pilot gồm giờ đối soát, số cảnh báo đúng/sai, số tiền thu hồi thực tế và thời gian đóng vụ việc. [Persona nền và user story](research/debate/R2_proposer.md)

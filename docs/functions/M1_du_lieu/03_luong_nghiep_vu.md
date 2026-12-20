@@ -40,7 +40,7 @@ flowchart TD
 |---|---|---|---|---|
 | 1 | A, B | Người Q2 | Mở SC-8, chọn bảng trong 18 bảng, chọn tệp CSV và chế độ `validate` hoặc `commit` | R-M1-01, R-M1-19 |
 | 2 | C, D | Luật | Kiểm quyền Q2 theo phiên; thiếu quyền sang D1 | R-M1-15 |
-| 3 | D1 | Luật | Trả 403 `PERMISSION_DENIED`, ghi nhật ký lần bị chặn, kết thúc | R-M1-15, R-M1-16 |
+| 3 | D1 | Luật | Trả 403 `ROLE_FORBIDDEN`, ghi nhật ký lần bị chặn, kết thúc | R-M1-15, R-M1-16 |
 | 4 | E, F | Luật | Kiểm tiêu đề, mã hóa, số dòng; không đạt sang F1 | R-M1-01, R-M1-02 |
 | 5 | F1 | Luật | Trạng thái `REJECTED`, không dòng nào được ghi, kết thúc | R-M1-11 |
 | 6 | G, H | Luật | Lặp từng dòng theo thứ tự tệp; hết dòng sang bước 12 | R-M1-11 |

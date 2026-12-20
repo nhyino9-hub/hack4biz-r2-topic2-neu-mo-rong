@@ -1,847 +1,410 @@
-# N. Nền tảng và kiểm soát – 06. Đặc tả API
+# N. Nền tảng và kiểm soát – 06. API
 
-Tài liệu đặc tả endpoint nhóm `/auth`, `/roles`, `/accounts`, `/config`, `/consents`, `/audit-logs` theo mục 13 quy ước chung: REST, JSON, tiền là số nguyên VND, ngày ISO 8601 giờ Việt Nam, tiền tố `/api/v1`, phạm vi cửa hàng lấy từ phiên. Ví dụ dùng mã cửa hàng MCH-018, MCH-011, MCH-030 và mã đơn của bốn tình huống demo; giờ, mã vai trò và mã hành động trong ví dụ là giá trị kỹ thuật mẫu, giờ cụ thể của dữ liệu demo cần đối chiếu.
+Tài liệu đặc tả API của module N. Nền tảng và kiểm soát do BA biên soạn, đối chiếu mã nguồn Backend nhánh `develop` và hợp đồng API v0.2 (`backend/CONTRACT.md`) ngày 19/12/2026. Bản một trang: `docs/overview/05_api_mot_trang.md`.
 
-Quy ước chung: lỗi có dạng `{"error": {"code": "...", "message": "...", "details": {}}}`. Mọi API ghi kiểm quyền và ghi nhật ký kiểm toán. API đổi dữ liệu không nhận `merchant_id`, `actor_id` hay vai trò từ client. Không tồn tại endpoint sửa hoặc xóa nhật ký kiểm toán. Tài khoản dịch vụ AI không gọi được API ghi. Mã lỗi dùng bộ chung tại mục 13 tài liệu quy ước và mục 0 dưới đây. Trong chế độ mô phỏng (F-12, D-03), mọi thao tác ghi bị vô hiệu, API ghi trả 409 `INVALID_STATE`; bộ chọn ngày đánh giá và nhãn "Mô phỏng" ở thanh trên chung, không màn hình nào có ô chọn mô phỏng riêng.
+Trạng thái endpoint: **Đã có code** (bản đọc đã triển khai trên `develop`); **Hợp đồng v0.2** (đã chốt trong hợp đồng, chưa có code); **Đề xuất v0.3** (đề xuất theo quyết định 19/12/2026, cần đội dev thêm vào hợp đồng); **Lộ trình** (thiết kế nghiệp vụ, chưa có trong MVP). Nguồn ánh xạ: `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13. Chênh lệch và việc cần đội dev cập nhật: `docs/review/doi_chieu_nhanh_2026-12-19.md`.
 
-## 0. Bộ mã lỗi dùng chung
+## 1. Quy ước chung
 
-| HTTP | Mã | Khi nào | `details` |
-|---|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập hoặc phiên không hợp lệ | `reason` khi cần, ví dụ `INVALID_CREDENTIALS` |
-| 403 | `PERMISSION_DENIED` | Thiếu quyền Q1–Q5 | `required` ghi quyền cần; `reason` khi cần |
-| 403 | `HARD_RULE_VIOLATION` | Vi phạm luật cứng 1–5 | `rule` ghi số luật |
-| 403 | `CROSS_TENANT_DENIED` | Truy cập dữ liệu cửa hàng khác | `reason` |
-| 403 | `CONSENT_REQUIRED` | Chưa bật đồng ý cho mục đích được yêu cầu (MĐ1 hoặc MĐ2) | `purpose_code` |
-| 404 | `NOT_FOUND` | Không tìm thấy đối tượng hoặc đối tượng ngoài phạm vi cửa hàng | – |
-| 409 | `INVALID_STATE` | Sai trạng thái hồ sơ, xung đột phiên bản, tên trùng hoặc ghi trong chế độ mô phỏng | `reason` |
-| 400 | `VALIDATION_ERROR` | Dữ liệu vào sai | `field`, `reason` |
-| 422 | `BUSINESS_RULE_VIOLATION` | Vi phạm quy tắc nghiệp vụ, ví dụ cấu hình nới lỏng hơn mức sàn | `reason` |
-| 503 | `AI_UNAVAILABLE` | AI lỗi hoặc quá thời gian chờ; chỉ ở API `/ai/*` | `reason` |
+| Mục | Quy ước |
+|---|---|
+| Tiền tố đường dẫn | Mọi đường dẫn bắt đầu `/api/*`; không dùng tiền tố phiên bản. |
+| Danh tính demo | Header `X-Demo-Actor-Id` (slug ASCII) và `X-Demo-Role` (`SUBMITTER`, `APPROVER_L1`, `APPROVER_L2`). Actor và tài nguyên phải cùng `merchant_id`; truy cập tài nguyên cửa hàng khác trả `404 NOT_FOUND`. |
+| Chống ghi trùng | `Idempotency-Key` bắt buộc với `submit`, `approve`, `reject`, `wait-confirmations`; `expected_version` dùng cho `submit`, `approve`, `reject`. Phát lại theo khóa được kiểm trước `expected_version`. |
+| Tiền | Số nguyên VND, không dùng số thực; `null` khi chưa xác định. |
+| Thời gian | ISO 8601 múi giờ `+07:00`; ngày dạng `YYYY-MM-DD`. |
+| Khung lỗi | API ghi trả `{"detail": {"code", "message"}}`. API đọc hiện giữ `{"detail": "..."}` theo hợp đồng v0.2 mục 14.7. |
+| Vai trò | `SUBMITTER` = Kế toán (Q2); `APPROVER_L1` = Quản lý (Q3); `APPROVER_L2` = Chủ cửa hàng (Q3, Q5). Ánh xạ theo quyết định 19/12/2026. |
+| Quyền cửa hàng | Q1 Xem; Q2 Sửa nháp và nhập liệu; Q3 Duyệt và gửi; Q4 Đóng hồ sơ; Q5 Quản trị. Quyền hiệu lực là hợp quyền các vai trò được gán (R-N-02). |
+| AI | AI chỉ tư vấn (`advisory_only`), không gọi được API ghi; dữ liệu gửi AI đã che dữ liệu cá nhân (BR-20, BR-30). |
+| Đồng ý | Ba mục đích lưu riêng theo từng mục đích: `ai_explanation` là mục đích bắt buộc để vận hành (xử lý dữ liệu đối soát, gồm AI trên dữ liệu đã che); `vpbank_sharing` ứng MĐ1 `share_with_vpbank` (tùy chọn, mặc định tắt); MĐ2 `verified_revenue_other_purpose` (tín dụng) là lộ trình. Nút "Đồng ý tất cả" gửi một yêu cầu cho hai trường đang có trong hợp đồng nhưng backend lưu và ghi nhật ký theo từng mục đích. |
 
-## 1. Nhóm `/auth`
+## 2. Danh sách endpoint
 
-### 1.1. `POST /api/v1/auth/login`
+| Mã | Phương thức | Đường dẫn | Vai trò | Mục đích | Trạng thái | Quy tắc nghiệp vụ (BR/R) | UC/US/SC |
+|---|---|---|---|---|---|---|---|
+| API-N-01 | POST | `/api/auth/login` | Công khai | Xác thực, tạo phiên, trả danh tính, phạm vi cửa hàng, quyền hiệu lực | Lộ trình | R-N-01, R-N-02, BR-30, BR-33 | SC-0 |
+| API-N-02 | POST | `/api/auth/logout` | Phiên hợp lệ | Hủy phiên hiện tại | Lộ trình | R-N-01, E-N-01 | SC-0 |
+| API-N-03 | GET | `/api/auth/session` | Phiên hợp lệ | Danh tính, vai trò, quyền hiệu lực, cửa hàng của phiên | Lộ trình | R-N-01, R-N-02, R-N-04, R-N-17 | SC-0 |
+| API-N-04 | GET | `/api/demo-actors` | Demo mode; không yêu cầu vai trò nghiệp vụ | Danh sách actor demo gồm `actor_id`, `display_name`, `role`, `merchant_id` | Hợp đồng v0.2 | R-N-01, BR-33 | SC-0 |
+| API-N-05 | POST | `/api/demo/reset` | Demo mode; mọi actor hợp lệ trong roster | Khởi tạo lại dữ liệu ghi demo, ghi audit `DEMO_RESET` | Hợp đồng v0.2 (P1) | R-N-13, BR-22 | — |
+| API-N-06 | GET | `/api/merchants` | Mọi actor hợp lệ; RM lọc theo R-N-17 | Danh sách cửa hàng | Đã có code | R-N-01, R-N-17, BR-30, BR-33 | SC-1, SC-5 |
+| API-N-07 | GET | `/api/merchants/{merchant_id}/consent` | Q1 hoặc Q5; RM chỉ đọc khi `vpbank_sharing` đang bật | Trạng thái đồng ý theo mục đích của cửa hàng | Đã có code | R-N-14, R-N-15, R-N-17, BR-29 | SC-6, UC-11 |
+| API-N-08 | PUT | `/api/merchants/{merchant_id}/consent` | `APPROVER_L2` (Chủ cửa hàng, Q3, Q5) | Bật hoặc thu hồi đồng ý theo từng mục đích | Hợp đồng v0.2 | R-N-14, R-N-15, R-N-16, BR-29 | SC-6, UC-11 |
+| API-N-09 | GET | `/api/roles` | Q5 | Danh sách vai trò cửa hàng và vai trò ngân hàng chỉ đọc | Lộ trình | R-N-04, R-N-21, BR-33 | SC-12 |
+| API-N-10 | POST | `/api/roles` | Q5 | Tạo vai trò cửa hàng từ Q1–Q5 | Lộ trình | R-N-21, BR-33, BR-34 | SC-12 |
+| API-N-11 | GET | `/api/roles/permissions` | Q5 | Danh mục C1, quyền Q1–Q5 cố định | Lộ trình | R-N-18, C1 | SC-12, SC-13 |
+| API-N-12 | PATCH | `/api/roles/{role_id}` | Q5 | Sửa tên hoặc tập quyền vai trò cửa hàng, tạo phiên bản mới | Lộ trình | R-N-20, R-N-21, V-03 | SC-12 |
+| API-N-13 | GET | `/api/accounts` | Q5 | Danh sách tài khoản cửa hàng và vai trò được gán | Lộ trình | R-N-02, BR-33 | SC-12 |
+| API-N-14 | PUT | `/api/accounts/{account_id}/roles` | Q5 | Gán danh sách vai trò cửa hàng cho tài khoản | Lộ trình | R-N-20, R-N-21, E-N-20 | SC-12 |
+| API-N-15 | GET | `/api/config/approval-matrix` | Q5 | Trả C3: tầng sàn chỉ đọc và tầng cửa hàng | Lộ trình | R-N-18, R-N-26, C3, P-05 | SC-13 |
+| API-N-16 | PUT | `/api/config/approval-matrix` | Q5 | Lưu tầng cửa hàng của C3 sau kiểm hợp lệ, tạo phiên bản mới | Lộ trình | R-N-19, R-N-20, V-01, V-02, V-05 | SC-13 |
+| API-N-17 | GET | `/api/config/close-documents` | Q5 | Trả C4: chứng từ bắt buộc theo cách xử lý | Lộ trình | R-N-23, C4 | SC-13 |
+| API-N-18 | PUT | `/api/config/close-documents` | Q5 | Thêm yêu cầu chứng từ cho C4, không bớt chứng từ bộ mẫu | Lộ trình | R-N-19, V-06 | SC-13 |
+| API-N-19 | GET | `/api/config/reason-owners` | Q5 | Trả C5: mã nguyên nhân, nhóm việc, vai trò phụ trách | Lộ trình | R-N-22, C5 | SC-13 |
+| API-N-20 | PUT | `/api/config/reason-owners` | Q5 | Sửa vai trò phụ trách của một mã nguyên nhân trong C5 | Lộ trình | R-N-19, R-N-22 | SC-13 |
+| API-N-21 | GET | `/api/config/parameters` | Q5 | Trả C6: tham số, đơn vị, nguồn, cờ chỉ đọc | Lộ trình | R-N-26, C6 | SC-13 |
+| API-N-22 | PUT | `/api/config/parameters` | Q5 | Sửa tham số C6 được phép sửa, tạo phiên bản mới | Lộ trình | R-N-19, R-N-26, V-07 | SC-13 |
+| API-N-23 | GET | `/api/merchants/{merchant_id}/audit-logs` | Tuân thủ hoặc Q1 | Tra cứu nhật ký kiểm toán chỉ ghi thêm trong phạm vi cửa hàng | Đã có code | R-N-12, R-N-13, BR-22 | SC-14 |
+| API-N-24 | GET | `/api/audit-logs/{audit_id}` | Tuân thủ hoặc Q1 | Xem chi tiết một bản ghi, gồm dòng gốc, phiên bản luật và cấu hình | Lộ trình | R-N-12, R-N-13, BR-22 | SC-14 |
 
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| POST | `/api/v1/auth/login` | Công khai | Xác thực và tạo phiên, trả danh tính, phạm vi cửa hàng, quyền hiệu lực |
+Tổng theo trạng thái: Đã có code 3 endpoint; Hợp đồng v0.2 3 endpoint; Đề xuất v0.3 0 endpoint; Lộ trình 18 endpoint.
 
-**Tham số vào**
+Các endpoint AI `POST /api/orders/{order_id}/explain`, `POST /api/orders/{order_id}/draft`, `POST /api/orders/{order_id}/vpbank-suggestion` và `POST /api/merchants/{merchant_id}/summaries` thuộc M3, M5, M6. Module N áp dụng quy tắc đồng ý, che dữ liệu và AI chỉ tư vấn tại mục 5.
+
+## 3. Chi tiết endpoint MVP
+
+### 3.1. `GET /api/merchants` (API-N-06, Đã có code)
 
 | Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
 |---|---|---|---|---|
-| Body | `username` | string | Có | Tên đăng nhập |
-| Body | `password` | string | Có | Mật khẩu; không ghi log |
+| Header | `X-Demo-Actor-Id` | string | Có với yêu cầu cần phạm vi theo actor | Định danh actor demo |
+| Header | `X-Demo-Role` | string | Có với yêu cầu cần phạm vi theo vai trò | `SUBMITTER`, `APPROVER_L1`, `APPROVER_L2` |
 
-**Ví dụ trả về**
+Không có tham số query theo hợp đồng v0.2.
+
+| Trường phản hồi | Kiểu | Mô tả |
+|---|---|---|
+| `merchant_id` | string | Mã cửa hàng, ví dụ `MCH-018` |
+| `trade_name` | string | Tên giao dịch của cửa hàng |
+| `business_type` | `"company"` \| `"household"` | Loại hình cửa hàng |
+| `channels` | array | Danh sách mã kênh của cửa hàng |
+
+Quy tắc backend phải kiểm:
+
+- R-N-17: RM chỉ thấy cửa hàng được phân công và đang bật đồng ý `vpbank_sharing`; thu hồi đồng ý thì cửa hàng rời danh sách ở yêu cầu kế tiếp.
+- R-N-01, R-N-27: phạm vi lấy từ danh tính demo, không nhận `merchant_id` do client tự khai.
+- Không trả dữ liệu cá nhân người mua (BR-30).
+
+| HTTP | Mã | Khi nào |
+|---|---|---|
+| 401 | `ACTOR_REQUIRED` | Thiếu hoặc không hợp lệ `X-Demo-Actor-Id` khi endpoint kiểm danh tính demo |
+| 403 | `ROLE_FORBIDDEN` | `X-Demo-Role` không khớp roster hoặc không đủ quyền |
+| 404 | `NOT_FOUND` | Cửa hàng yêu cầu ngoài phạm vi actor |
+
+Lưu ý: endpoint đọc hiện trả mảng JSON trần; lỗi đọc giữ khung `{"detail": "..."}` và trả 503 khi dữ liệu chưa khởi tạo hoặc lỗi đọc.
+
+**Ví dụ JSON**
 
 ```json
-{
-  "session_id": "sess_...",
-  "user": {
-    "user_id": "<mã tài khoản>",
-    "display_name": "<tên hiển thị>",
-    "actor_type": "store_user",
+[
+  {
     "merchant_id": "MCH-018",
-    "role_ids": ["ke_toan"],
-    "effective_permissions": ["Q1", "Q2"]
+    "trade_name": "Cửa hàng MCH-018",
+    "business_type": "household",
+    "channels": ["WEB", "ONEPAY"]
   },
-  "expires_at": "2026-12-02T18:00:00+07:00"
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | Thiếu tên đăng nhập hoặc mật khẩu |
-| 401 | `UNAUTHENTICATED` | Sai thông tin đăng nhập; `details.reason = "INVALID_CREDENTIALS"` |
-
-### 1.2. `POST /api/v1/auth/logout`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| POST | `/api/v1/auth/logout` | Phiên hợp lệ | Hủy phiên hiện tại |
-
-**Tham số vào:** không có body; phiên lấy từ cookie hoặc header phiên.
-
-**Ví dụ trả về**
-
-```json
-{"status": "logged_out"}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Không có phiên hợp lệ |
-
-### 1.3. `GET /api/v1/auth/session`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/auth/session` | Phiên hợp lệ | Trả danh tính, vai trò, quyền hiệu lực và cửa hàng của phiên |
-
-**Tham số vào:** không có; dùng phiên hiện tại.
-
-**Ví dụ trả về**
-
-```json
-{
-  "user": {
-    "user_id": "<mã tài khoản RM>",
-    "actor_type": "bank_user",
-    "bank_role": "RM",
-    "merchant_id": "MCH-018",
-    "effective_permissions": ["Q1"]
-  },
-  "merchant": {"merchant_id": "MCH-018", "access": "read_only"}
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Hết phiên |
-| 403 | `CONSENT_REQUIRED` | RM yêu cầu cửa hàng đã thu hồi đồng ý MĐ1; `details.purpose_code = "share_with_vpbank"` |
-
-### 1.4. `GET /api/v1/auth/merchants`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/auth/merchants` | Vai trò RM | Danh sách cửa hàng được phân công và đang bật đồng ý mục đích chia sẻ với VPBank |
-
-**Tham số vào:** không có; danh sách lọc theo phân công của RM và trạng thái đồng ý.
-
-**Ví dụ trả về**
-
-```json
-{
-  "items": [
-    {"merchant_id": "MCH-018", "consent": "on", "access": "read_only"}
-  ]
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không phải vai trò RM |
-
-## 2. Nhóm `/consents`
-
-Hai mục đích đồng ý (D-16): MĐ1 `share_with_vpbank` "Chia sẻ bản tóm tắt với VPBank" (F-14, phạm vi RM); MĐ2 `verified_revenue_other_purpose` "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác". Mặc định tắt khi tạo cửa hàng. Trong MVP, MĐ2 chỉ là điểm ghi nhận đồng ý trong luồng (SC-6 và hộp thoại xác nhận khi lần đầu tạo bản tóm tắt); chưa có tính năng tín dụng. Backend chặn mọi việc gửi bản tóm tắt khi MĐ1 tắt và mọi việc dùng doanh thu đã xác minh cho mục đích chưa được đồng ý (`CONSENT_REQUIRED`, `details.purpose_code`).
-
-### 2.1. `GET /api/v1/consents`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/consents` | Q1 hoặc Q5 (Cần xác nhận: quyền xem lịch sử; bên xác nhận: nhóm sản phẩm) | Trạng thái và lịch sử đồng ý theo mục đích của cửa hàng trong phiên |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Query | `purpose_code` | string | Không | Lọc theo mục đích; bỏ trống trả mọi mục đích |
-
-**Ví dụ trả về**
-
-```json
-{
-  "merchant_id": "MCH-018",
-  "items": [
-    {
-      "purpose_code": "share_with_vpbank",
-      "purpose_name": "Chia sẻ bản tóm tắt với VPBank",
-      "status": "on",
-      "version": 2,
-      "changed_at": "2026-12-02T00:00:00+07:00",
-      "changed_by": "<mã tài khoản Q5>"
-    },
-    {
-      "purpose_code": "verified_revenue_other_purpose",
-      "purpose_name": "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác",
-      "status": "off",
-      "version": 1,
-      "changed_at": null,
-      "changed_by": null
-    }
-  ],
-  "history": []
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q1 hoặc Q5 |
-| 403 | `CROSS_TENANT_DENIED` | Tài khoản cửa hàng khác truy cập |
-
-### 2.2. `PUT /api/v1/consents/{purpose_code}`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PUT | `/api/v1/consents/{purpose_code}` | Q5 | Bật hoặc thu hồi đồng ý theo mục đích (MĐ1, MĐ2); ghi bản ghi và nhật ký |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Path | `purpose_code` | string | Có | `share_with_vpbank` (MĐ1) hoặc `verified_revenue_other_purpose` (MĐ2) |
-| Body | `status` | string | Có | `on` hoặc `off` |
-| Body | `reason` | string | Không | Lý do; không đưa vào AI |
-| Body | `expected_version` | integer | Có | Phiên bản đồng ý đang xem để tránh ghi đè |
-
-Ghi chú: hộp thoại xác nhận khi lần đầu tạo bản tóm tắt (P1) gọi API này cho MĐ2; trạng thái MĐ2 mặc định `off`; trong MVP chỉ ghi nhận đồng ý, chưa có tính năng tín dụng.
-
-**Ví dụ trả về**
-
-```json
-{
-  "merchant_id": "MCH-018",
-  "purpose_code": "share_with_vpbank",
-  "status": "off",
-  "version": 2,
-  "changed_by": "<mã tài khoản Q5>",
-  "changed_at": "2026-12-02T00:00:00+07:00",
-  "revoked_at": "2026-12-02T00:00:00+07:00",
-  "invalidated_ai_results": 1,
-  "audit_id": "<uuid>"
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-| 403 | `CONSENT_REQUIRED` | Gửi bản tóm tắt khi MĐ1 đang tắt (`details.purpose_code = "share_with_vpbank"`) hoặc dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác khi MĐ2 đang tắt (`details.purpose_code = "verified_revenue_other_purpose"`) |
-| 409 | `INVALID_STATE` | `expected_version` khác phiên bản hiện tại; `details.reason = "CONSENT_VERSION_CONFLICT"` |
-| 400 | `VALIDATION_ERROR` | `status` hoặc `purpose_code` không hợp lệ (ngoài MĐ1, MĐ2) |
-
-## 3. Nhóm `/roles` và `/accounts`
-
-### 3.1. `GET /api/v1/roles`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/roles` | Q5 | Danh sách vai trò cửa hàng và vai trò ngân hàng chỉ đọc |
-
-**Tham số vào:** không có; phạm vi cửa hàng lấy từ phiên.
-
-**Ví dụ trả về**
-
-```json
-{
-  "items": [
-    {"role_id": "ke_toan", "name": "Kế toán", "role_type": "store", "permission_codes": ["Q1", "Q2"], "editable": true, "version": 1},
-    {"role_id": "quan_ly", "name": "Quản lý", "role_type": "store", "permission_codes": ["Q1", "Q3", "Q4"], "editable": true, "version": 1},
-    {"role_id": "chu_cua_hang", "name": "Chủ cửa hàng", "role_type": "store", "permission_codes": ["Q1", "Q2", "Q3", "Q4", "Q5"], "editable": true, "version": 1},
-    {"role_id": "rm", "name": "RM", "role_type": "bank", "permission_codes": [], "editable": false, "version": 1},
-    {"role_id": "tuan_thu", "name": "Tuân thủ", "role_type": "bank", "permission_codes": [], "editable": false, "version": 1}
-  ]
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-
-### 3.2. `POST /api/v1/roles`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| POST | `/api/v1/roles` | Q5 | Tạo vai trò cửa hàng từ Q1–Q5 |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Body | `name` | string | Có | Tên vai trò, duy nhất trong cửa hàng |
-| Body | `permission_codes` | array | Có | Tập con khác rỗng của Q1–Q5 |
-
-**Ví dụ trả về**
-
-```json
-{
-  "role_id": "thu_ngan",
-  "name": "Thu ngân",
-  "role_type": "store",
-  "permission_codes": ["Q1"],
-  "version": 1,
-  "audit_id": "<uuid>"
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-| 409 | `INVALID_STATE` | Tên vai trò trùng trong cửa hàng; `details.reason = "ROLE_NAME_EXISTS"` |
-| 400 | `VALIDATION_ERROR` | Tập quyền rỗng hoặc có mã ngoài Q1–Q5 |
-
-### 3.3. `PATCH /api/v1/roles/{role_id}`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PATCH | `/api/v1/roles/{role_id}` | Q5 | Sửa tên hoặc tập quyền vai trò cửa hàng; tạo phiên bản mới |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Path | `role_id` | string | Có | Mã vai trò cửa hàng |
-| Body | `name` | string | Không | Tên mới |
-| Body | `permission_codes` | array | Không | Tập quyền mới |
-| Body | `expected_version` | integer | Có | Phiên bản đang sửa |
-
-**Ví dụ trả về**
-
-```json
-{
-  "role_id": "thu_ngan",
-  "name": "Thu ngân",
-  "permission_codes": ["Q1", "Q2"],
-  "version": 2,
-  "audit_id": "<uuid>"
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 403 | `PERMISSION_DENIED` | Sửa vai trò RM hoặc Tuân thủ; `details.reason = "BANK_ROLE_IMMUTABLE"` |
-| 403 | `PERMISSION_DENIED` | Không có Q5; `details.required = "Q5"` |
-| 409 | `INVALID_STATE` | Tên trùng; `details.reason = "ROLE_NAME_EXISTS"` |
-| 409 | `INVALID_STATE` | `expected_version` khác phiên bản hiện tại; `details.reason = "VERSION_CONFLICT"` |
-| 400 | `VALIDATION_ERROR` | Tập quyền rỗng hoặc mã quyền không hợp lệ |
-
-### 3.4. `GET /api/v1/roles/permissions`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/roles/permissions` | Q5 | Danh mục C1, quyền Q1–Q5 cố định |
-
-**Tham số vào:** không có.
-
-**Ví dụ trả về**
-
-```json
-{
-  "items": [
-    {"permission_code": "Q1", "name": "Xem"},
-    {"permission_code": "Q2", "name": "Sửa nháp và nhập liệu"},
-    {"permission_code": "Q3", "name": "Duyệt và gửi"},
-    {"permission_code": "Q4", "name": "Đóng hồ sơ"},
-    {"permission_code": "Q5", "name": "Quản trị"}
-  ]
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-
-### 3.5. `GET /api/v1/accounts`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/accounts` | Q5 | Danh sách tài khoản cửa hàng và vai trò được gán |
-
-**Tham số vào:** không có; phạm vi cửa hàng lấy từ phiên.
-
-**Ví dụ trả về**
-
-```json
-{
-  "items": [
-    {
-      "account_id": "<mã tài khoản>",
-      "role_ids": ["ke_toan", "quan_ly"],
-      "effective_permissions": ["Q1", "Q2", "Q3", "Q4"],
-      "version": 1
-    }
-  ]
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-
-### 3.6. `PUT /api/v1/accounts/{account_id}/roles`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PUT | `/api/v1/accounts/{account_id}/roles` | Q5 | Gán danh sách vai trò cửa hàng cho tài khoản |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Path | `account_id` | string | Có | Mã tài khoản thuộc cửa hàng |
-| Body | `role_ids` | array | Có | Vai trò cửa hàng thuộc cùng cửa hàng |
-| Body | `expected_version` | integer | Có | Phiên bản đang sửa |
-
-**Ví dụ trả về**
-
-```json
-{
-  "account_id": "<mã tài khoản>",
-  "role_ids": ["ke_toan", "quan_ly"],
-  "effective_permissions": ["Q1", "Q2", "Q3", "Q4"],
-  "version": 2,
-  "audit_id": "<uuid>"
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-| 409 | `INVALID_STATE` | `expected_version` khác phiên bản hiện tại; `details.reason = "VERSION_CONFLICT"` |
-| 422 | `BUSINESS_RULE_VIOLATION` | Vai trò không thuộc cửa hàng; `details.reason = "ROLE_OUT_OF_MERCHANT"` |
-| 422 | `BUSINESS_RULE_VIOLATION` | Gán vai trò ngân hàng cho tài khoản cửa hàng; `details.reason = "BANK_ROLE_NOT_ASSIGNABLE"` |
-| 404 | `NOT_FOUND` | Tài khoản không thuộc cửa hàng |
-
-## 4. Nhóm `/config`
-
-### 4.1. `GET /api/v1/config/approval-matrix`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/config/approval-matrix` | Q5 | Trả C3: tầng sàn chỉ đọc và tầng cửa hàng |
-
-**Tham số vào:** không có.
-
-**Ví dụ trả về**
-
-```json
-{
-  "version": 1,
-  "floor": {
-    "read_only": true,
-    "param_code": "P-05",
-    "rows": [
-      {"action_type": "collect_claim", "threshold_vnd": 1000000, "changes_books": false, "levels": 1},
-      {"action_type": "collect_claim", "threshold_vnd": null, "changes_books": false, "levels": 2},
-      {"action_type": "refund_customer", "threshold_vnd": null, "changes_books": true, "levels": 2},
-      {"action_type": "adjust_books", "threshold_vnd": null, "changes_books": true, "levels": 2},
-      {"action_type": "write_off", "threshold_vnd": null, "changes_books": true, "levels": 2}
-    ],
-    "outside_matrix": [
-      {"action_type": "confirm_wait", "rule": "1 tài khoản có Q3 xác nhận"},
-      {"action_type": "send_vpbank_summary", "rule": "người có Q5, đồng ý đang bật; xem trước: Q1"}
-    ]
-  },
-  "store": {
-    "read_only": false,
-    "rows": [
-      {"action_type": "collect_claim", "threshold_vnd": 1000000, "changes_books": false, "levels": 1, "level_roles": ["quan_ly"]},
-      {"action_type": "collect_claim", "threshold_vnd": null, "changes_books": false, "levels": 2, "level_roles": ["quan_ly", "chu_cua_hang"]},
-      {"action_type": "refund_customer", "threshold_vnd": null, "changes_books": true, "levels": 2, "level_roles": ["quan_ly", "chu_cua_hang"]},
-      {"action_type": "adjust_books", "threshold_vnd": null, "changes_books": true, "levels": 2, "level_roles": ["quan_ly", "chu_cua_hang"]},
-      {"action_type": "write_off", "threshold_vnd": null, "changes_books": true, "levels": 2, "level_roles": ["quan_ly", "chu_cua_hang"]}
-    ]
+  {
+    "merchant_id": "MCH-011",
+    "trade_name": "Cửa hàng MCH-011",
+    "business_type": "company",
+    "channels": ["WEB"]
   }
-}
+]
 ```
 
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-
-### 4.2. `PUT /api/v1/config/approval-matrix`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PUT | `/api/v1/config/approval-matrix` | Q5 | Lưu tầng cửa hàng của C3 sau khi kiểm hợp lệ; tạo phiên bản mới |
-
-**Tham số vào**
+### 3.2. `GET /api/merchants/{merchant_id}/consent` (API-N-07, Đã có code)
 
 | Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
 |---|---|---|---|---|
-| Body | `expected_version` | integer | Có | Phiên bản C3 đang sửa |
-| Body | `rows` | array | Có | Các dòng tầng cửa hàng |
-| Body | `rows[].action_type` | string | Có | Mã loại hành động (Cần xác nhận: dùng chung với M3, M4) |
-| Body | `rows[].threshold_vnd` | integer hoặc null | Có | Ngưỡng tiền; `null` là mọi mức |
-| Body | `rows[].changes_books` | boolean | Có | Có thay đổi sổ sách |
-| Body | `rows[].levels` | integer | Có | Số cấp |
-| Body | `rows[].level_roles` | array | Có | Vai trò từng cấp, phải có Q3 |
+| Path | `merchant_id` | string | Có | Mã cửa hàng, ví dụ `MCH-018`, `MCH-011` |
 
-**Ví dụ trả về** (hạ ngưỡng hai cấp từ 1.000.000đ xuống 500.000đ)
+| Trường phản hồi | Kiểu | Mô tả |
+|---|---|---|
+| `merchant_id` | string | Mã cửa hàng |
+| `vpbank_sharing` | boolean | Đồng ý MĐ1 `share_with_vpbank` (ứng `vpbank_sharing`) |
+| `ai_explanation` | boolean | Đồng ý xử lý dữ liệu và AI trên dữ liệu đã che |
+| `updated_at` | string \| null | Thời điểm cập nhật gần nhất, ISO 8601 `+07:00` |
+| `updated_by` | string \| null | `actor_id` người cập nhật gần nhất |
 
-```json
-{
-  "version": 2,
-  "store": {
-    "rows": [
-      {"action_type": "collect_claim", "threshold_vnd": 500000, "changes_books": false, "levels": 2, "level_roles": ["quan_ly", "chu_cua_hang"]}
-    ]
-  },
-  "effect_note": "Hồ sơ 600.000đ không thay đổi sổ sách mở sau thời điểm lưu cần 2 cấp",
-  "audit_id": "<uuid>"
-}
-```
+Quy tắc backend phải kiểm:
 
-**Mã lỗi**
+- R-N-14: mỗi cặp `(merchant_id, purpose_code)` mặc định `off`; bật và thu hồi do người có Q5; mọi thay đổi ghi nhật ký.
+- Bản ghi chưa có trả cả hai mục đích `false`, `updated_at` và `updated_by` bằng `null`, không trả 404 (hợp đồng v0.2 mục 14.8).
+- Đọc đồng ý từ DB ở mỗi lần gọi, không cache; lỗi đọc coi như tắt cả hai mục đích (fail-closed).
+- R-N-16: thu hồi MĐ1 ẩn cửa hàng khỏi RM và vô hiệu hóa kết quả AI đã lưu cho RM.
+- MĐ2 `verified_revenue_other_purpose` chưa có trong `ConsentRecord` v0.2; là lộ trình.
 
 | HTTP | Mã | Khi nào |
 |---|---|---|
-| 403 | `PERMISSION_DENIED` | Không có Q5 hoặc ghi tầng sàn |
-| 409 | `INVALID_STATE` | `expected_version` khác phiên bản hiện tại; `details.reason = "VERSION_CONFLICT"` |
-| 422 | `BUSINESS_RULE_VIOLATION` | Nâng ngưỡng hai cấp lên 2.000.000đ hoặc giảm số cấp dòng thay đổi sổ sách xuống 1; `details.reason = "MATRIX_LOOSER_THAN_FLOOR"` |
-| 422 | `BUSINESS_RULE_VIOLATION` | Vai trò được chỉ định cho một cấp không có Q3; `details.reason = "ROLE_WITHOUT_Q3"` |
+| 401 | `ACTOR_REQUIRED` | Thiếu hoặc không hợp lệ định danh demo |
+| 403 | `ROLE_FORBIDDEN` | Không có Q1 hoặc Q5, hoặc RM yêu cầu cửa hàng đã thu hồi `vpbank_sharing` |
+| 404 | `NOT_FOUND` | Cửa hàng không tồn tại hoặc ngoài phạm vi actor |
 
-### 4.3. `GET /api/v1/config/close-documents`
+Lưu ý: API đọc giữ khung lỗi chuỗi; trả 503 khi dữ liệu chưa khởi tạo hoặc lỗi đọc.
 
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/config/close-documents` | Q5 | Trả C4: chứng từ bắt buộc theo cách xử lý |
-
-**Tham số vào:** không có.
-
-**Ví dụ trả về**
-
-```json
-{
-  "version": 1,
-  "items": [
-    {"handling_type": "paid_in_full", "required_documents": ["dòng sao kê khớp"], "system_attached": true},
-    {"handling_type": "write_off", "required_documents": ["quyết định đã duyệt", "phản hồi của bên giữ tiền"], "system_attached": false},
-    {"handling_type": "refund_customer", "required_documents": ["chứng từ hoàn tiền", "quyết định đã duyệt"], "system_attached": false},
-    {"handling_type": "adjust_books", "required_documents": ["bút toán đã ghi khớp (dòng gl_journal mới)", "quyết định đã duyệt"], "system_attached": false}
-  ]
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-
-### 4.4. `PUT /api/v1/config/close-documents`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PUT | `/api/v1/config/close-documents` | Q5 | Thêm yêu cầu chứng từ cho C4; không được bớt chứng từ bộ mẫu |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Body | `expected_version` | integer | Có | Phiên bản C4 đang sửa |
-| Body | `handling_type` | string | Có | `paid_in_full`, `write_off`, `refund_customer`, `adjust_books` |
-| Body | `required_documents` | array | Có | Danh sách chứng từ, gồm đủ chứng từ bộ mẫu và phần thêm |
-
-**Ví dụ trả về**
-
-```json
-{
-  "version": 2,
-  "handling_type": "write_off",
-  "required_documents": ["quyết định đã duyệt", "phản hồi của bên giữ tiền", "<chứng từ bổ sung>"],
-  "audit_id": "<uuid>"
-}
-```
-
-Ghi chú: `handling_type = adjust_books` (chỉnh sổ, D-15) có bộ mẫu gồm bút toán đã ghi khớp (dòng `gl_journal` mới) và quyết định đã duyệt. `<chứng từ bổ sung>` là chỗ giữ cho loại chứng từ thực tế; Cần xác nhận: danh mục loại chứng từ bổ sung (bên xác nhận: nhóm sản phẩm).
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-| 409 | `INVALID_STATE` | `expected_version` khác phiên bản hiện tại; `details.reason = "VERSION_CONFLICT"` |
-| 422 | `BUSINESS_RULE_VIOLATION` | Bớt chứng từ của bộ mẫu; `details.reason = "EVIDENCE_RULE_RELAXED"` |
-
-### 4.5. `GET /api/v1/config/reason-owners`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/config/reason-owners` | Q5 | Trả C5: mã nguyên nhân, nhóm việc, vai trò phụ trách |
-
-**Tham số vào:** không có.
-
-**Ví dụ trả về**
-
-```json
-{
-  "version": 1,
-  "total": 22,
-  "groups": [
-    {"default_owner": "carrier_ops", "responsible_role_id": "ke_toan"},
-    {"default_owner": "payment_ops", "responsible_role_id": "ke_toan"},
-    {"default_owner": "marketplace_ops", "responsible_role_id": "ke_toan"},
-    {"default_owner": "bank_recon", "responsible_role_id": "ke_toan"},
-    {"default_owner": "merchant_finance", "responsible_role_id": "ke_toan"},
-    {"default_owner": "store_ops", "responsible_role_id": "quan_ly"}
-  ],
-  "items": [
-    {"reason_code": "DUPLICATE_CAPTURE", "reason_name": "Cần xác nhận", "default_owner": "payment_ops", "responsible_role_id": "ke_toan"},
-    {"reason_code": "IN_TRANSIT", "reason_name": "Cần xác nhận", "default_owner": null, "responsible_role_id": null}
-  ]
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-
-### 4.6. `PUT /api/v1/config/reason-owners`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PUT | `/api/v1/config/reason-owners` | Q5 | Sửa vai trò phụ trách của một mã nguyên nhân trong C5 |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Body | `expected_version` | integer | Có | Phiên bản C5 đang sửa |
-| Body | `reason_code` | string | Có | Mã nguyên nhân thuộc C5 |
-| Body | `default_owner` | string | Có | Một trong sáu nhóm việc |
-| Body | `responsible_role_id` | string | Có | Vai trò cửa hàng trong C2 |
-
-**Ví dụ trả về**
-
-```json
-{
-  "version": 2,
-  "reason_code": "<mã nguyên nhân trong C5>",
-  "default_owner": "store_ops",
-  "responsible_role_id": "quan_ly",
-  "audit_id": "<uuid>"
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-| 404 | `NOT_FOUND` | `reason_code` không có trong C5 |
-| 409 | `INVALID_STATE` | `expected_version` khác phiên bản hiện tại; `details.reason = "VERSION_CONFLICT"` |
-| 400 | `VALIDATION_ERROR` | Nhóm việc hoặc vai trò phụ trách không hợp lệ |
-
-### 4.7. `GET /api/v1/config/parameters`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/config/parameters` | Q5 | Trả C6: tham số, đơn vị, nguồn, cờ chỉ đọc |
-
-**Tham số vào:** không có.
-
-**Ví dụ trả về**
-
-```json
-{
-  "version": 1,
-  "items": [
-    {"param_code": "P-01", "value": "02/12/2026 23:59:59 (giờ Việt Nam); chế độ chuẩn chạy tại mốc này; chế độ mô phỏng (F-12) dùng mốc khác và không ghi đè chế độ chuẩn", "unit": "ngày", "source": "Phụ lục A của đề bài", "editable": true},
-    {"param_code": "P-05", "value": "Mức sàn: hành động thực thi trên 1.000.000đ cần 2 cấp; mọi thay đổi sổ sách (kể cả xóa nợ) cần 2 cấp ở mọi mức tiền; còn lại tối thiểu 1 cấp. Ngân hàng đặt; cửa hàng không sửa", "unit": "VND", "source": "Đề bài mục 6.4; A1", "editable": false},
-    {"param_code": "P-12", "value": "Ma trận phê duyệt hai tầng theo mục 10.5: mức sàn P-05; mức của cửa hàng chỉ được chặt hơn (hạ ngưỡng, thêm cấp, thu hẹp vai trò được duyệt); mỗi cấp chỉ định vai trò; người duyệt cấp cuối gửi; luật cứng 1–5 không cấu hình", "unit": "-", "source": "Đề bài mục 6.4; GY-1; A1; bảng C3", "editable": true}
-  ]
-}
-```
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-
-### 4.8. `PUT /api/v1/config/parameters`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PUT | `/api/v1/config/parameters` | Q5 | Sửa giá trị tham số C6 được phép sửa; tạo phiên bản mới |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Body | `expected_version` | integer | Có | Phiên bản C6 đang sửa |
-| Body | `param_code` | string | Có | `P-01` đến `P-18` |
-| Body | `value` | string | Có | Giá trị mới |
-| Body | `unit` | string | Có | Đơn vị |
-| Body | `effective_from` | date | Có | Ngày hiệu lực ISO 8601 |
-
-**Ví dụ trả về**
-
-```json
-{
-  "version": 2,
-  "param_code": "P-01",
-  "value": "<giá trị mới theo BRD 10.2>",
-  "unit": "<đơn vị>",
-  "effective_from": "2026-12-04",
-  "audit_id": "<uuid>"
-}
-```
-
-Ghi chú: giá trị, đơn vị, nguồn của `P-01` đến `P-18` theo BRD v1.1 mục 10.2. `P-05` là mức sàn do ngân hàng đặt; `P-12` theo ma trận hai tầng tại mục 10.5.
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 403 | `PERMISSION_DENIED` | Không có Q5 |
-| 403 | `PERMISSION_DENIED` | Sửa `P-05` hoặc tham số lấy từ đề bài; `details.reason = "PARAMETER_READ_ONLY"` |
-| 409 | `INVALID_STATE` | `expected_version` khác phiên bản hiện tại; `details.reason = "VERSION_CONFLICT"` |
-| 400 | `VALIDATION_ERROR` | Mã tham số hoặc giá trị không hợp lệ |
-
-## 5. Nhóm `/audit-logs`
-
-### 5.1. `GET /api/v1/audit-logs`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/audit-logs` | Tuân thủ hoặc Q1 | Tra cứu nhật ký kiểm toán chỉ ghi thêm trong phạm vi cửa hàng |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Query | `case_id` | string | Không | Lọc theo hồ sơ hoặc mã đơn |
-| Query | `actor_id` | string | Không | Lọc theo tài khoản thực hiện |
-| Query | `action` | string | Không | Lọc theo hành động |
-| Query | `from` | datetime | Không | Từ thời điểm, ISO 8601 |
-| Query | `to` | datetime | Không | Đến thời điểm, ISO 8601 |
-| Query | `page`, `size` | integer | Không | Phân trang; mặc định 1 và 50 |
-
-**Ví dụ trả về**
+**Ví dụ JSON**
 
 ```json
 {
   "merchant_id": "MCH-018",
-  "items": [
-    {
-      "audit_id": "<uuid>",
-      "occurred_at": "2026-12-02T00:00:00+07:00",
-      "actor_id": "<mã tài khoản Quản lý>",
-      "actor_type": "store_user",
-      "role_ids": ["quan_ly"],
-      "action": "duyệt cấp 1",
-      "object_type": "case",
-      "object_id": "ORD-00047",
-      "case_id": "ORD-00047",
-      "source_row_ref": "ORD-00047",
-      "decision": "approved",
-      "rule_version": "Cần xác nhận",
-      "config_version": {"C3": 1, "C4": 1, "C5": 1, "C6": 1}
-    },
-    {
-      "audit_id": "<uuid>",
-      "occurred_at": "2026-12-02T00:00:00+07:00",
-      "actor_id": "<mã tài khoản Quản lý>",
-      "actor_type": "store_user",
-      "role_ids": ["quan_ly"],
-      "action": "xác nhận chờ",
-      "object_type": "order",
-      "object_id": "ORD-02186",
-      "case_id": null,
-      "source_row_ref": "ORD-02186",
-      "decision": "wait",
-      "rule_version": "Cần xác nhận",
-      "config_version": {"C3": 1, "C4": 1, "C5": 1, "C6": 1}
-    }
-  ],
-  "page": 1,
-  "size": 50
+  "vpbank_sharing": true,
+  "ai_explanation": false,
+  "updated_at": "2026-12-17T10:20:00+07:00",
+  "updated_by": "owner_01"
 }
 ```
 
-**Mã lỗi**
+Với `MCH-011` chưa có bản ghi: `{"merchant_id": "MCH-011", "vpbank_sharing": false, "ai_explanation": false, "updated_at": null, "updated_by": null}`.
 
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | `from` lớn hơn `to`; `details.reason = "INVALID_TIME_RANGE"` |
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có Q1 và không phải Tuân thủ, hoặc là RM |
-| 403 | `CROSS_TENANT_DENIED` | Lọc dữ liệu cửa hàng khác |
-
-### 5.2. `GET /api/v1/audit-logs/{audit_id}`
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/audit-logs/{audit_id}` | Tuân thủ hoặc Q1 | Xem chi tiết một bản ghi, gồm dòng gốc, phiên bản luật và cấu hình |
-
-**Tham số vào**
+### 3.3. `PUT /api/merchants/{merchant_id}/consent` (API-N-08, Hợp đồng v0.2)
 
 | Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
 |---|---|---|---|---|
-| Path | `audit_id` | string | Có | Mã bản ghi nhật ký |
+| Path | `merchant_id` | string | Có | Mã cửa hàng, ví dụ `MCH-018` |
+| Header | `X-Demo-Actor-Id` | string | Có | Actor trong roster demo, phải là `APPROVER_L2` |
+| Header | `X-Demo-Role` | string | Có | Phải là `APPROVER_L2` |
+| Body | `vpbank_sharing` | boolean | Không | Bật hoặc thu hồi MĐ1; bỏ trống giữ nguyên giá trị hiện tại |
+| Body | `ai_explanation` | boolean | Không | Bật hoặc thu hồi mục đích AI; bỏ trống giữ nguyên giá trị hiện tại |
 
-**Ví dụ trả về**
+Body phải có ít nhất một trong hai trường. Không bắt buộc `Idempotency-Key` (cập nhật theo giá trị). Hợp đồng v0.2 không yêu cầu `expected_version` cho endpoint này.
 
-```json
-{
-  "audit_id": "<uuid>",
-  "occurred_at": "2026-12-02T00:00:00+07:00",
-  "actor_id": "<mã tài khoản Quản lý>",
-  "actor_type": "store_user",
-  "merchant_id": "MCH-018",
-  "action": "duyệt cấp 1",
-  "case_id": "ORD-00047",
-  "source_row_ref": "ORD-00047",
-  "decision": "approved",
-  "detail": {
-    "collect_vnd": 418460,
-    "statement_vnd": 300000,
-    "shortfall_vnd": 118460,
-    "state": "Đang theo dõi"
-  },
-  "rule_version": "Cần xác nhận",
-  "config_version": {"C3": 1, "C4": 1, "C5": 1, "C6": 1},
-  "read_only": true
-}
-```
+| Trường phản hồi | Kiểu | Mô tả |
+|---|---|---|
+| `merchant_id` | string | Mã cửa hàng |
+| `vpbank_sharing` | boolean | Trạng thái sau cập nhật của MĐ1 |
+| `ai_explanation` | boolean | Trạng thái sau cập nhật của mục đích AI |
+| `updated_at` | string \| null | Thời điểm cập nhật, ISO 8601 `+07:00` |
+| `updated_by` | string \| null | `actor_id` người cập nhật |
 
-**Mã lỗi**
+Quy tắc backend phải kiểm:
+
+- R-N-14, R-N-15, R-N-16, BR-29: cập nhật từng phần theo từng mục đích; mỗi mục đích đổi trạng thái tạo audit `CONSENT_GRANTED` hoặc `CONSENT_REVOKED` trong cùng giao dịch với cập nhật.
+- Nút "Đồng ý tất cả" gửi cả `vpbank_sharing` và `ai_explanation` bằng `true` trong một yêu cầu; backend vẫn lưu và ghi nhật ký riêng cho từng mục đích.
+- Thu hồi `vpbank_sharing`: chặn lần gửi bản tóm tắt mới, ẩn cửa hàng khỏi RM, vô hiệu hóa kết quả AI đã lưu cho RM.
+- `ai_explanation = false`: `explain` và `draft` trả `403 CONSENT_REQUIRED`; thu hồi giữa lúc gọi AI thì hủy kết quả, không lưu `ai_analyses` và trả `403 CONSENT_REVOKED`.
+- Chỉ `APPROVER_L2` được ghi; actor khác cửa hàng bị chặn theo `404 NOT_FOUND` (R-N-27).
+- MĐ2 `verified_revenue_other_purpose`: chưa nhận trong body v0.2; trường lạ trả `422 VALIDATION_ERROR`. Bổ sung theo lộ trình.
 
 | HTTP | Mã | Khi nào |
 |---|---|---|
-| 401 | `UNAUTHENTICATED` | Chưa đăng nhập |
-| 403 | `PERMISSION_DENIED` | Không có quyền xem |
-| 404 | `NOT_FOUND` | Bản ghi không tồn tại hoặc không thuộc phạm vi cửa hàng |
+| 401 | `ACTOR_REQUIRED` | Thiếu hoặc không hợp lệ `X-Demo-Actor-Id`, actor không có trong roster |
+| 403 | `ROLE_FORBIDDEN` | `X-Demo-Role` thiếu, không khớp roster hoặc không phải `APPROVER_L2` |
+| 404 | `NOT_FOUND` | Cửa hàng không tồn tại hoặc actor khác cửa hàng |
+| 422 | `VALIDATION_ERROR` | Body rỗng, sai kiểu, có trường ngoài hai mục đích |
 
-## 6. Ghi chú tích hợp AI
+**Ví dụ JSON**
 
-Ba endpoint AI `/api/v1/ai/explain-draft` (L1), `/api/v1/ai/summarize` (L2), `/api/v1/ai/vpbank-advice` (L3) do M3, M5, M6 đặc tả prompt; module N áp dụng bộ quy tắc chung tại `07_quy_tac_ai.md`:
+Yêu cầu "Đồng ý tất cả":
 
-1. Chỉ tài khoản dịch vụ AI gọi các endpoint đọc dữ liệu đã che; tài khoản này gọi API ghi nhận 403 `HARD_RULE_VIOLATION`, `details.rule = 1`.
-2. AI không phản hồi: API AI trả 503 `AI_UNAVAILABLE`; API nghiệp vụ vẫn trả số liệu luật.
-3. Đầu ra lệch số tiền, ngày hoặc mã: bản nháp bị chặn, trả giá trị luật.
-4. Kết quả lưu theo cửa hàng, kỳ, phiên bản dữ liệu và phiên bản luật; yêu cầu trùng khóa trả bản lưu kèm cờ `cached`.
+```json
+{
+  "vpbank_sharing": true,
+  "ai_explanation": true
+}
+```
 
-Cần đối chiếu với Backend trước khi nộp.
+Phản hồi `200`:
+
+```json
+{
+  "merchant_id": "MCH-018",
+  "vpbank_sharing": true,
+  "ai_explanation": true,
+  "updated_at": "2026-12-19T09:00:00+07:00",
+  "updated_by": "owner_01"
+}
+```
+
+### 3.4. `GET /api/merchants/{merchant_id}/audit-logs` (API-N-23, Đã có code)
+
+| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
+|---|---|---|---|---|
+| Path | `merchant_id` | string | Có | Mã cửa hàng, ví dụ `MCH-018` |
+| Header | `X-Demo-Actor-Id` | string | Có với yêu cầu cần phạm vi theo actor | Định danh actor demo |
+| Header | `X-Demo-Role` | string | Có với yêu cầu cần phạm vi theo vai trò | `SUBMITTER`, `APPROVER_L1`, `APPROVER_L2` |
+
+Bộ lọc `case_id`, `actor_id`, `action`, `from`, `to` và phân trang của thiết kế cũ chưa có trong v0.2/API_SPEC; giữ ở lộ trình.
+
+| Trường phản hồi | Kiểu | Mô tả |
+|---|---|---|
+| `at` | string | Thời điểm hành động, ISO 8601 `+07:00` |
+| `actor` | string | `actor_id` người thực hiện hoặc `system` với bước tự động |
+| `action` | string | Loại sự kiện audit, ví dụ `PROPOSAL_APPROVAL_RECORDED`, `WAIT_CONFIRMATION_RECORDED` |
+| `order_id` | string \| null | Mã đơn liên quan; `null` với sự kiện cấp cửa hàng như thay đổi đồng ý |
+| `source_record_ids` | array | Mã bản ghi gốc để truy ngược |
+
+Quy tắc backend phải kiểm:
+
+- R-N-12, BR-22: nhật ký chỉ ghi thêm; không tồn tại `PUT`, `PATCH`, `DELETE` trên `/audit-logs`.
+- R-N-13: mọi phát hiện, hành động, quyết định chờ, lần bị chặn quyền, thay đổi vai trò, tài khoản, cấu hình, đồng ý đều có bản ghi gắn dòng gốc.
+- R-N-27: chỉ trả bản ghi thuộc `merchant_id`; cửa hàng khác trả `404 NOT_FOUND`.
+- Truy vấn nhật ký của Tuân thủ hoặc người có Q1 không ghi lại vào nhật ký nghiệp vụ.
+- Không trả dữ liệu cá nhân người mua trong mọi trường (BR-30).
+
+| HTTP | Mã | Khi nào |
+|---|---|---|
+| 401 | `ACTOR_REQUIRED` | Thiếu hoặc không hợp lệ định danh demo |
+| 403 | `ROLE_FORBIDDEN` | Không có Q1 và không phải Tuân thủ, hoặc là RM |
+| 404 | `NOT_FOUND` | Cửa hàng không tồn tại hoặc ngoài phạm vi actor |
+
+Lưu ý: API đọc giữ khung lỗi chuỗi; trả 503 khi dữ liệu chưa khởi tạo hoặc lỗi đọc.
+
+**Ví dụ JSON**
+
+```json
+[
+  {
+    "at": "2026-12-17T09:30:00+07:00",
+    "actor": "acc_lead_01",
+    "action": "PROPOSAL_APPROVAL_RECORDED",
+    "order_id": "ORD-00047",
+    "source_record_ids": ["ORD-00047", "ACT-00047-01"]
+  },
+  {
+    "at": "2026-12-17T10:05:00+07:00",
+    "actor": "acc_staff_01",
+    "action": "WAIT_CONFIRMATION_RECORDED",
+    "order_id": "ORD-02186",
+    "source_record_ids": ["ORD-02186"]
+  }
+]
+```
+
+### 3.5. `GET /api/demo-actors` (API-N-04, Hợp đồng v0.2)
+
+Không có tham số vào; không yêu cầu vai trò nghiệp vụ. Chỉ mở ở demo mode.
+
+| Trường phản hồi | Kiểu | Mô tả |
+|---|---|---|
+| `actor_id` | string | Khóa định danh actor demo |
+| `display_name` | string | Tên hiển thị |
+| `role` | `"SUBMITTER"` \| `"APPROVER_L1"` \| `"APPROVER_L2"` | Vai trò triển khai |
+| `merchant_id` | string | Cửa hàng của actor |
+
+Quy tắc backend phải kiểm:
+
+- R-N-01, BR-33: actor và tài nguyên phải cùng `merchant_id`; `X-Demo-Role` phải khớp roster.
+- Ngoài demo mode trả `404 NOT_FOUND`.
+- Đây là nguồn danh tính demo thay cho đăng nhập trong MVP; ưu tiên P1.
+
+| HTTP | Mã | Khi nào |
+|---|---|---|
+| 404 | `NOT_FOUND` | Demo mode đang tắt |
+
+**Ví dụ JSON**
+
+```json
+[
+  {
+    "actor_id": "acc_staff_01",
+    "display_name": "Kế toán viên demo",
+    "role": "SUBMITTER",
+    "merchant_id": "MCH-018"
+  },
+  {
+    "actor_id": "acc_lead_01",
+    "display_name": "Kế toán trưởng demo",
+    "role": "APPROVER_L1",
+    "merchant_id": "MCH-018"
+  },
+  {
+    "actor_id": "owner_01",
+    "display_name": "Chủ cửa hàng demo",
+    "role": "APPROVER_L2",
+    "merchant_id": "MCH-018"
+  }
+]
+```
+
+### 3.6. `POST /api/demo/reset` (API-N-05, Hợp đồng v0.2, P1)
+
+| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
+|---|---|---|---|---|
+| Header | `X-Demo-Actor-Id` | string | Có | Actor hợp lệ trong roster demo |
+| Header | `X-Demo-Role` | string | Có | Vai trò của actor trong roster |
+| Body | `{}` | object | Có | Body rỗng |
+
+| Trường phản hồi | Kiểu | Mô tả |
+|---|---|---|
+| `reset` | boolean | Luôn `true` khi thành công |
+| `demo_mode` | boolean | Luôn `true` trong demo mode |
+| `reset_at` | string | Thời điểm khởi tạo lại, ISO 8601 `+07:00` |
+
+Quy tắc backend phải kiểm:
+
+- Chỉ mở ở demo mode; ngoài demo mode trả `404 NOT_FOUND`.
+- Xóa và khởi tạo lại dữ liệu ghi demo; ghi audit `DEMO_RESET` trong cùng giao dịch (R-N-13, BR-22).
+- Mọi actor hợp lệ trong roster được gọi; không yêu cầu vai trò nghiệp vụ.
+
+| HTTP | Mã | Khi nào |
+|---|---|---|
+| 401 | `ACTOR_REQUIRED` | Thiếu hoặc không hợp lệ `X-Demo-Actor-Id`, actor không có trong roster |
+| 404 | `NOT_FOUND` | Demo mode đang tắt |
+| 422 | `VALIDATION_ERROR` | Body sai schema |
+
+**Ví dụ JSON**
+
+```json
+{
+  "reset": true,
+  "demo_mode": true,
+  "reset_at": "2026-12-19T09:05:00+07:00"
+}
+```
+
+## 4. Endpoint lộ trình
+
+| Đường dẫn mới | Mục đích | Quy tắc nghiệp vụ giữ từ thiết kế cũ | Lý do chưa có trong MVP |
+|---|---|---|---|
+| `POST /api/auth/login` | Xác thực và tạo phiên, trả danh tính, phạm vi cửa hàng, quyền hiệu lực | R-N-01, R-N-02, BR-30, BR-33 | MVP dùng danh tính demo `X-Demo-Actor-Id`, `X-Demo-Role` và `GET /api/demo-actors` |
+| `POST /api/auth/logout` | Hủy phiên hiện tại | R-N-01, E-N-01 | Chưa có phiên đăng nhập |
+| `GET /api/auth/session` | Danh tính, vai trò, quyền hiệu lực, cửa hàng của phiên | R-N-01, R-N-02, R-N-04, R-N-17 | Chưa có phiên đăng nhập |
+| `GET /api/roles` | Danh sách vai trò cửa hàng và vai trò ngân hàng chỉ đọc | R-N-04, R-N-21, BR-33 | P0 dùng bộ mẫu vai trò; màn hình SC-12 ở P1 |
+| `POST /api/roles` | Tạo vai trò cửa hàng từ Q1–Q5 | R-N-21, BR-33, BR-34, E-N-19 | P0 dùng bộ mẫu vai trò; SC-12 ở P1 |
+| `GET /api/roles/permissions` | Danh mục C1, quyền Q1–Q5 cố định | R-N-18, C1 | C1 cố định, chưa có màn hình quản trị |
+| `PATCH /api/roles/{role_id}` | Sửa tên hoặc tập quyền vai trò cửa hàng, tạo phiên bản mới | R-N-20, R-N-21, V-03 | SC-12 ở P1 |
+| `GET /api/accounts` | Danh sách tài khoản cửa hàng và vai trò được gán | R-N-02, BR-33 | SC-12 ở P1 |
+| `PUT /api/accounts/{account_id}/roles` | Gán danh sách vai trò cửa hàng cho tài khoản | R-N-20, R-N-21, E-N-20 | SC-12 ở P1 |
+| `GET /api/config/approval-matrix` | Trả C3: tầng sàn chỉ đọc và tầng cửa hàng | R-N-18, R-N-26, C3, P-05 | SC-13 ở P1 |
+| `PUT /api/config/approval-matrix` | Lưu tầng cửa hàng của C3 sau kiểm hợp lệ, tạo phiên bản mới | R-N-19, R-N-20, V-01, V-02, V-05 | SC-13 ở P1 |
+| `GET /api/config/close-documents` | Trả C4: chứng từ bắt buộc theo cách xử lý | R-N-23, C4 | SC-13 ở P1 |
+| `PUT /api/config/close-documents` | Thêm yêu cầu chứng từ cho C4, không bớt bộ mẫu | R-N-19, V-06 | SC-13 ở P1 |
+| `GET /api/config/reason-owners` | Trả C5: mã nguyên nhân, nhóm việc, vai trò phụ trách | R-N-22, C5 | SC-13 ở P1 |
+| `PUT /api/config/reason-owners` | Sửa vai trò phụ trách của một mã nguyên nhân trong C5 | R-N-19, R-N-22 | SC-13 ở P1 |
+| `GET /api/config/parameters` | Trả C6: tham số, đơn vị, nguồn, cờ chỉ đọc | R-N-26, C6 | SC-13 ở P1 |
+| `PUT /api/config/parameters` | Sửa tham số C6 được phép sửa, tạo phiên bản mới | R-N-19, R-N-26, V-07 | SC-13 ở P1 |
+| `GET /api/audit-logs/{audit_id}` | Xem chi tiết một bản ghi, gồm dòng gốc, phiên bản luật và cấu hình | R-N-12, R-N-13, BR-22 | MVP mới có bản đọc danh sách theo cửa hàng |
+
+Mục đích đồng ý MĐ2 `verified_revenue_other_purpose` (dùng doanh thu đã xác minh cho tín dụng) là lộ trình: chưa có trường trong `ConsentRecord` v0.2 và chưa có tính năng tín dụng (F-18, P2). Khi bổ sung, thêm trường vào `PUT /api/merchants/{merchant_id}/consent` và vẫn lưu theo từng mục đích, không gộp với `ai_explanation` hay `vpbank_sharing`.
+
+## 5. Luật nghiệp vụ theo quyết định 19/12/2026
+
+| Luật | Nội dung áp dụng cho module N | Chỗ hợp đồng v0.2 còn khác và việc cần cập nhật |
+|---|---|---|
+| Đề xuất engine và `submit` | Đề xuất do engine tạo và qua kiểm lại thì vào thẳng chờ duyệt. `submit` chỉ dùng khi người có Q2 sửa nháp. | Hợp đồng v0.2 mục 14.5 bắt mọi đề xuất `PROPOSED` phải `submit` mới sang `PENDING_APPROVAL`; cần sửa luồng và `next_actions`. Yêu cầu dev cập nhật theo DEV-03 (gửi), liên quan DEV-02 (bảng hành động). |
+| Duyệt một người | Hồ sơ ≤ 1.000.000đ không đổi sổ: một `APPROVER_L1` duyệt. Ví dụ `ORD-00047` đòi 418.460đ, không đổi sổ sách: 1 cấp, Quản lý duyệt và gửi. | V0.2 mục 14.5 đã cho cấp 1 duyệt bằng `APPROVER_L1`; cần chốt ánh xạ vai trò thật và cập nhật `next_actions` theo bảng hành động. Yêu cầu dev cập nhật theo DEV-01 (duyệt một người), liên quan DEV-02. |
+| Hai cấp, hai người khác nhau | Hoàn tiền, chỉnh sổ, xóa nợ, ghép khoản báo có, chargeback: 2 cấp, hai người khác nhau. Ví dụ `ORD-00373` hoàn 931.000đ, có thay đổi sổ sách: 2 cấp, Quản lý cấp 1, Chủ cửa hàng cấp 2. `ORD-01646` đòi 2.483.020đ (> 1.000.000đ): 2 cấp; cửa hàng một tài khoản chỉ duyệt được cấp 1, hồ sơ dừng ở "Chờ duyệt cấp 2". | V0.2 đã có `SELF_APPROVAL_FORBIDDEN` và `DUPLICATE_APPROVER`; chưa có loại hành động cho ghép khoản báo có và chargeback trong bảng hành động. Yêu cầu dev cập nhật theo DEV-02 (bảng hành động). |
+| Người sửa nháp không duyệt cấp cuối | Người đã sửa nháp không duyệt cấp cuối (luật cứng 3, R-N-25). | V0.2 chỉ chặn submitter (`submitted_by`) duyệt cả hai cấp; chưa có trường người sửa nháp vì `PUT /api/proposals/{action_id}/draft` còn là lộ trình. Cần bổ sung khi mở endpoint sửa nháp. |
+| AI tự chạy khi mở chi tiết đơn | AI tự chạy khi mở chi tiết đơn (`GET /api/orders/{order_id}`); người dùng không phải gọi riêng. | V0.2 chỉ có `POST /api/orders/{order_id}/explain` và `POST /api/orders/{order_id}/draft` gọi tường minh; `GET /api/orders/{order_id}` chưa tự gọi AI. Yêu cầu dev cập nhật theo DEV-04 (AI tự chạy). |
+| Đầu ra AI lệch số liệu luật | Đầu ra AI lệch số tiền, ngày hoặc mã so với số liệu luật thì thay bằng mẫu theo luật, trả cờ `fallback_used`; AI lỗi thì màn hình vẫn hiện số liệu luật (BR-18, R-N-08, R-N-09). | V0.2 trả `503 AI_UNAVAILABLE` khi AI lỗi; response map ra client (`whatHappened`, `why`, `nextStep`, `draftType`, `text`) chưa có `fallback_used` và `model`. Yêu cầu dev cập nhật theo DEV-05 (kiểm ngày). |
+| Xác nhận "chờ" | Chỉ vai trò duyệt (Q3) được xác nhận "chờ" với khoản `IN_TRANSIT`; không phải duyệt, 1 người có Q3 xác nhận (R-N-24). Ví dụ `ORD-02186` là `IN_TRANSIT`: 0 cấp duyệt, 1 người có Q3 xác nhận "chờ". | V0.2 cho cả `SUBMITTER`, `APPROVER_L1`, `APPROVER_L2` gọi `wait-confirmations`; cần giới hạn còn vai trò duyệt. Yêu cầu dev cập nhật theo DEV-08 (xác nhận chờ). |
+| Che dữ liệu cá nhân | Che tên, số điện thoại, email, tài khoản cá nhân, địa chỉ người mua ở prompt, log, màn hình, video; không đưa văn bản tự do vào AI (`mask_text()`, R-N-06, R-N-07, BR-30). | V0.2 chỉ nêu `mask_text()` cho `note`, `reason`; cần rà toàn bộ trường tự do và log theo DEV-06 (che dữ liệu). |
+| Đồng ý theo mục đích | Ba mục đích lưu riêng: `ai_explanation`, `vpbank_sharing` (MĐ1), `verified_revenue_other_purpose` (MĐ2, lộ trình). Nút "Đồng ý tất cả" vẫn lưu theo từng mục đích; mỗi thay đổi ghi audit riêng; thu hồi có hiệu lực ngay (R-N-14, R-N-15, R-N-16). | V0.2 chỉ có `vpbank_sharing` và `ai_explanation`; MĐ2 bổ sung khi có tính năng tín dụng (F-18, P2). `PUT consent` v0.2 không có `expected_version`; nếu cần chống ghi đè thì dùng `409 STATE_CONFLICT`. |
+| Hạng mục F-28 | Hạng mục F-28 theo quyết định 19/12/2026. | Chưa có trong hợp đồng v0.2; yêu cầu dev cập nhật theo DEV-09 (F-28). |
+
+## 6. Ánh xạ mã lỗi
+
+| Mã đặc tả cũ | Mã triển khai theo hợp đồng v0.2 | Ghi chú |
+|---|---|---|
+| 401 `UNAUTHENTICATED` | 401 `ACTOR_REQUIRED` | Thiếu hoặc không hợp lệ `X-Demo-Actor-Id` |
+| 403 `PERMISSION_DENIED` | 403 `ROLE_FORBIDDEN` | Sai vai trò hoặc không đủ quyền |
+| 403 `HARD_RULE_VIOLATION` (luật cứng 2) | 403 `DUPLICATE_APPROVER` | Cùng actor duyệt cả cấp 1 và cấp 2 |
+| 403 `HARD_RULE_VIOLATION` (luật cứng 3) | 403 `SELF_APPROVAL_FORBIDDEN` | Người nộp tự duyệt |
+| 403 `HARD_RULE_VIOLATION` (luật cứng 1, tài khoản AI gọi API ghi) | 401 `ACTOR_REQUIRED` hoặc 403 `ROLE_FORBIDDEN` | Tài khoản AI không có trong roster demo và không đủ quyền |
+| 403 `CROSS_TENANT_DENIED` | 404 `NOT_FOUND` | Không tiết lộ tài nguyên cửa hàng khác |
+| 403 `CONSENT_REQUIRED` | 403 `CONSENT_REQUIRED` hoặc 403 `CONSENT_REVOKED` | `CONSENT_REVOKED` khi đồng ý bị thu hồi trước hoặc giữa lúc gọi AI |
+| 409 `INVALID_STATE` | 409 `STATE_CONFLICT`, 409 `PROPOSAL_STALE` hoặc 409 `ORDER_IN_TRANSIT_LOCKED` | `PROPOSAL_STALE` khi sai `expected_version` hoặc đề xuất hết hiệu lực; `ORDER_IN_TRANSIT_LOCKED` khi `submit`/`draft` trên đơn `IN_TRANSIT` |
+| 422 `VALIDATION_ERROR` | 422 `VALIDATION_ERROR` | Body sai schema, thiếu `Idempotency-Key`, `reason` rỗng, consent không có trường nào, `draft_type` ngoài enum |
+| 422 `BUSINESS_RULE_VIOLATION` (đầu ra AI lệch số) | Không trả mã lỗi; thay bằng mẫu theo luật, cờ `fallback_used` | BR-18, R-N-08 |
+| 503 `AI_UNAVAILABLE` | 503 `AI_UNAVAILABLE` | AI quá thời gian, lỗi mạng hoặc response không hợp lệ |
+| 422 `BUSINESS_RULE_VIOLATION` (cấu hình nới lỏng mức sàn, chứng từ) | Chưa có trong hợp đồng v0.2 | Endpoint cấu hình là lộ trình; chờ dev bổ sung mã |
+| 409 `INVALID_STATE` (`CONSENT_VERSION_CONFLICT`) | 409 `STATE_CONFLICT` khi bổ sung kiểm phiên bản | V0.2 `PUT consent` cập nhật theo giá trị, không có `expected_version` |
+| 409 `IDEMPOTENCY_CONFLICT` | 409 `IDEMPOTENCY_CONFLICT` | Cùng `Idempotency-Key` nhưng request khác |
+
+## Lịch sử thay đổi
+
+| Ngày | Nội dung |
+|---|---|
+| Trước 19/12/2026 | Đặc tả endpoint nhóm `/auth`, `/roles`, `/accounts`, `/config`, `/consents`, `/audit-logs` theo thiết kế nghiệp vụ và bộ mã lỗi dùng chung. |
+| 19/12/2026 | Viết lại theo mã nguồn Backend và hợp đồng v0.2; đổi đường dẫn theo bảng ánh xạ; thêm trạng thái triển khai. |

@@ -99,9 +99,9 @@ Tài liệu mô tả use case và user story của module M6: xem khuyến ngh�
 
 | Mã | Điều kiện | Xử lý |
 |---|---|---|
-| A1 | Người dùng chỉ có Q1 | Xem trước được; nút gửi không hiển thị hoặc bị từ chối 403 `PERMISSION_DENIED`, `details.required = "Q5"` |
+| A1 | Người dùng chỉ có Q1 | Xem trước được; nút gửi không hiển thị hoặc bị từ chối 403 `ROLE_FORBIDDEN`, `details.required = "Q5"` |
 | A2 | Đồng ý mục đích "chia sẻ với VPBank" đang tắt | Chặn gửi, trả 403 `CONSENT_REQUIRED`, ghi nhật ký; hiển thị lý do |
-| A3 | Người gửi không có Q5 | Trả 403 `PERMISSION_DENIED`, `details.required = "Q5"` |
+| A3 | Người gửi không có Q5 | Trả 403 `ROLE_FORBIDDEN`, `details.required = "Q5"` |
 | A4 | AI L2 không phản hồi | Bản tóm tắt vẫn hiển thị số liệu CS1–CS5 và xếp hạng của luật |
 | A5 | Bản tóm tắt chứa trường ngoài danh sách cho phép | Chặn gửi, ghi nhật ký, thông báo lỗi kiểm nội dung |
 
@@ -179,7 +179,7 @@ Vai trò: RM. Nhu cầu: chỉ thấy cửa hàng được phân công và đang
 | RM phụ trách cửa hàng A và B, chỉ A đã đồng ý | Mở danh sách chọn tại SC-0 | Chỉ thấy A |
 | A thu hồi đồng ý | RM tải lại | A rời danh sách và Backend từ chối mọi yêu cầu dữ liệu của A (ca biên) |
 | A đã đồng ý | RM mở SC-1, SC-5, SC-10 | Thấy số liệu ở chế độ chỉ xem, CS1–CS5 và xếp hạng kèm lý do; không thấy dữ liệu người mua, giao dịch chi tiết, nút thao tác ghi |
-| Tài khoản RM | Gọi API ghi | Backend trả lỗi 403 `PERMISSION_DENIED` (ca lỗi) |
+| Tài khoản RM | Gọi API ghi | Backend trả lỗi 403 `ROLE_FORBIDDEN` (ca lỗi) |
 
 ### 4.3 US-RM-02 (UC-RM-02, P1)
 
@@ -204,4 +204,4 @@ F-14 không có US riêng trong nguồn BRD v1.1; tiêu chí dưới đây mô t
 | F14-2 | Cửa hàng tắt đồng ý mục đích "chia sẻ với VPBank" | Gửi bản tóm tắt | Bị chặn, trả 403 `CONSENT_REQUIRED`, ghi nhật ký (ca lỗi) |
 | F14-3 | Bản tóm tắt có trường dữ liệu cá nhân người mua, giao dịch chi tiết, điểm tín dụng hoặc đề xuất số tiền vay | Xem trước hoặc gửi | Hệ thống chặn, thông báo lỗi kiểm nội dung; API trả 422 `BUSINESS_RULE_VIOLATION` (ca biên) |
 | F14-4 | Người dùng chỉ có Q1 | Mở SC-6 | Chỉ xem trước; không gửi được |
-| F14-5 | Người dùng có Q5 nhưng không phải người gửi hợp lệ theo phiên | Gọi API gửi | Trả 403 `PERMISSION_DENIED`, ghi nhật ký |
+| F14-5 | Người dùng có Q5 nhưng không phải người gửi hợp lệ theo phiên | Gọi API gửi | Trả 403 `ROLE_FORBIDDEN`, ghi nhật ký |

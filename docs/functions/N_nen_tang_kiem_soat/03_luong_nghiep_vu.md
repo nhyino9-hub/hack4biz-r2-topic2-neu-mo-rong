@@ -8,7 +8,7 @@ Tài liệu mô tả hai luồng nghiệp vụ nền: truy cập, kiểm quyền
 flowchart TD
     A["Người dùng mở SC-0 [Người Q1–Q5]"] --> B["Backend xác thực và tạo phiên [Luật]"]
     B --> C{"Phiên hợp lệ? [Luật]"}
-    C -->|"Không"| C1["Trả 401 UNAUTHENTICATED [Luật]"]
+    C -->|"Không"| C1["Trả 401 ACTOR_REQUIRED [Luật]"]
     C -->|"Có"| D["Lấy actor_id, merchant_id, role_ids từ phiên [Luật]"]
     D --> E{"Loại vai trò? [Luật]"}
     E -->|"RM"| F["Lọc cửa hàng được phân công và đang bật đồng ý [Luật]"]

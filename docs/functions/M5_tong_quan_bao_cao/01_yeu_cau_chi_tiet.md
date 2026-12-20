@@ -72,13 +72,13 @@ File đặc tả yêu cầu nghiệp vụ module M5 (Tổng quan và báo cáo):
 - **BR:** BR-12.
 
 ### R-M5-10. Ngày đánh giá và chế độ mô phỏng
-- **Nội dung:** Bộ chọn ngày đánh giá và nhãn "Mô phỏng" nằm ở thanh trên chung, áp dụng cho mọi màn hình đọc kết quả đối soát của M5 (SC-1, SC-9, SC-10, SC-11); không màn hình nào có ô chọn mô phỏng riêng. Chế độ chuẩn chạy tại P-01 (ngày đánh giá 02/12/2026; giờ chốt 23:59:59 theo định nghĩa P-01). Ngày đánh giá hiển thị dạng ngày "02/12/2026". Chế độ mô phỏng dùng mốc khác, không ghi đè chế độ chuẩn; khi đang mô phỏng, thanh trên chung hiện nhãn "Mô phỏng" và mọi thao tác ghi bị vô hiệu, API trả `INVALID_STATE`.
+- **Nội dung:** Bộ chọn ngày đánh giá và nhãn "Mô phỏng" nằm ở thanh trên chung, áp dụng cho mọi màn hình đọc kết quả đối soát của M5 (SC-1, SC-9, SC-10, SC-11); không màn hình nào có ô chọn mô phỏng riêng. Chế độ chuẩn chạy tại P-01 (ngày đánh giá 02/12/2026; giờ chốt 23:59:59 theo định nghĩa P-01). Ngày đánh giá hiển thị dạng ngày "02/12/2026". Chế độ mô phỏng dùng mốc khác, không ghi đè chế độ chuẩn; khi đang mô phỏng, thanh trên chung hiện nhãn "Mô phỏng" và mọi thao tác ghi bị vô hiệu, API trả `STATE_CONFLICT`.
 - **Điều kiện:** Chỉ hai mốc trong MVP: T2 02/12/2026 (chế độ chuẩn) và T3 04/12/2026 (mô phỏng). Ngày đánh giá sau 03/12/2026 với ORD-02186 thì chuyển Quá hạn (mô phỏng).
 - **Tham số, bảng:** P-01, P-02.
 - **BR:** BR-01 (chỉ số), BR-02.
 
 ### R-M5-11. Quyền xem và phạm vi dữ liệu
-- **Nội dung:** Người có Q1 xem SC-1, SC-9, SC-10, SC-11. SC-1 có nút [Nạp dữ liệu] hiển thị cho tài khoản có Q2 và mở SC-8 (M1); nạp dữ liệu bị vô hiệu trong chế độ mô phỏng (API trả `INVALID_STATE`). Người có Q1 xem lịch sử nạp ở chế độ chỉ đọc. Vai trò RM chỉ xem SC-1 và SC-10 của cửa hàng được phân công và đang bật đồng ý mục đích "chia sẻ với VPBank"; thu hồi đồng ý thì cửa hàng rời phạm vi ngay. RM không thấy dữ liệu người mua. M5 không có API ghi; thiếu quyền xem trả 403 `PERMISSION_DENIED` kèm `details.required`; RM chưa phân công trả 403 `CROSS_TENANT_DENIED`; đồng ý đã tắt trả 403 `CONSENT_REQUIRED`.
+- **Nội dung:** Người có Q1 xem SC-1, SC-9, SC-10, SC-11. SC-1 có nút [Nạp dữ liệu] hiển thị cho tài khoản có Q2 và mở SC-8 (M1); nạp dữ liệu bị vô hiệu trong chế độ mô phỏng (API trả `STATE_CONFLICT`). Người có Q1 xem lịch sử nạp ở chế độ chỉ đọc. Vai trò RM chỉ xem SC-1 và SC-10 của cửa hàng được phân công và đang bật đồng ý mục đích "chia sẻ với VPBank"; thu hồi đồng ý thì cửa hàng rời phạm vi ngay. RM không thấy dữ liệu người mua. M5 không có API ghi; thiếu quyền xem trả 403 `ROLE_FORBIDDEN` kèm `details.required`; RM chưa phân công trả 404 `NOT_FOUND`; đồng ý đã tắt trả 403 `CONSENT_REQUIRED`.
 - **Điều kiện:** Phạm vi cửa hàng lấy từ phiên đăng nhập, không nhận `merchant_id` từ client. Mọi API kiểm quyền và ghi nhật ký (BR-22, BR-33).
 - **Tham số, bảng:** C1, C2.
 - **BR:** BR-01, BR-26 (N), BR-33.
@@ -132,10 +132,10 @@ Tên trường JSON cuối cùng: Cần xác nhận: đối chiếu hợp đồn
 | Ngưỡng P-10 đổi | Đổi giá trị P-10 | Xếp hạng tính lại theo giá trị mới | – |
 | AI không phản hồi | Dịch vụ AI quá hạn hoặc lỗi | Màn hình vẫn hiện số liệu luật; khối tóm tắt ghi "AI không phản hồi: số liệu của luật vẫn hiển thị" | 503 `AI_UNAVAILABLE` chỉ ở API AI |
 | AI lệch số | Số, ngày, mã trong đầu ra AI khác chỉ số | Chặn nháp tóm tắt, giữ số liệu luật | 422 `BUSINESS_RULE_VIOLATION` ở API AI |
-| Thiếu quyền xem | Tài khoản không có Q1; RM không được phân công hoặc đồng ý đã tắt | Chặn | 403 `PERMISSION_DENIED` (`details.required = "Q1"`), `CROSS_TENANT_DENIED` hoặc `CONSENT_REQUIRED` |
-| Thao tác ghi trong chế độ mô phỏng | Nạp dữ liệu khi thanh trên chung đang ở chế độ mô phỏng | Vô hiệu thao tác ghi | 409 `INVALID_STATE` |
+| Thiếu quyền xem | Tài khoản không có Q1; RM không được phân công hoặc đồng ý đã tắt | Chặn | 403 `ROLE_FORBIDDEN` (`details.required = "Q1"`), `NOT_FOUND` hoặc `CONSENT_REQUIRED` |
+| Thao tác ghi trong chế độ mô phỏng | Nạp dữ liệu khi thanh trên chung đang ở chế độ mô phỏng | Vô hiệu thao tác ghi | 409 `STATE_CONFLICT` |
 | Kỳ rỗng | Kỳ chọn không có dữ liệu | Hiển thị trạng thái rỗng, tổng bằng 0 | – |
-| Kỳ vượt phạm vi | Ngày đánh giá sai định dạng hoặc ngoài mốc | Chặn | 400 `VALIDATION_ERROR` |
+| Kỳ vượt phạm vi | Ngày đánh giá sai định dạng hoặc ngoài mốc | Chặn | 422 `VALIDATION_ERROR` |
 | Cửa hàng không tồn tại / ngoài phạm vi | `merchant_id` lấy từ phiên trỏ cửa hàng không hợp lệ | Chặn | 404 `NOT_FOUND` |
 
 ## 6. Giới hạn MVP

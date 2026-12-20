@@ -47,3 +47,4 @@ Nguồn: BRD v1.1 (docs/brd/BRD_DOSANA_v1.1.md)
 | `04_wireframe.md` | Màn hình SC-2 theo mẫu |
 | `05_so_do_tuan_tu.md` | Sơ đồ tuần tự cho luồng chạy đối soát, mô phỏng T3, xác nhận "chờ", xem dự báo |
 | `06_api.md` | Endpoint, tham số, ví dụ JSON, mã lỗi |
+| `08_chay_tu_dong_va_canh_bao.md` | F-28 chạy tự động hằng ngày và cảnh báo: luồng, quy tắc AL-00 đến AL-04, bản tin hằng ngày, dữ liệu cảnh báo, quyền, API, tiêu chí chấp nhận; F-29 máy chủ MCP chỉ đọc (lộ trình) |

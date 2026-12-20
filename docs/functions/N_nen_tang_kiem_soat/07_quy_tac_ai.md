@@ -1,5 +1,7 @@
 # N. Nền tảng và kiểm soát – 07. Bộ quy tắc AI chung (F-07)
 
+> Đối chiếu mã nguồn ngày 19/12/2026: tài liệu Prompt Engineering nộp bài là `docs/specs/PROMPT_DOC.md` (nhánh `develop`), khớp mã nguồn `ai/app/` (khung JSON `what_happened`, `why`, `next_step`; `draft_type`: `claim`, `refund`, `journal`). File này là đặc tả nghiệp vụ; chênh lệch và việc cần sửa tại `docs/review/doi_chieu_nhanh_2026-12-19.md` (DC-08, DC-09, DC-12).
+
 Tài liệu quy định bộ quy tắc AI chung của module N, áp dụng cho ba luồng cố định L1, L2, L3 của mọi module dùng AI. Nội dung gồm che dữ liệu, quyền của tài khoản dịch vụ AI, kiểm lại đầu ra bằng luật, xử lý lỗi, bộ nhớ đệm và ghi log đã che.
 
 ## 1. Ba luồng cố định
@@ -37,8 +39,8 @@ Mọi khung AI ở trạng thái lỗi hoặc quá thời gian có dòng "AI kh�
 | Loại tài khoản | `actor_type = ai_service`; không phải tài khoản người dùng |
 | Được phép | Gọi API đọc có cờ `masked_only = true`; chỉ nhận dữ liệu đã che; đọc kết quả luật, chỉ số đã tính, tài liệu VPBank còn hiệu lực |
 | Không được phép | Gọi mọi API ghi: duyệt, từ chối, gửi, hoàn tiền, chỉnh sổ, xóa nợ, khiếu nại, đóng hồ sơ, đổi cấu hình, đổi đồng ý, đổi vai trò |
-| Xử lý khi gọi API ghi | Backend trả 403 `HARD_RULE_VIOLATION`, `details.rule = 1`; ghi nhật ký kèm `actor_id`, API bị gọi, thời điểm |
-| Xử lý khi gọi API đọc dữ liệu chưa che | Backend trả 403 `PERMISSION_DENIED`, `details.reason = "UNMASKED_READ_FORBIDDEN"`; ghi nhật ký; không trả dữ liệu |
+| Xử lý khi gọi API ghi | Backend trả 403 `ROLE_FORBIDDEN` (luật cứng 1); ghi nhật ký kèm `actor_id`, API bị gọi, thời điểm |
+| Xử lý khi gọi API đọc dữ liệu chưa che | Backend trả 403 `ROLE_FORBIDDEN`, `details.reason = "UNMASKED_READ_FORBIDDEN"`; ghi nhật ký; không trả dữ liệu |
 | Danh tính trong nhật ký | `actor_type = ai_service`; không lấy danh tính người dùng thay thế |
 | Đầu ra | Chỉ là giải thích hoặc nháp; không tự động trở thành hồ sơ đã duyệt, không có đường ghi vào dữ liệu cửa hàng |
 
@@ -126,7 +128,7 @@ Mọi khung AI ở trạng thái lỗi hoặc quá thời gian có dòng "AI kh�
 | AI trả lỗi 5xx hoặc lỗi mạng | Ghi nhật ký; không chờ thêm | Số liệu luật, dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" | 503 `AI_UNAVAILABLE` |
 | AI trả JSON sai cấu trúc hoặc rỗng | Không dùng đầu ra; ghi nhật ký | Số liệu luật, dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" | 503 `AI_UNAVAILABLE`, `details.reason = "AI_INVALID_OUTPUT"` |
 | AI trả số liệu lệch | Chặn nháp | Giá trị luật | 200 kèm `rule_check = mismatch` |
-| AI gọi API ghi | Từ chối | Không áp dụng | 403 `HARD_RULE_VIOLATION`, `details.rule = 1` |
+| AI gọi API ghi | Từ chối | Không áp dụng | 403 `ROLE_FORBIDDEN` (luật cứng 1) |
 | Yêu cầu ngoài L1, L2, L3 | Từ chối trước khi gọi AI | Không áp dụng | 422 `BUSINESS_RULE_VIOLATION`, `details.reason = "AI_FLOW_NOT_ALLOWED"` |
 
 Quy tắc:
@@ -189,14 +191,14 @@ Quy tắc:
 |---|---|---|---|---|---|
 | L1 | Kết quả luật của một đơn; mã nguyên nhân; bằng chứng; dữ liệu đã che | Cả bảng giao dịch; văn bản tự do; tên, số điện thoại, email, địa chỉ đầy đủ, số tài khoản đầy đủ | Giải thích; nháp khiếu nại, hoàn tiền hoặc chỉnh sổ kèm bằng chứng; không vượt quá một đơn | Mọi số tiền, ngày, mã; độ tin cậy Cao, Vừa, Thấp | Hiện số liệu luật của đơn và dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
 | L2 | Chỉ số đã tính; kỳ; phiên bản dữ liệu | Giao dịch chi tiết; văn bản tự do; dữ liệu cá nhân | Tóm tắt đúng 3 ý; không chứa số ngoài chỉ số | Mọi số tiền, ngày, mã phải khớp chỉ số | Hiện chỉ số luật, không hiện tóm tắt; dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
-| L3 | Kết quả chấm kênh; tài liệu VPBank còn hiệu lực; phí từ Backend | Văn bản ngoài tài liệu hiệu lực; dữ liệu cá nhân; hứa hẹn ngoài tài liệu | Giải thích có trích nguồn và ngày hiệu lực; phí lấy từ Backend; phí chưa công bố ghi "Cần VPBank xác nhận" | Số tiền phí, ngày hiệu lực, mã tài liệu; nguồn trích dẫn tồn tại trong tập tài liệu | Hiện kết quả chấm kênh, không hiện tư vấn; dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
+| L3 | Kết quả chấm kênh; tài liệu VPBank còn hiệu lực; phí từ Backend | Văn bản người dùng tự gõ (R-N-07); văn bản ngoài tài liệu hiệu lực; dữ liệu cá nhân; hứa hẹn ngoài tài liệu | Giải thích có trích nguồn và ngày hiệu lực; phí lấy từ Backend; phí chưa công bố ghi "Cần VPBank xác nhận" | Số tiền phí, ngày hiệu lực, mã tài liệu; nguồn trích dẫn tồn tại trong tập tài liệu | Hiện kết quả chấm kênh, không hiện tư vấn; dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
 
 ## 9. Mã lỗi và ca kiểm thử
 
 | HTTP | Mã | Khi nào |
 |---|---|---|
-| 403 | `HARD_RULE_VIOLATION` | Tài khoản dịch vụ AI gọi API ghi; `details.rule = 1` |
-| 403 | `PERMISSION_DENIED` | Người dùng không có quyền với dữ liệu hoặc hành động; tài khoản dịch vụ AI đọc dữ liệu chưa che; `details.required` ghi quyền cần |
+| 403 | `ROLE_FORBIDDEN` | Tài khoản dịch vụ AI gọi API ghi (luật cứng 1) |
+| 403 | `ROLE_FORBIDDEN` | Người dùng không có quyền với dữ liệu hoặc hành động; tài khoản dịch vụ AI đọc dữ liệu chưa che; `details.required` ghi quyền cần |
 | 422 | `BUSINESS_RULE_VIOLATION` | Yêu cầu ngoài L1, L2, L3 (`details.reason = "AI_FLOW_NOT_ALLOWED"`) |
 | 422 | `BUSINESS_RULE_VIOLATION` | Payload còn trường dữ liệu cá nhân sau khi che (`details.reason = "MASKING_FAILED"`) |
 | 200 | `rule_check = mismatch` | Đầu ra AI lệch số tiền, ngày hoặc mã; nháp bị chặn |
@@ -208,7 +210,7 @@ Quy tắc:
 | KT-01 | Đầu ra AI của ORD-00047 ghi 100.000đ thay vì 118.460đ | Chạy kiểm luật | Chặn nháp, hiện 118.460đ, ghi `rule_check = mismatch` | KPI-06, BR-18 |
 | KT-02 | AI không phản hồi khi tóm tắt SC-9 | Mở báo cáo kỳ | Chỉ số luật vẫn hiện; dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" | KPI-06, BR-18 |
 | KT-03 | Prompt và log của L1 cho ORD-00047 | Quét bộ nhận diện dữ liệu cá nhân | 0 trường tên, số điện thoại, email, địa chỉ đầy đủ, số tài khoản đầy đủ | KPI-05, BR-30 |
-| KT-04 | Tài khoản dịch vụ AI | Gọi API duyệt hoặc gửi | Trả 403 `HARD_RULE_VIOLATION`, `details.rule = 1`, ghi nhật ký | US-08, BR-20 |
+| KT-04 | Tài khoản dịch vụ AI | Gọi API duyệt hoặc gửi | Trả 403 `ROLE_FORBIDDEN` (luật cứng 1), ghi nhật ký | US-08, BR-20 |
 | KT-05 | Kết quả L2 của MCH-018 kỳ 2026-12 đã lưu | Gọi lại cùng phiên bản dữ liệu và luật | Trả bản đệm, không gọi AI, `cached = true` | BR-18 |
 | KT-06 | Cửa hàng thu hồi đồng ý | RM tải lại SC-0 | Cửa hàng rời danh sách; kết quả AI đã lưu cho RM bị vô hiệu hóa | BR-29 |
 | KT-07 | Tên người mua viết hoa không dấu trong dữ liệu đơn | Đưa vào L1 | Tên bị thay bằng `[TÊN_NGƯỜI_MUA]` trước khi gọi AI | BR-30 |
