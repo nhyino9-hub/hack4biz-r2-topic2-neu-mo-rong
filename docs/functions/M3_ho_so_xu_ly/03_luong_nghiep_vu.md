@@ -43,7 +43,7 @@ flowchart TD
 | 2 | N2 | Luật | Tạo hồ sơ trạng thái "Phát hiện"; gán hướng xử lý theo mã nguyên nhân (D-15), hành động và số cấp mức sàn theo bảng QT; gán ngay một tài khoản phụ trách có tên theo C5 (mã nguyên nhân, kênh → vai trò → tài khoản mặc định của cửa hàng); vai trò chưa có tài khoản thì gán chủ cửa hàng; ghi nhật ký | BR-15, BR-16; R-M3-18 |
 | 3 | N3 | AI | Hồ sơ vừa mở hoặc dữ liệu nguồn của đơn đổi: hệ thống tự gọi luồng L1, không cần bấm; đầu ra gồm kết luận một dòng, nguyên nhân dễ hiểu, hành động đề xuất, mức ưu tiên, nháp. Ca mơ hồ giữ cách cũ: xếp hạng giả thuyết, không đổi mã, không tự ghép | BR-17, BR-18; R-M3-19 |
 | 4 | N4 | Luật | Kiểm lại mọi số tiền, ngày, mã trong đầu ra AI so với giá trị luật | BR-17, BR-18 |
-| 5 | N5 | Luật | Lệch thì chặn nháp, hiển thị giá trị của luật; AI không được sửa số; AI không phản hồi thì hồ sơ vẫn mở, số liệu luật vẫn hiện, người phụ trách tạo nháp thủ công | BR-17 |
+| 5 | N5 | Luật | Lệch thì chặn nháp của AI, thay bằng nháp theo mẫu của luật (`fallback_used`), hiển thị giá trị của luật; AI không được sửa số; AI không phản hồi thì hồ sơ vẫn mở, số liệu luật vẫn hiện, người phụ trách tạo nháp thủ công | BR-17 |
 | 6 | N6 | Người Q2 | Sửa nháp trước khi duyệt là tùy chọn, không bắt buộc; mỗi lần sửa đi qua kiểm lại của luật; nháp khớp thì hồ sơ chuyển thẳng "Chờ duyệt cấp 1" | BR-17, BR-15; R-M3-20 |
 | 7 | N7 | Luật | Tra ma trận C3 tại phiên bản hiện hành: số cấp, vai trò từng cấp; ghi theo phiên bản ma trận khi hồ sơ vào "Chờ duyệt"; AI không bao giờ là người duyệt và không được tính là một cấp | BR-21, BR-31 |
 | 8 | N8 | Hệ thống | Hiển thị "Chờ duyệt cấp N"; nếu không đủ người duyệt hợp lệ thì hồ sơ dừng tại đây | BR-21 |
@@ -91,7 +91,7 @@ flowchart LR
 | 3 | C | AI | Sinh kết luận một dòng, nguyên nhân tiếng Việt dễ hiểu, hành động đề xuất, mức ưu tiên và nháp khiếu nại, đòi tiền, hoàn tiền hoặc chỉnh sổ kèm bằng chứng; ca mơ hồ đưa giả thuyết xếp hạng, không đổi mã, không tự ghép; thiếu bằng chứng thì nói thiếu | BR-17, BR-18; R-M3-19 |
 | 4 | D | Luật | Đối chiếu mọi số tiền, ngày, mã trong đầu ra với giá trị luật | BR-17, BR-18 |
 | 5 | E | Luật | Khớp: lưu nháp hợp lệ và hồ sơ chuyển thẳng "Chờ duyệt cấp 1"; bỏ bước bắt buộc người có Q2 xem, sửa, lưu nháp; nháp chỉ được lưu, không được gửi | BR-17; R-M3-20 |
-| 6 | F | Luật | Lệch: chặn nháp; màn hình hiện giá trị của luật; AI không được sửa số | BR-17 |
+| 6 | F | Luật | Lệch: chặn nháp của AI, thay bằng nháp theo mẫu của luật (`fallback_used`); màn hình hiện giá trị của luật; AI không được sửa số | BR-17 |
 | 7 | G | Luật | AI không phản hồi: hồ sơ vẫn mở; API AI trả 503; số liệu luật vẫn hiển thị; nút [Tạo nháp thủ công] hiện cho người có Q2 | BR-17, BR-18; R-M3-19 |
 | 8 | H | Người Q2 | Tạo nháp thủ công (giữ cách cũ) rồi đi qua kiểm lại của luật | BR-17 |
 | 9 | I | Người Q2 | Sửa nội dung nháp do AI soạn; tùy chọn trước khi duyệt; mỗi lần sửa đi qua kiểm lại | BR-17; R-M3-20 |

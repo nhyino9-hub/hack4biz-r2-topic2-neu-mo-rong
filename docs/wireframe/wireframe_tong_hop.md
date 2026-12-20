@@ -59,7 +59,7 @@ SC-0 giữ khối đăng nhập riêng vì chưa có phiên. Các khối bố c�
 1. Mọi khung AI ở trạng thái lỗi có dòng "AI không phản hồi: số liệu của luật vẫn hiển thị".
 2. AI không có quyền ghi, không duyệt, không gửi. Mọi hành động thực thi do người có quyền thực hiện.
 3. AI không phản hồi (503 `AI_UNAVAILABLE`) thì khung AI vẫn hiện số liệu của luật; màn hình không che khối tiền, chỉ số hay dòng gốc.
-4. Đầu ra AI lệch số liệu của luật thì chặn nháp hoặc chặn nội dung AI (422 `BUSINESS_RULE_VIOLATION`), giữ số liệu luật.
+4. Đầu ra AI lệch số liệu của luật thì chặn nội dung AI và thay bằng nháp theo mẫu của luật (`fallback_used`, nhãn "Nháp theo mẫu"), giữ số liệu luật; 422 `BUSINESS_RULE_VIOLATION` chỉ dùng khi người sửa nháp nhập số lệch luật.
 5. Kết quả AI lưu theo cửa hàng, kỳ, phiên bản dữ liệu và phiên bản luật.
 
 **Quy ước chỉ xem và thiếu quyền**

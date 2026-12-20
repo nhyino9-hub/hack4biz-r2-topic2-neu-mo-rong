@@ -124,7 +124,7 @@ Biểu phí P-11 (hiệu lực 01/08/2026, chưa VAT):
 
 | Mục | Nội dung |
 |---|---|
-| Nội dung | Phương án VPBank nêu dịch vụ VPBank gần nhất, so với lựa chọn hàng đầu và điều gì làm dịch vụ tốt hơn (ví dụ tiền về tài khoản VPBank thì đọc sao kê trực tiếp và tự khớp đơn). Xếp hạng trung thực: dịch vụ VPBank đứng đầu cần cùng mức bằng chứng như dịch vụ khác; phí VPBank cao hơn thì ghi đúng; chỉ nêu "tiết kiệm phí" khi đủ biểu phí và điều kiện so sánh. |
+| Nội dung | Phương án VPBank nêu dịch vụ VPBank gần nhất, so với lựa chọn hàng đầu và điều gì làm dịch vụ tốt hơn (ví dụ tiền về tài khoản VPBank thì hệ thống đọc được sao kê hằng ngày khi cửa hàng đồng ý kết nối, GA-15, và tự khớp đơn). Xếp hạng trung thực: dịch vụ VPBank đứng đầu cần cùng mức bằng chứng như dịch vụ khác; phí VPBank cao hơn thì ghi đúng; chỉ nêu "tiết kiệm phí" khi đủ biểu phí và điều kiện so sánh. |
 | Công thức / Điều kiện | Không dùng mức 0% đã hết hạn 26/11/2026 (S-21). Không dùng phí trong dữ liệu giả lập làm phí VPBank. Phí, thời gian tiền về chưa công bố ghi "Cần VPBank xác nhận" và tiêu chí tương ứng loại khỏi phép so (GA-06). |
 | Tham số / Bảng | P-11; S-20; S-21; GA-06 |
 | BR | BR-24, BR-25 |
@@ -342,7 +342,7 @@ Mục này áp dụng BR-24 v1.1 và BR-25.
 |---|---|
 | Điều kiện hiển thị | Hiện phương án VPBank khi khuyến nghị kênh của cửa hàng nêu dịch vụ không phải của VPBank, hoặc giữ cấu hình không phải VPBank (đề bài mục 6.3) |
 | Không hiển thị | Hành động cấp đơn như khiếu nại, hoàn tiền, chỉnh sổ |
-| Nội dung khi hiển thị | Dịch vụ VPBank gần nhất; so với lựa chọn hàng đầu; điều gì làm nó tốt hơn (ví dụ tiền về tài khoản VPBank thì đọc sao kê trực tiếp và tự khớp đơn) |
+| Nội dung khi hiển thị | Dịch vụ VPBank gần nhất; so với lựa chọn hàng đầu; điều gì làm nó tốt hơn (ví dụ tiền về tài khoản VPBank thì hệ thống đọc được sao kê hằng ngày khi cửa hàng đồng ý kết nối, GA-15, và tự khớp đơn) |
 | Ghép dịch vụ | EcomPay cho thẻ, ví, QR cổng trên web; MerchantQR cho VietQR và chuyển khoản; POS, SmartPOS, SoftPOS cho thẻ tại quầy |
 | Dòng tiền COD | Gợi ý thu trước qua MerchantQR hoặc EcomPay cho đơn kênh web để giảm tỷ trọng COD; khiếu nại cấp đơn chỉ hỗ trợ bằng chứng |
 | Dòng tiền sàn | Khi khuyến nghị giữ kênh sàn, vẫn hiện EcomPay là dịch vụ VPBank gần nhất (thanh toán trực tuyến cho kênh web hoặc mạng xã hội của chính cửa hàng), so với lựa chọn hàng đầu là sàn; nêu điều kiện EcomPay tốt hơn: cửa hàng có lượng đơn tự bán ngoài sàn, phí EcomPay thấp hơn tổng hoa hồng và phí sàn trên đơn đó; ghi rõ EcomPay không thay vai trò kéo khách của sàn; phí và thời gian tiền về chưa công bố ghi "Cần VPBank xác nhận" (D-21) |
@@ -361,4 +361,4 @@ Kết luận cuối do luật chấm khi chạy trên dữ liệu; dưới đây
 ### 11.5 CASA theo loại hình
 
 - **Hộ kinh doanh:** có lý do pháp lý để gom tiền về một tài khoản đúng tên hộ, đã khai với cơ quan thuế (TT 25/2025/TT-NHNN, TT 18/2026/TT-BTC đã sửa bởi TT 50/2026/TT-BTC; S-14, S-15).
-- **Công ty:** không có quy định tương tự. Lý do chuyển tài khoản nhận tiền về VPBank là giả định thiết kế: tiền về VPBank thì hệ thống đọc sao kê trực tiếp và đối soát hằng ngày (GA-12). Cả hai cửa hàng demo đang nhận tiền ở ngân hàng khác.
+- **Công ty:** không có quy định tương tự. Lý do chuyển tài khoản nhận tiền về VPBank là giả định thiết kế: tiền về VPBank thì hệ thống đọc sao kê và đối soát hằng ngày khi cửa hàng đồng ý kết nối (GA-12, GA-15). Cả hai cửa hàng demo đang nhận tiền ở ngân hàng khác.

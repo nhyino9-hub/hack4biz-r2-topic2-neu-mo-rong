@@ -86,7 +86,7 @@ flowchart TD
 | 6 | L, M, N | Luật | Che dữ liệu người mua, bỏ văn bản tự do; quét lại, lỗi thì chặn | BR-30 |
 | 7 | O, P | Luật | Bản đệm trùng khóa cửa hàng, kỳ, phiên bản dữ liệu, phiên bản luật thì trả kết quả cũ | BR-18 |
 | 8 | Q, R | AI | Gọi đúng một trong ba luồng cố định; AI lỗi hoặc quá thời gian thì không chặn số liệu luật | BR-18, BR-20 |
-| 9 | T, U, V | Luật | Luật kiểm lại mọi số tiền, ngày, mã; lệch thì chặn nháp và hiện giá trị luật | BR-18 |
+| 9 | T, U, V | Luật | Luật kiểm lại mọi số tiền, ngày, mã; lệch thì chặn nháp của AI, thay bằng nháp theo mẫu của luật (`fallback_used`) và hiện giá trị luật | BR-18 |
 | 10 | W | Luật | Kết quả hợp lệ lưu kèm phiên bản dữ liệu và phiên bản luật | BR-18 |
 | 11 | X | Người Q3 | Hành động thực thi do người có Q3 duyệt theo ma trận C3; AI không duyệt, không gửi | BR-20, BR-21 |
 | 12 | Y, Z | Luật | Trả kết quả hoặc kết thúc; màn hình luôn có số liệu luật | BR-18 |

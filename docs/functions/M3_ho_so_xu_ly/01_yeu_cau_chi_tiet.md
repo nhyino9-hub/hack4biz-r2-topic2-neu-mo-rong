@@ -203,9 +203,9 @@ Cần xác nhận: giá trị số của P-05 và P-17 trong bảng C6 bộ mẫ
 ### R-M3-11 — Luật kiểm lại đầu ra AI và nháp người sửa
 
 - Nội dung: Luật kiểm lại mọi số tiền, ngày, mã trong đầu ra AI; mọi giá trị phải khớp giá trị luật của đơn.
-- Đầu ra AI lệch: chặn nháp, không lưu thành nháp hợp lệ, màn hình hiện giá trị của luật.
+- Đầu ra AI lệch: chặn nháp của AI, không lưu thành nháp hợp lệ; thay bằng nháp theo mẫu của luật (`fallback_used`, R-N-08), nhãn "Nháp theo mẫu"; nháp theo mẫu đạt kiểm và vào "Chờ duyệt cấp 1" như nháp AI; màn hình hiện giá trị của luật.
 - Nháp AI khớp kiểm lại: hồ sơ chuyển thẳng "Chờ duyệt cấp 1"; bỏ bước bắt buộc "người có Q2 xem, sửa, lưu nháp".
-- Người có Q2 sửa nháp trước khi duyệt là tùy chọn; mỗi lần sửa đi qua kiểm lại của luật. Sửa làm số tiền khác giá trị luật: lần lưu bị chặn; hồ sơ không chuyển "Chờ duyệt".
+- Người có Q2 sửa nháp trước khi duyệt là tùy chọn; mỗi lần sửa đi qua kiểm lại của luật. Sửa làm số tiền khác giá trị luật: lần lưu bị chặn; hồ sơ không chuyển "Chờ duyệt". Lưu hợp lệ khi hồ sơ đang "Chờ duyệt": hồ sơ nộp lại vào "Chờ duyệt cấp 1", các lượt duyệt đã có bị hủy và ghi nhật ký.
 - Nháp hợp lệ: được lưu; hệ thống tra ma trận (C3) và chuyển "Chờ duyệt cấp 1" (ST-2) kèm số cấp.
 - BR liên quan: BR-17, BR-18, BR-20; F-07; US-06, US-09; R-M3-20.
 - Cần xác nhận: danh sách trường được phép sửa trong nháp mà không bị coi là lệch số liệu (bên xác nhận: nhóm bộ luật).

@@ -240,7 +240,7 @@ User story thay đổi hoặc mới: US-07 (duyệt theo ma trận, gồm ca b�
 | L2 | Tóm tắt (báo cáo theo kỳ, sức khỏe dòng tiền, bản tóm tắt gửi VPBank) | SC-9, SC-10, SC-6 | M5 (`07_prompt.md`) |
 | L3 | Tư vấn phương án VPBank bằng RAG, có trích nguồn | SC-5 | M6 (`07_prompt.md`) |
 
-Bộ quy tắc chung F-07 (N, `07_quy_tac_ai.md`): che dữ liệu trước khi gửi AI; AI không có quyền ghi; luật kiểm lại mọi số tiền, ngày, mã trong đầu ra; lệch thì chặn nháp; AI không phản hồi thì màn hình vẫn hiện số liệu của luật; kết quả lưu theo cửa hàng, kỳ, phiên bản dữ liệu và luật.
+Bộ quy tắc chung F-07 (N, `07_quy_tac_ai.md`): che dữ liệu trước khi gửi AI; AI không có quyền ghi; luật kiểm lại mọi số tiền, ngày, mã trong đầu ra; lệch thì chặn nháp của AI, thay bằng nháp theo mẫu của luật (`fallback_used`); AI không phản hồi thì màn hình vẫn hiện số liệu của luật; kết quả lưu theo cửa hàng, kỳ, phiên bản dữ liệu và luật.
 
 AI L1 tự chạy khi hồ sơ mở và khi dữ liệu nguồn của đơn đổi; nút "Tạo lại giải thích" chỉ để sinh lại (D-22). Tài liệu Prompt Engineering nộp bài là `docs/specs/PROMPT_DOC.md` (nhánh `develop`), khớp mã nguồn `ai/app/`; các file `07_prompt.md` là đặc tả nghiệp vụ của luồng (D-30). L2 chưa có trong mã nguồn (P1).
 
