@@ -9,12 +9,18 @@ import {
   FileText,
   House,
   Settings,
+  Sparkles,
   SquareCheck,
   SquareCheckBig,
   type LucideIcon,
 } from 'lucide-react'
 import { useRevenueRepository } from '@/di/context'
-import type { Merchant, OrderSummary } from '@/domain/types'
+import {
+  isSafeUiAction,
+  navIdToScreenId,
+  screenIdToNavId,
+} from '@/domain/assistantActions'
+import type { Merchant, OrderSummary, UiAction } from '@/domain/types'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import {
   channelDisplayName,
@@ -32,6 +38,7 @@ import { AuditConsent } from './screens/AuditConsent.tsx'
 import { CashflowHealth } from './screens/CashflowHealth.tsx'
 import { ImportData } from './screens/ImportData.tsx'
 import { PeriodReport } from './screens/PeriodReport.tsx'
+import { AssistantPanel } from '@/components/AssistantPanel'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -102,6 +109,16 @@ function App() {
     nonce: number
   } | null>(null)
   const [navResetNonce, setNavResetNonce] = useState<number>(0)
+  const [assistantOpen, setAssistantOpen] = useState<boolean>(false)
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null)
+  const [orderFilterRequest, setOrderFilterRequest] = useState<{
+    channelCode?: string
+    rootCauseCode?: string
+    nonce: number
+  } | null>(null)
+  const [assistantActionNotice, setAssistantActionNotice] = useState<
+    string | null
+  >(null)
 
   const bellButtonRef = useRef<HTMLButtonElement>(null)
   const bellPopoverRef = useRef<HTMLDivElement>(null)
@@ -204,6 +221,7 @@ function App() {
 
   const handleOpenOrder = (orderId: string) => {
     setBellOpen(false)
+    setActiveOrderId(orderId)
     setOrderOpenRequest((prev) => ({
       orderId,
       nonce: (prev?.nonce ?? 0) + 1,
@@ -215,6 +233,9 @@ function App() {
     setBellOpen(false)
     if (target === 'orders') {
       setOrderOpenRequest(null)
+      setActiveOrderId(null)
+    } else {
+      setActiveOrderId(null)
     }
     if (target === activeNav && (target === 'orders' || target === 'tasks')) {
       setNavResetNonce((n) => n + 1)
@@ -226,7 +247,80 @@ function App() {
     setSelectedId(nextId)
     setShellOrders([])
     setOrderOpenRequest(null)
+    setActiveOrderId(null)
+    setOrderFilterRequest(null)
+    setAssistantActionNotice(null)
     setBellOpen(false)
+  }
+
+  const handleExecuteUiAction = (action: UiAction) => {
+    if (!isSafeUiAction(action)) return
+
+    if (action.type === 'navigate') {
+      const targetScreen = String(action.params.screen_id ?? '')
+      const targetNav = screenIdToNavId(targetScreen)
+      if (targetNav) {
+        handleNavigate(targetNav)
+        setAssistantActionNotice(`Trợ lý AI đã chuyển màn hình: ${action.label}`)
+      }
+      return
+    }
+
+    if (action.type === 'open_order') {
+      const targetOrder = String(action.params.order_id ?? '').trim()
+      if (targetOrder) {
+        handleOpenOrder(targetOrder)
+        setAssistantActionNotice(`Trợ lý AI đã mở chi tiết đơn ${targetOrder}`)
+      }
+      return
+    }
+
+    if (action.type === 'apply_filter') {
+      const channelCode =
+        typeof action.params.channel_code === 'string'
+          ? action.params.channel_code
+          : undefined
+      const rootCauseCode =
+        typeof action.params.root_cause_code === 'string'
+          ? action.params.root_cause_code
+          : undefined
+      setOrderOpenRequest(null)
+      setActiveOrderId(null)
+      setOrderFilterRequest((prev) => ({
+        channelCode,
+        rootCauseCode,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }))
+      setActiveNav('orders')
+      setAssistantActionNotice(`Trợ lý AI đã áp bộ lọc: ${action.label}`)
+      return
+    }
+
+    if (action.type === 'highlight_evidence') {
+      const targetOrder = String(action.params.order_id ?? '').trim()
+      const ids = Array.isArray(action.params.evidence_ids)
+        ? action.params.evidence_ids.map(String).join(', ')
+        : ''
+      if (targetOrder) {
+        handleOpenOrder(targetOrder)
+      }
+      setAssistantActionNotice(
+        ids
+          ? `Chứng từ AI đánh dấu cần đối chiếu: ${ids}`
+          : `Trợ lý AI đã đánh dấu chứng từ cho ${targetOrder}`,
+      )
+      return
+    }
+
+    if (action.type === 'prefill_draft') {
+      const targetOrder = String(action.params.order_id ?? '').trim()
+      if (targetOrder) {
+        handleOpenOrder(targetOrder)
+      }
+      setAssistantActionNotice(
+        `Đã chuẩn bị bản nháp cho ${targetOrder || 'đơn hiện tại'} trong bảng Hỏi AI — vui lòng kiểm tra và phê duyệt thủ công.`,
+      )
+    }
   }
 
   return (
@@ -372,6 +466,20 @@ function App() {
                   Số liệu đến 02/12/2026
                 </span>
               </span>
+
+              {/* Contextual AI Assistant Button (V2 Hỏi AI) */}
+              {selectedMerchant && (
+                <button
+                  type="button"
+                  onClick={() => setAssistantOpen((prev) => !prev)}
+                  aria-expanded={assistantOpen}
+                  aria-label="Mở Trợ lý Hỏi AI hiểu ngữ cảnh"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[12.5px] font-semibold text-white shadow-xs transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>Hỏi AI</span>
+                </button>
+              )}
 
               {/* Notifications Button */}
               <button
@@ -564,6 +672,28 @@ function App() {
 
             {selectedMerchant && (
               <>
+                {assistantActionNotice && (
+                  <Alert
+                    role="status"
+                    className="mb-3 border-surface-border bg-status-success-bg/50 print:hidden"
+                  >
+                    <Sparkles
+                      className="size-4 text-brand-dark"
+                      aria-hidden="true"
+                    />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-ink">
+                      <span>{assistantActionNotice}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setAssistantActionNotice(null)}
+                      >
+                        Ẩn
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
                 {activeNav === 'overview' && (
                   <Overview
                     key={selectedMerchant.merchant_id}
@@ -574,9 +704,12 @@ function App() {
                 )}
                 {activeNav === 'orders' && (
                   <Orders
-                    key={`${selectedMerchant.merchant_id}-${orderOpenRequest?.nonce ?? 0}-${navResetNonce}`}
+                    key={`${selectedMerchant.merchant_id}-${orderOpenRequest?.nonce ?? 0}-${orderFilterRequest?.nonce ?? 0}-${navResetNonce}`}
                     merchant={selectedMerchant}
                     initialOrderId={orderOpenRequest?.orderId}
+                    initialChannelFilter={orderFilterRequest?.channelCode}
+                    initialRootCauseFilter={orderFilterRequest?.rootCauseCode}
+                    onSelectedOrderChange={setActiveOrderId}
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
@@ -620,6 +753,21 @@ function App() {
           </main>
         </div>
       </div>
+
+      {selectedMerchant && (
+        <AssistantPanel
+          open={assistantOpen}
+          onClose={() => setAssistantOpen(false)}
+          merchant={selectedMerchant}
+          screenId={navIdToScreenId(activeNav, activeOrderId)}
+          activeOrderId={activeOrderId}
+          onExecuteUiAction={handleExecuteUiAction}
+          onOpenConsent={() => {
+            setAssistantOpen(false)
+            handleNavigate('documents')
+          }}
+        />
+      )}
     </div>
   )
 }

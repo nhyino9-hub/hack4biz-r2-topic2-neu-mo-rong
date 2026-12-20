@@ -137,10 +137,20 @@ export interface StoredConsentMap {
   ai_explanation?: boolean
 }
 
+export interface OrderExplanationHypothesis {
+  statement: string
+  evidence_ids: string[]
+  confidence: 'high' | 'medium' | 'low'
+}
+
 export interface OrderExplanation {
   whatHappened: string
   why: string
   nextStep: string
+  confidence?: 'high' | 'medium' | 'low'
+  hypotheses?: OrderExplanationHypothesis[]
+  model?: string
+  fallbackUsed?: boolean
 }
 
 export type DraftType = 'claim' | 'refund' | 'journal'
@@ -165,4 +175,130 @@ export interface VpbankSuggestionData {
   feeText: string
   settlementTimeText: string
   sourceText: string
+}
+
+export type AssistantStatus =
+  | 'answered'
+  | 'needs_clarification'
+  | 'needs_review'
+  | 'investigating'
+  | 'denied'
+
+export type UiActionType =
+  | 'navigate'
+  | 'apply_filter'
+  | 'open_order'
+  | 'highlight_evidence'
+  | 'prefill_draft'
+
+export interface UiAction {
+  type: UiActionType
+  label: string
+  params: Record<string, unknown>
+  requires_confirm: boolean
+}
+
+export interface AssistantPageContext {
+  screen_id: string
+  merchant_id: string
+  order_id?: string | null
+  as_of_date?: string | null
+  mode?: 'standard' | 'simulation'
+  filters?: Record<string, unknown>
+}
+
+export interface AssistantTargetContext {
+  screen_id?: string | null
+  order_id?: string | null
+  period_from?: string | null
+  period_to?: string | null
+  channel_code?: string | null
+  root_cause_code?: string | null
+}
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant'
+  content: string
+  merchant_id?: string | null
+  order_id?: string | null
+}
+
+export interface AssistantQueryRequest {
+  thread_id: string
+  question: string
+  page_context: AssistantPageContext
+  target_context?: AssistantTargetContext | null
+  actor_role?: 'merchant_owner' | 'accountant' | 'rm_vpbank'
+  consent_ai_granted: boolean
+  consent_vpbank_granted?: boolean
+  consent_status?: ConsentStatus
+  explicit_reinvestigate?: boolean
+  history?: AssistantTurn[]
+}
+
+export interface ProgressEvent {
+  step: string
+  stage: string
+  detail: string
+  elapsed_ms: number
+}
+
+export interface HarnessTelemetry {
+  model_turns: number
+  tool_calls: number
+  parallel_batches: number
+  compaction_count: number
+  agents_run: number
+  voting_outcome: string
+  elapsed_ms: number
+}
+
+export interface DiscrepancyProof {
+  snapshot_id: string
+  rule_version: string
+  order_id: string
+  metric_name: string
+  backend_value_vnd: number | null
+  recomputed_value_vnd: number | null
+  delta_vnd: number | null
+  reproducible_sql: string
+  evidence_ids: string[]
+  verified_by_code: boolean
+  note: string
+}
+
+export interface InvestigationReport {
+  investigation_id: string
+  snapshot_id: string
+  rule_version: string
+  as_of_date: string
+  order_id: string | null
+  status: 'confirmed' | 'discrepancy_found' | 'needs_review'
+  consensus_ratio: string
+  summary: string
+  proofs: DiscrepancyProof[]
+  evidence_refs: string[]
+  missing_evidence: string[]
+  recommended_next_step: string
+  progress_events: ProgressEvent[]
+  telemetry: HarnessTelemetry
+}
+
+export interface AssistantQueryResponse {
+  thread_id: string
+  status: AssistantStatus
+  answer: string
+  facts: Record<string, unknown>
+  filters_used: Record<string, unknown>
+  evidence_refs: string[]
+  ui_actions: UiAction[]
+  data_version: Record<string, string>
+  investigation_id: string | null
+  investigation_report: InvestigationReport | null
+  progress_events: ProgressEvent[]
+  telemetry: HarnessTelemetry
+  advisory_only: boolean
+  disclaimer: string
+  model: string
+  fallback_used: boolean
 }

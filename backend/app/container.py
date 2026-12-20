@@ -9,14 +9,17 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 
+from app.application.ai_bridge_service import AiBridgeService
 from app.application.pipeline_service import ReconciliationPipelineService
 from app.application.ports import (
+    AiAdvisorPort,
     DatasetSource,
     MerchantReadRepository,
     ReconciliationWriter,
 )
 from app.application.query_service import MerchantQueryService
 from app.config import Config
+from app.infrastructure.ai_client import HttpAiClientAdapter
 from app.ingest.loader import DatasetLoader
 from app.persistence.queries import ReadQueries
 from app.persistence.store import ReconciliationStore
@@ -34,6 +37,7 @@ class AppContainer:
     read_repository: MerchantReadRepository | None = None
     dataset_source: DatasetSource | None = None
     writer: ReconciliationWriter | None = None
+    ai_advisor: AiAdvisorPort | None = None
 
     def get_read_repository(self) -> MerchantReadRepository:
         if self.read_repository is not None:
@@ -42,6 +46,21 @@ class AppContainer:
 
     def get_query_service(self) -> MerchantQueryService:
         return MerchantQueryService(repository=self.get_read_repository())
+
+    def get_ai_advisor(self) -> AiAdvisorPort:
+        if self.ai_advisor is not None:
+            return self.ai_advisor
+        return HttpAiClientAdapter(
+            base_url=self.config.ai_url,
+            internal_api_key=self.config.ai_internal_key,
+            timeout_seconds=self.config.ai_http_timeout_seconds,
+        )
+
+    def get_ai_bridge_service(self) -> AiBridgeService:
+        return AiBridgeService(
+            repository=self.get_read_repository(),
+            ai_advisor=self.get_ai_advisor(),
+        )
 
     def get_dataset_source(self) -> DatasetSource:
         if self.dataset_source is not None:
@@ -68,6 +87,7 @@ def build_container(
     read_repository: MerchantReadRepository | None = None,
     dataset_source: DatasetSource | None = None,
     writer: ReconciliationWriter | None = None,
+    ai_advisor: AiAdvisorPort | None = None,
 ) -> AppContainer:
     resolved_config = config if config is not None else Config.from_env()
     return AppContainer(
@@ -75,4 +95,5 @@ def build_container(
         read_repository=read_repository,
         dataset_source=dataset_source,
         writer=writer,
+        ai_advisor=ai_advisor,
     )

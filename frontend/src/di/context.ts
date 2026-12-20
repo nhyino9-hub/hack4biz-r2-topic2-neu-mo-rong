@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type {
   AiAdvisorService,
+  AssistantService,
   ConsentStorage,
   RevenueRepository,
 } from '../application/ports.ts'
@@ -20,6 +21,10 @@ export function useRevenueRepository(): RevenueRepository {
 
 export function useAiAdvisor(): AiAdvisorService {
   return useAppServices().aiAdvisor
+}
+
+export function useAssistantService(): AssistantService {
+  return useAppServices().assistantService
 }
 
 export function useConsentStorage(): ConsentStorage {

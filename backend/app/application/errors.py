@@ -17,3 +17,19 @@ class ResourceNotFoundError(ApplicationError):
 
 class DatasetError(ApplicationError):
     """Raised when a source dataset cannot be loaded or fails blocking validation."""
+
+
+class AiConsentDeniedError(ApplicationError):
+    """Raised when AI consent gate denies access (HTTP 403)."""
+
+
+class AiDraftLockedError(ApplicationError):
+    """Raised when a draft or action is hard-locked (e.g. IN_TRANSIT / NONE, HTTP 409)."""
+
+
+class AiServiceUnavailableError(ApplicationError):
+    """Raised when the internal AI service is unreachable or returns 5xx (HTTP 503)."""
+
+
+class AiServiceTimeoutError(ApplicationError):
+    """Raised when the internal AI service exceeds the 65s bridge timeout (HTTP 504)."""

@@ -61,12 +61,18 @@ const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
 interface OrdersProps {
   merchant: Merchant
   initialOrderId?: string
+  initialChannelFilter?: string
+  initialRootCauseFilter?: string
+  onSelectedOrderChange?: (orderId: string | null) => void
   onOpenConsent?: () => void
 }
 
 export function Orders({
   merchant,
   initialOrderId,
+  initialChannelFilter,
+  initialRootCauseFilter,
+  onSelectedOrderChange,
   onOpenConsent,
 }: OrdersProps) {
   const revenueRepo = useRevenueRepository()
@@ -77,13 +83,21 @@ export function Orders({
   const [retryCount, setRetryCount] = useState<number>(0)
 
   const [searchQuery, setSearchQuery] = useState<string>('')
-  const [channelFilter, setChannelFilter] = useState<string>('')
-  const [rootCauseFilter, setRootCauseFilter] = useState<string>('')
+  const [channelFilter, setChannelFilter] = useState<string>(
+    initialChannelFilter ?? '',
+  )
+  const [rootCauseFilter, setRootCauseFilter] = useState<string>(
+    initialRootCauseFilter ?? '',
+  )
   const [approvalStatusFilter, setApprovalStatusFilter] = useState<string>('')
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
     initialOrderId ?? null,
   )
   const lastOpenedOrderIdRef = useRef<string | null>(initialOrderId ?? null)
+
+  useEffect(() => {
+    onSelectedOrderChange?.(selectedOrderId)
+  }, [selectedOrderId, onSelectedOrderChange])
 
   useEffect(() => {
     const controller = new AbortController()

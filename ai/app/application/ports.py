@@ -1,4 +1,4 @@
-"""Application ports for external LLM providers and local RAG retrieval (AD-1, AD-5, AD-6)."""
+"""Application ports for LLM providers, local RAG, and V2 pluggable Agent Harness (AD-1, AD-5, AD-6)."""
 
 from __future__ import annotations
 
@@ -6,16 +6,24 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from app.domain.models import (
+    CaseLifecycleStats,
+    ChannelEvaluationInput,
     ChoiceResult,
+    DiscrepancyProof,
+    InvestigationReport,
     KnowledgeChunk,
     KnowledgeShelf,
     NoulResult,
+    OrderContext,
+    PeriodOverviewMetrics,
+    SandboxQueryResult,
     ScoreResult,
+    SnapshotData,
 )
 
 
 class LlmProviderPort(Protocol):
-    """Legacy Story 1 text-generation port (retained through Story 1.1; migrated in Story 1.2)."""
+    """Legacy Story 1 text-generation port (retained for backward compatibility)."""
 
     def generate_text(self, prompt: str) -> str: ...
 
@@ -86,3 +94,93 @@ class KnowledgeRetrieverPort(Protocol):
         query: str = "",
         top_k: int = 4,
     ) -> list[KnowledgeChunk]: ...
+
+
+# --- V2 Pluggable Ports (Local-First -> HTTP Backend / Codex CLI Swappable via container.py) ---
+
+
+class ToolGatewayPort(Protocol):
+    """Read-only business data & snapshot gateway (LocalDatasetToolAdapter now -> HTTP Backend later)."""
+
+    def get_order_context(
+        self,
+        merchant_id: str,
+        order_id: str,
+    ) -> OrderContext | None: ...
+
+    def get_period_metrics(
+        self,
+        merchant_id: str,
+        *,
+        period_from: str | None = None,
+        period_to: str | None = None,
+        channel_code: str | None = None,
+    ) -> PeriodOverviewMetrics | None: ...
+
+    def get_case_stats(
+        self,
+        merchant_id: str,
+        *,
+        period_from: str,
+        period_to: str,
+        channel_code: str | None = None,
+        root_cause_code: str | None = None,
+        owner_team: str | None = None,
+        mode: str = "standard",
+    ) -> CaseLifecycleStats: ...
+
+    def get_approval_status(
+        self,
+        merchant_id: str,
+        order_id: str,
+    ) -> dict[str, Any] | None: ...
+
+    def get_channel_evaluations(
+        self,
+        merchant_id: str,
+    ) -> list[ChannelEvaluationInput]: ...
+
+    def get_rm_portfolio_summary(
+        self,
+        authorized_merchant_ids: Sequence[str],
+    ) -> list[dict[str, Any]]: ...
+
+    def create_snapshot(
+        self,
+        merchant_id: str,
+        *,
+        order_id: str | None = None,
+        as_of_date: str | None = None,
+    ) -> SnapshotData | None: ...
+
+
+class SandboxRunnerPort(Protocol):
+    """Read-only isolated calculation sandbox (SQLite :memory: now -> DuckDB/Container later)."""
+
+    def execute_readonly_sql(
+        self,
+        snapshot: SnapshotData,
+        sql: str,
+        *,
+        max_rows: int = 200,
+    ) -> SandboxQueryResult: ...
+
+    def verify_shadow_ledger(
+        self,
+        snapshot: SnapshotData,
+        order_id: str,
+    ) -> list[DiscrepancyProof]: ...
+
+
+class InvestigationRuntimePort(Protocol):
+    """Pluggable Agent Harness runtime (PythonAgentHarnessRuntime now -> CodexCliAdapter later)."""
+
+    def investigate(
+        self,
+        *,
+        merchant_id: str,
+        order_id: str | None,
+        question: str,
+        as_of_date: str | None = None,
+        timeout_seconds: float = 20.0,
+    ) -> InvestigationReport: ...

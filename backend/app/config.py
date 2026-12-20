@@ -15,6 +15,43 @@ RULE_VERSION = "b1-1"
 
 DEFAULT_AS_OF = "2026-12-02"
 DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
+DEFAULT_AI_URL = "http://127.0.0.1:8001"
+DEFAULT_AI_HTTP_TIMEOUT_SECONDS = 65
+
+
+def _load_root_dotenv() -> dict[str, str]:
+    env_path = BACKEND_DIR.parent / ".env"
+    if not env_path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in env_path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        k, v = line.split("=", 1)
+        val = v.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        values[k.strip()] = val
+    return values
+
+
+def _env_or_dotenv(name: str, default: str) -> str:
+    raw = os.environ.get(name)
+    if raw is not None and raw.strip():
+        return raw.strip()
+    dotenv_val = _load_root_dotenv().get(name, "").strip()
+    return dotenv_val or default
+
+
+def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
+    raw = _env_or_dotenv(name, str(default))
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
 
 
 def load_timezone(name: str) -> tzinfo:
@@ -60,6 +97,9 @@ class Config:
     timezone: tzinfo
     contract_version: str = CONTRACT_VERSION
     rule_version: str = RULE_VERSION
+    ai_url: str = DEFAULT_AI_URL
+    ai_internal_key: str = ""
+    ai_http_timeout_seconds: int = DEFAULT_AI_HTTP_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -68,6 +108,11 @@ class Config:
             output_db=_env_path("B1_OUTPUT_DB", DEFAULT_OUTPUT_DB),
             as_of_date=_env_date("B1_AS_OF_DATE", DEFAULT_AS_OF),
             timezone=load_timezone(_env_str("B1_TIMEZONE", DEFAULT_TIMEZONE)),
+            ai_url=_env_or_dotenv("AI_URL", DEFAULT_AI_URL),
+            ai_internal_key=_env_or_dotenv("AI_INTERNAL_KEY", ""),
+            ai_http_timeout_seconds=_env_int(
+                "AI_HTTP_TIMEOUT_SECONDS", DEFAULT_AI_HTTP_TIMEOUT_SECONDS, minimum=5
+            ),
         )
 
     @property

@@ -5,12 +5,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import router
-from app.application.errors import ResourceNotFoundError, StorageUnavailableError
+from app.application.errors import (
+    AiConsentDeniedError,
+    AiDraftLockedError,
+    AiServiceTimeoutError,
+    AiServiceUnavailableError,
+    ResourceNotFoundError,
+    StorageUnavailableError,
+)
 from app.config import cors_origins_from_env
 from app.container import AppContainer
 
 TITLE = "B1 Merchant Revenue Assurance Reconciliation"
-VERSION = "0.1"
+VERSION = "0.2"
 
 
 def create_app(container: AppContainer | None = None) -> FastAPI:
@@ -27,10 +34,34 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
+    @app.exception_handler(AiConsentDeniedError)
+    def _handle_ai_consent_denied(
+        _request: Request, exc: AiConsentDeniedError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": str(exc)})
+
+    @app.exception_handler(AiDraftLockedError)
+    def _handle_ai_draft_locked(
+        _request: Request, exc: AiDraftLockedError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+    @app.exception_handler(AiServiceUnavailableError)
+    def _handle_ai_unavailable(
+        _request: Request, exc: AiServiceUnavailableError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(AiServiceTimeoutError)
+    def _handle_ai_timeout(
+        _request: Request, exc: AiServiceTimeoutError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=504, content={"detail": str(exc)})
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins_from_env(),
-        allow_methods=["GET"],
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
     )
     app.include_router(router)

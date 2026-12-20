@@ -1,4 +1,6 @@
 import type {
+  AssistantQueryRequest,
+  AssistantQueryResponse,
   AuditLogEntry,
   ConsentState,
   DraftOption,
@@ -55,4 +57,12 @@ export interface ConsentStorage {
     apiConsent: MerchantConsent | null,
   ): ConsentState
   subscribe(merchantId: string, onChange: () => void): () => void
+}
+
+export interface AssistantService {
+  isLiveMode(): boolean
+  query(
+    request: AssistantQueryRequest,
+    signal?: AbortSignal,
+  ): Promise<AssistantQueryResponse>
 }

@@ -1,0 +1,80 @@
+[
+  {
+    "doc_id": "PB-COD-001",
+    "shelf": "reconciliation_playbook",
+    "source_name": "DOSANA Reconciliation Playbook v1.1",
+    "effective_date": "2026-12-01",
+    "content": "COD_NOT_REMITTED / COD_SHORT_REMIT: Hãng vận chuyển đã thu hộ COD nhưng quá hạn đối soát chưa chuyển tiền hoặc chuyển thiếu. Lập đề xuất khiếu nại (claim) kèm mã vận đơn, mã thanh toán và ngày hẹn quyết toán. Duyệt 1 cấp nếu <= 1.000.000 ₫ và không sửa sổ; duyệt 2 cấp độc lập nếu > 1.000.000 ₫.",
+    "unpublished_notes": [],
+    "scope_constraints": ["Áp dụng sau khi đã quá hạn quyết toán; không khiếu nại khi IN_TRANSIT."],
+    "metadata": {
+      "root_cause_codes": ["COD_NOT_REMITTED", "COD_SHORT_REMIT", "COD_FEE_VARIANCE"],
+      "draft_types": ["claim", "journal"]
+    }
+  },
+  {
+    "doc_id": "PB-REFUND-002",
+    "shelf": "reconciliation_playbook",
+    "source_name": "DOSANA Reconciliation Playbook v1.1",
+    "effective_date": "2026-12-01",
+    "content": "DUPLICATE_CAPTURE / CANCEL_NOT_REFUNDED / OVERPAID: Cửa hàng đang giữ thừa tiền của khách (open_exposure_vnd < 0) — luôn là Ưu tiên #1. Khi soạn nháp hoàn tiền (refund), bắt buộc tách bạch rõ (a) số tiền cần hoàn/void cho khách theo giao dịch gốc (customer_payable_vnd) và (b) chênh lệch ròng cửa hàng giữ thừa sau phí cổng (abs(open_exposure_vnd)) cùng khoản phí xử lý đối soát riêng. Bắt buộc duyệt 2 cấp độc lập nếu sửa sổ kế toán hoặc > 1.000.000 ₫.",
+    "unpublished_notes": [],
+    "scope_constraints": ["Ưu tiên #1 tiền của khách hàng; không tự động hoàn tiền."],
+    "metadata": {
+      "root_cause_codes": ["DUPLICATE_CAPTURE", "CANCEL_NOT_REFUNDED", "CUSTOMER_OVERPAID", "REFUND_NOT_ISSUED"],
+      "draft_types": ["refund", "journal"]
+    }
+  },
+  {
+    "doc_id": "PB-FEE-003",
+    "shelf": "reconciliation_playbook",
+    "source_name": "DOSANA Reconciliation Playbook v1.1",
+    "effective_date": "2026-12-01",
+    "content": "FEE_VARIANCE / COMMISSION_VARIANCE / RAIL_ASSUMPTION: Phí thực thu từ cổng thanh toán hoặc sàn chênh lệch so với hợp đồng hiệu lực. Nếu thiếu xác nhận tuyến thẻ (nội địa vs quốc tế) và rail_assumption=true, phải nêu rõ giả định tuyến đang dùng, ghi 'Chưa xác định theo hợp đồng' khi contractual_net_vnd=null và đề xuất xác minh chứng từ nhà cung cấp trước khi khiếu nại chính thức.",
+    "unpublished_notes": ["Cần chứng từ xác nhận tuyến thẻ thực tế từ cổng thanh toán nếu hợp đồng có nhiều biểu phí."],
+    "scope_constraints": ["Không khẳng định chắc chắn tuyến thẻ khi thiếu chứng từ."],
+    "metadata": {
+      "root_cause_codes": ["FEE_VARIANCE", "COMMISSION_VARIANCE", "CARD_FEE_VARIANCE", "WITHHOLDING_VARIANCE"],
+      "draft_types": ["claim", "journal"]
+    }
+  },
+  {
+    "doc_id": "PB-SETTLEMENT-004",
+    "shelf": "reconciliation_playbook",
+    "source_name": "DOSANA Reconciliation Playbook v1.1",
+    "effective_date": "2026-12-01",
+    "content": "SETTLEMENT_MISSING / SETTLEMENT_SHORT / PLATFORM_PAYOUT_DELAYED / BANK_CREDIT_MISSING: Đã có giao dịch thu thành công hoặc đối soát sàn nhưng sao kê ngân hàng chưa ghi có đủ sau hạn quyết toán. Đối chiếu mã lô settlement, sao kê ngân hàng và lập khiếu nại kèm danh sách mã chứng từ (record_id). Yêu cầu 2 người duyệt độc lập nếu khoản thiếu > 1.000.000 ₫.",
+    "unpublished_notes": [],
+    "scope_constraints": ["Kiểm tra ngày nghỉ lễ và ngày đánh giá as_of_date trước khi kết luận quá hạn."],
+    "metadata": {
+      "root_cause_codes": ["SETTLEMENT_MISSING", "SETTLEMENT_SHORT", "PLATFORM_PAYOUT_DELAYED", "BANK_CREDIT_MISSING", "PAYOUT_OVERDUE"],
+      "draft_types": ["claim"]
+    }
+  },
+  {
+    "doc_id": "PB-INVESTIGATE-005",
+    "shelf": "reconciliation_playbook",
+    "source_name": "DOSANA Reconciliation Playbook v1.1",
+    "effective_date": "2026-12-01",
+    "content": "TRANSFER_UNMATCHED / UNATTRIBUTED_BANK_CREDIT / ORDER_STATUS_CONFLICT / MISSING_EVIDENCE: Ca mơ hồ cần điều tra bằng chứng hoặc ghi nhận bút toán sau khi xác minh. Liệt kê giả thuyết gắn đúng evidence_ids có thật; nếu thiếu chứng từ thiết yếu thì trả trạng thái cần xem xét (needs_review) và nêu rõ chứng từ cần bổ sung.",
+    "unpublished_notes": [],
+    "scope_constraints": ["Không bịa record_id; chỉ gán chứng từ tồn tại trong snapshot."],
+    "metadata": {
+      "root_cause_codes": ["TRANSFER_UNMATCHED", "UNATTRIBUTED_BANK_CREDIT", "ORDER_STATUS_CONFLICT", "MISSING_EVIDENCE", "GL_MISMATCH"],
+      "draft_types": ["journal"]
+    }
+  },
+  {
+    "doc_id": "PB-APPROVAL-006",
+    "shelf": "reconciliation_playbook",
+    "source_name": "DOSANA Governance & Maker-Checker Matrix",
+    "effective_date": "2026-12-01",
+    "content": "Quy tắc phê duyệt DOSANA: Duyệt 2 cấp độc lập bắt buộc khi abs(open_exposure_vnd) > 1.000.000 ₫ HOẶC changes_books = true (mọi bút toán journal). Người lập (maker) không tự duyệt; người duyệt cấp 2 phải khác người duyệt cấp 1. Đơn IN_TRANSIT và NONE không phát sinh hồ sơ khiếu nại hay duyệt.",
+    "unpublished_notes": [],
+    "scope_constraints": ["Advisory-only; đóng hồ sơ chỉ sau khi có chứng từ xác nhận."],
+    "metadata": {
+      "root_cause_codes": ["ALL"],
+      "draft_types": ["claim", "refund", "journal"]
+    }
+  }
+]
