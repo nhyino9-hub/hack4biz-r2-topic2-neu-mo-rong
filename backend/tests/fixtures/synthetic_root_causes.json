@@ -1,0 +1,137 @@
+{
+  "notes": "Synthetic snapshots, one per root-cause code, to prove the decision table can select every code. Not derived from engine output.",
+  "cases": [
+    {
+      "id": "SYN-NONE",
+      "root_cause_code": "NONE",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-NONE", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success"}
+    },
+    {
+      "id": "SYN-IN-TRANSIT",
+      "root_cause_code": "IN_TRANSIT",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-IN-TRANSIT", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 0, "expected_payout_date": "2026-12-01", "overdue": false, "captured": true, "capture_source": "payment_success"}
+    },
+    {
+      "id": "SYN-FEE-NOT-ACCRUED",
+      "root_cause_code": "FEE_NOT_ACCRUED",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-FEE-NOT-ACCRUED", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "fee_not_accrued_vnd": 500}
+    },
+    {
+      "id": "SYN-FEE-OVERCHARGE",
+      "root_cause_code": "FEE_OVERCHARGE",
+      "exposure_vnd": 3000,
+      "snapshot": {"order_id": "SYN-FEE-OVERCHARGE", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 97000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "fee_overcharge_vnd": 3000}
+    },
+    {
+      "id": "SYN-STALE-FEE",
+      "root_cause_code": "STALE_FEE_SCHEDULE",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-STALE-FEE", "merchant_id": "MCH-X", "provider_code": "MOMO", "method_code": "EWALLET", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-10-20", "overdue": false, "captured": true, "capture_source": "payment_success", "stale_fee_schedule_vnd": 400}
+    },
+    {
+      "id": "SYN-SETTLEMENT-LATE",
+      "root_cause_code": "SETTLEMENT_LATE",
+      "exposure_vnd": 100000,
+      "snapshot": {"order_id": "SYN-SETTLEMENT-LATE", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 0, "expected_payout_date": "2026-09-10", "overdue": true, "captured": true, "capture_source": "payment_success", "settlement_late": true}
+    },
+    {
+      "id": "SYN-REFUND-NOT-SYNCED",
+      "root_cause_code": "REFUND_NOT_SYNCED",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-REFUND-NOT-SYNCED", "merchant_id": "MCH-X", "provider_code": "MOMO", "method_code": "EWALLET", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": -500, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "refunded_completed": true, "refund_not_synced": true}
+    },
+    {
+      "id": "SYN-COD-NOT-REMITTED",
+      "root_cause_code": "COD_NOT_REMITTED",
+      "exposure_vnd": 100000,
+      "snapshot": {"order_id": "SYN-COD-NOT-REMITTED", "merchant_id": "MCH-X", "provider_code": "JNT", "method_code": "COD", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 0, "expected_payout_date": "2026-09-10", "overdue": true, "captured": true, "capture_source": "cod_collected", "cod_not_remitted": true}
+    },
+    {
+      "id": "SYN-TRANSFER-UNMATCHED",
+      "root_cause_code": "TRANSFER_UNMATCHED",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-TRANSFER-UNMATCHED", "merchant_id": "MCH-X", "provider_code": "BANK_TRANSFER", "method_code": "TRANSFER", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "transfer_unmatched": true}
+    },
+    {
+      "id": "SYN-DUPLICATE-CAPTURE",
+      "root_cause_code": "DUPLICATE_CAPTURE",
+      "exposure_vnd": -100000,
+      "snapshot": {"order_id": "SYN-DUPLICATE-CAPTURE", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 200000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "duplicate_capture": true}
+    },
+    {
+      "id": "SYN-PARTIAL-PAYMENT",
+      "root_cause_code": "PARTIAL_PAYMENT",
+      "exposure_vnd": 20000,
+      "snapshot": {"order_id": "SYN-PARTIAL-PAYMENT", "merchant_id": "MCH-X", "provider_code": "VIETQR", "method_code": "VIETQR", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 80000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "partial_missing_vnd": 20000}
+    },
+    {
+      "id": "SYN-PLATFORM-SUBSIDY-MISSING",
+      "root_cause_code": "PLATFORM_SUBSIDY_MISSING",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-PLATFORM-SUBSIDY-MISSING", "merchant_id": "MCH-X", "provider_code": "SHOPEE", "method_code": "ESCROW", "customer_payable_vnd": 70000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "platform_subsidy_missing_vnd": 30000}
+    },
+    {
+      "id": "SYN-COMMISSION-NOT-ACCRUED",
+      "root_cause_code": "COMMISSION_NOT_ACCRUED",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-COMMISSION-NOT-ACCRUED", "merchant_id": "MCH-X", "provider_code": "SHOPEEFOOD", "method_code": "ESCROW", "customer_payable_vnd": 90000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "commission_not_accrued_vnd": 10000}
+    },
+    {
+      "id": "SYN-PROVIDER-HOLD",
+      "root_cause_code": "PROVIDER_HOLD",
+      "exposure_vnd": 100000,
+      "snapshot": {"order_id": "SYN-PROVIDER-HOLD", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 0, "expected_payout_date": "2026-09-10", "overdue": true, "captured": false, "capture_source": "none", "provider_hold": true}
+    },
+    {
+      "id": "SYN-SHIPPING-OMITTED",
+      "root_cause_code": "SHIPPING_OMITTED",
+      "exposure_vnd": 20000,
+      "snapshot": {"order_id": "SYN-SHIPPING-OMITTED", "merchant_id": "MCH-X", "provider_code": "VNPAY", "method_code": "QR_GATEWAY", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 80000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "shipping_omitted_vnd": 20000}
+    },
+    {
+      "id": "SYN-CHARGEBACK",
+      "root_cause_code": "CHARGEBACK",
+      "exposure_vnd": 15000,
+      "snapshot": {"order_id": "SYN-CHARGEBACK", "merchant_id": "MCH-X", "provider_code": "ONEPAY", "method_code": "CARD", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": -15000, "expected_payout_date": "2026-09-10", "overdue": true, "captured": true, "capture_source": "payment_success", "chargeback_vnd": 15000}
+    },
+    {
+      "id": "SYN-CANCEL-NOT-REFUNDED",
+      "root_cause_code": "CANCEL_NOT_REFUNDED",
+      "exposure_vnd": -100000,
+      "snapshot": {"order_id": "SYN-CANCEL-NOT-REFUNDED", "merchant_id": "MCH-X", "provider_code": "MOMO", "method_code": "EWALLET", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "cancelled": true, "refunded_completed": false}
+    },
+    {
+      "id": "SYN-ORDER-MAPPING-ERROR",
+      "root_cause_code": "ORDER_MAPPING_ERROR",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-ORDER-MAPPING-ERROR", "merchant_id": "MCH-X", "provider_code": "VIETQR", "method_code": "VIETQR", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 0, "expected_payout_date": "2026-09-15", "overdue": false, "captured": false, "capture_source": "none", "mapping_error": true}
+    },
+    {
+      "id": "SYN-FALSE-PAYMENT-SUCCESS",
+      "root_cause_code": "FALSE_PAYMENT_SUCCESS",
+      "exposure_vnd": 120000,
+      "snapshot": {"order_id": "SYN-FALSE-PAYMENT-SUCCESS", "merchant_id": "MCH-X", "provider_code": "MOMO", "method_code": "EWALLET", "customer_payable_vnd": 120000, "expected_net_vnd": 100000, "actual_net_vnd": 0, "expected_payout_date": null, "overdue": false, "captured": false, "capture_source": "none", "false_payment_success": true}
+    },
+    {
+      "id": "SYN-CASH-DRAWER-SHORT",
+      "root_cause_code": "CASH_DRAWER_SHORT",
+      "exposure_vnd": 5000,
+      "snapshot": {"order_id": "SYN-CASH-DRAWER-SHORT", "merchant_id": "MCH-X", "provider_code": "CASH", "method_code": "CASH", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 0, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "cash_drawer_short_vnd": 5000}
+    },
+    {
+      "id": "SYN-WITHHOLDING-NOT-ACCRUED",
+      "root_cause_code": "WITHHOLDING_NOT_ACCRUED",
+      "exposure_vnd": 0,
+      "snapshot": {"order_id": "SYN-WITHHOLDING-NOT-ACCRUED", "merchant_id": "MCH-X", "provider_code": "LAZADA", "method_code": "ESCROW", "customer_payable_vnd": 90000, "expected_net_vnd": 100000, "actual_net_vnd": 100000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "withholding_not_accrued_vnd": 3000}
+    },
+    {
+      "id": "SYN-PAYOUT-NETTING",
+      "root_cause_code": "PAYOUT_NETTING",
+      "exposure_vnd": 4000,
+      "snapshot": {"order_id": "SYN-PAYOUT-NETTING", "merchant_id": "MCH-X", "provider_code": "LAZADA", "method_code": "ESCROW", "customer_payable_vnd": 100000, "expected_net_vnd": 100000, "actual_net_vnd": 96000, "expected_payout_date": "2026-09-15", "overdue": false, "captured": true, "capture_source": "payment_success", "payout_netting_vnd": 4000}
+    }
+  ]
+}

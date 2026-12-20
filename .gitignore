@@ -4,3 +4,30 @@ Hg/
 # Chỉ lưu PDF bàn giao trong thư mục slides
 /docs/slides/*
 !/docs/slides/workshop_mentor.pdf
+
+node_modules
+dist
+.env
+.env.*
+!.env.example
+*.log
+*.mp4
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.agent-out/
+backend/data/
+backend/.local/
+backend/reports/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# Công cụ AI / BMAD dùng cục bộ
+.agents/
+_bmad/
+_bmad-output/
+

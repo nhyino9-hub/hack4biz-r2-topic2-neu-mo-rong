@@ -19,6 +19,7 @@ AI Merchant Revenue Assurance Agent (DOSANA) · Hack4Biz 2026 Vòng 2 · Chủ �
 | [functions/](functions/) | Đặc tả 7 module M1–M6 và N: yêu cầu, use case, luồng, wireframe, sơ đồ tuần tự, API theo code, prompt |
 | [wireframe/](wireframe/00_kien_truc_thong_tin.md) | Kiến trúc thông tin, wireframe tổng hợp, giao diện HTML 14 màn hình và ảnh chụp |
 | [overview/](overview/README.md) | Tài liệu tổng quan; API một trang: [05_api_mot_trang.md](overview/05_api_mot_trang.md) |
+| [specs/](specs/API_SPEC.md) | Đặc tả kỹ thuật của đội Dev: [API Spec và khung JSON](specs/API_SPEC.md), [Sequence Diagram (#06)](specs/SEQUENCE_DIAGRAM.md) ([diễn giải bằng lời](specs/SEQUENCE_DIAGRAM_GIAI_THICH.md)), [Prompt Doc](specs/PROMPT_DOC.md) |
 | [review/](review/) | Đánh giá mô hình tài chính 2.0 và mô hình v2.2, đối chiếu tài liệu với code, kế hoạch đội, đề xuất mục Testing cho README |
 | [research/](research/README.md) | Hồ sơ nghiên cứu nền (00–08), kiểm chứng nguồn, phản biện |
 | [de-bai/](de-bai/DE_BAI_V2_tieng_viet.md) | Đề bài vòng 2 (bản tiếng Việt) |
@@ -29,8 +30,9 @@ AI Merchant Revenue Assurance Agent (DOSANA) · Hack4Biz 2026 Vòng 2 · Chủ �
 | Sản phẩm | Tài liệu |
 |---|---|
 | Mô hình tài chính | BRD mục 13 và Phụ lục B; [review/danh_gia_mo_hinh_tai_chinh_2_0_2026-12-19.md](review/danh_gia_mo_hinh_tai_chinh_2_0_2026-12-19.md); chạy lại: `python docs/review/mo_hinh_tai_chinh_v2_2.py` |
-| API Specification | [overview/05_api_mot_trang.md](overview/05_api_mot_trang.md); chi tiết theo module: `functions/*/06_api.md` |
-| Prompt Engineering | `docs/specs/PROMPT_DOC.md` trên nhánh `develop` (khớp mã nguồn); đặc tả nghiệp vụ: `functions/*/07_prompt.md` |
+| API Specification | [specs/API_SPEC.md](specs/API_SPEC.md) (đội Dev, khung JSON); [overview/05_api_mot_trang.md](overview/05_api_mot_trang.md); chi tiết theo module: `functions/*/06_api.md` |
+| Prompt Engineering | [specs/PROMPT_DOC.md](specs/PROMPT_DOC.md) (khớp mã nguồn); đặc tả nghiệp vụ: `functions/*/07_prompt.md` |
+| Sequence Diagram | [specs/SEQUENCE_DIAGRAM.md](specs/SEQUENCE_DIAGRAM.md), diễn giải: [specs/SEQUENCE_DIAGRAM_GIAI_THICH.md](specs/SEQUENCE_DIAGRAM_GIAI_THICH.md); theo module: `functions/*/05_so_do_tuan_tu.md` |
 | Wireframe | [wireframe/00_kien_truc_thong_tin.md](wireframe/00_kien_truc_thong_tin.md), [wireframe/wireframe_tong_hop.md](wireframe/wireframe_tong_hop.md) |
 | Token giao diện | [token.md](token.md) (áp dụng cho mã giao diện trên nhánh code) |
 | README Testing | [review/de_xuat_muc_testing_readme.md](review/de_xuat_muc_testing_readme.md) (bản BA soạn để dev dán vào README) |

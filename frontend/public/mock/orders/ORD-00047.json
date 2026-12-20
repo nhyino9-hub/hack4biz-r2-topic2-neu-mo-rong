@@ -1,0 +1,49 @@
+{
+  "order_id": "ORD-00047",
+  "merchant_id": "MCH-018",
+  "channel_code": "WEB",
+  "order_time": "2026-09-02T11:05:28+07:00",
+  "gmv_vnd": 411000,
+  "seller_basis_vnd": 411000,
+  "customer_payable_vnd": 436000,
+  "fees": {
+    "processing_fee_vnd": 17540,
+    "commission_vnd": 0,
+    "withholding_vnd": 0,
+    "shipping_merchant_vnd": 0
+  },
+  "contractual_net_vnd": 418460,
+  "expected_payout_date": "2026-09-14",
+  "root_cause_code": "COD_NOT_REMITTED",
+  "open_exposure_vnd": 418460,
+  "approval_level": 1,
+  "changes_books": false,
+  "owner_team": "carrier_ops",
+  "evidence": [
+    {
+      "source": "OMS",
+      "record_id": "ORD-00047",
+      "summary": "Đơn WEB đặt ngày lễ 2026-09-02, giao ngày 2026-09-03; khách phải trả 436.000 ₫ (hàng 411.000 ₫, phí giao 25.000 ₫)."
+    },
+    {
+      "source": "Payment",
+      "record_id": "PAY-000045",
+      "summary": "JNT thu hộ COD 436.000 ₫, trạng thái collected_by_carrier.",
+      "amount_vnd": 436000
+    },
+    {
+      "source": "COD",
+      "record_id": "SHP-000003",
+      "summary": "Vận đơn JNT00000002, phí hãng 17.540 ₫, hạn nộp 2026-09-14, vẫn pending.",
+      "amount_vnd": 418460,
+      "mismatch": true
+    },
+    {
+      "source": "GL",
+      "record_id": "JNL-00047",
+      "summary": "Đã ghi phí 17.540 ₫; công nợ còn mở 418.460 ₫, chưa có tiền về.",
+      "amount_vnd": 418460,
+      "mismatch": true
+    }
+  ]
+}

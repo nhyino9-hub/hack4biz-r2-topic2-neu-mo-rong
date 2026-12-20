@@ -1,0 +1,381 @@
+[
+ {
+  "merchant_id": "MCH-001",
+  "trade_name": "Phở Cổ Ngõ",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "GRAB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-002",
+  "trade_name": "Bún Bò Cô Ba",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "SFOOD"
+  ]
+ },
+ {
+  "merchant_id": "MCH-003",
+  "trade_name": "Cơm Tấm Sài Gòn Xưa",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "GRAB",
+   "SFOOD"
+  ]
+ },
+ {
+  "merchant_id": "MCH-004",
+  "trade_name": "Trà Sữa Nhà Lá",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "GRAB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-005",
+  "trade_name": "Bánh Mì 1986",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "SFOOD"
+  ]
+ },
+ {
+  "merchant_id": "MCH-006",
+  "trade_name": "Lẩu Nấm Đà Thành",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "GRAB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-007",
+  "trade_name": "Cafe Sân Gạch",
+  "business_type": "household",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-008",
+  "trade_name": "Chè Hàng Bạc",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "GRAB",
+   "SFOOD"
+  ]
+ },
+ {
+  "merchant_id": "MCH-009",
+  "trade_name": "Vải Linen Tháng Ba",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "SHOPEE",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-010",
+  "trade_name": "Tiệm Áo The Local",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "WEB",
+   "SHOPEE",
+   "TIKTOK",
+   "LAZADA"
+  ]
+ },
+ {
+  "merchant_id": "MCH-011",
+  "trade_name": "Denim Dust Studio",
+  "business_type": "company",
+  "channels": [
+   "WEB",
+   "SHOPEE",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-012",
+  "trade_name": "Nhà May Bé Bông",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "SHOPEE"
+  ]
+ },
+ {
+  "merchant_id": "MCH-013",
+  "trade_name": "Outlet Chợ Đêm",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "LAZADA",
+   "SHOPEE"
+  ]
+ },
+ {
+  "merchant_id": "MCH-014",
+  "trade_name": "Studio Form Đen",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-015",
+  "trade_name": "Tạp Hóa Cây Xoài",
+  "business_type": "household",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-016",
+  "trade_name": "Mini Mart An Nhiên",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-017",
+  "trade_name": "Gạo Sạch Quê Nhà",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-018",
+  "trade_name": "Organic Góc Bếp",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-019",
+  "trade_name": "Siêu Thị Mini Nam",
+  "business_type": "company",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-020",
+  "trade_name": "Lab Mộc",
+  "business_type": "company",
+  "channels": [
+   "WEB",
+   "SHOPEE",
+   "TIKTOK",
+   "LAZADA"
+  ]
+ },
+ {
+  "merchant_id": "MCH-021",
+  "trade_name": "Nhà Cỏ Beauty",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "WEB",
+   "SHOPEE",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-022",
+  "trade_name": "Tiệm Son Gạch Men",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "SHOPEE",
+   "LAZADA"
+  ]
+ },
+ {
+  "merchant_id": "MCH-023",
+  "trade_name": "Skincare Tầng 2",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-024",
+  "trade_name": "Hương Tóc Studio",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-025",
+  "trade_name": "Nhà Thuốc Bình Minh",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-026",
+  "trade_name": "Quầy Thuốc 36 Độ",
+  "business_type": "household",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-027",
+  "trade_name": "Pharma Nhà Xanh",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-028",
+  "trade_name": "Thuốc Và Bạn",
+  "business_type": "company",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-029",
+  "trade_name": "Phụ Kiện Số 5",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "SHOPEE",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-030",
+  "trade_name": "Loa Và Cáp",
+  "business_type": "household",
+  "channels": [
+   "WEB",
+   "SHOPEE",
+   "LAZADA"
+  ]
+ },
+ {
+  "merchant_id": "MCH-031",
+  "trade_name": "Điện Máy Mini Tân Bình",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "SHOPEE"
+  ]
+ },
+ {
+  "merchant_id": "MCH-032",
+  "trade_name": "Shop Pin Sạch",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB"
+  ]
+ },
+ {
+  "merchant_id": "MCH-033",
+  "trade_name": "Mẹ Bé Và Nắng",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "SHOPEE",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-034",
+  "trade_name": "Tã Và Gấu",
+  "business_type": "household",
+  "channels": [
+   "WEB",
+   "SHOPEE",
+   "LAZADA",
+   "TIKTOK"
+  ]
+ },
+ {
+  "merchant_id": "MCH-035",
+  "trade_name": "Shop Sữa Cửa Đông",
+  "business_type": "company",
+  "channels": [
+   "POS",
+   "WEB",
+   "SHOPEE"
+  ]
+ },
+ {
+  "merchant_id": "MCH-036",
+  "trade_name": "Đồ Chơi Gỗ Nhỏ",
+  "business_type": "household",
+  "channels": [
+   "POS",
+   "SHOPEE"
+  ]
+ },
+ {
+  "merchant_id": "MCH-037",
+  "trade_name": "Tiện Lợi Hẻm 12",
+  "business_type": "household",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-038",
+  "trade_name": "Quầy Tiện Nhật Tân",
+  "business_type": "company",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-039",
+  "trade_name": "Cửa Hàng Góc Phố",
+  "business_type": "household",
+  "channels": [
+   "POS"
+  ]
+ },
+ {
+  "merchant_id": "MCH-040",
+  "trade_name": "Kiosk Nhà Ga",
+  "business_type": "company",
+  "channels": [
+   "POS"
+  ]
+ }
+]

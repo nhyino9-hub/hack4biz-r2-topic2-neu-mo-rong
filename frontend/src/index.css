@@ -1,0 +1,268 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/onest";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* =========================================================================
+   * LAYER 1: PRIMITIVE TOKENS (raw palette values)
+   * ========================================================================= */
+  --emerald-950: #064d38;
+  --emerald-900: #096248;
+  --emerald-800: #0a5a43;
+  --emerald-700: #0c7455;
+  --emerald-600: #0e7a5a;
+  --emerald-500: #1f9a72;
+  --emerald-400: #25b482;
+  --emerald-300: #5ccf9f;
+  --emerald-200: #a4e6cb;
+  --emerald-100: #d8f3e7;
+  --emerald-50: #eef6f2;
+
+  --ink-950: #12231d;
+  --ink-700: #455650;
+  --ink-600: #52635c;
+  --ink-500: #5c6d67;
+
+  --surface-white: #ffffff;
+  --surface-tint: #f7fcfa;
+  --surface-mint: #edf8f3;
+  --surface-subtle: #f7faf9;
+  --surface-hover: #eef8f4;
+  --surface-border: #dbe7e1;
+  --surface-border-hover: #bfe3d4;
+  --surface-border-subtle: #edf2f0;
+
+  --status-danger-bg: #feeceb;
+  --status-danger-fg: #b91c1c;
+  --status-danger-solid: #dc2626;
+  --status-danger-dot: #ef4444;
+  --status-warning-bg: #fff3e0;
+  --status-warning-fg: #9a4a0c;
+  --status-info-bg: #e7f1ff;
+  --status-info-fg: #1d4ed8;
+  --status-success-bg: #e3f6ee;
+  --status-success-fg: #0e7a5a;
+
+  --channel-shopee: #ee4d2d;
+  --channel-tiktok: #111827;
+  --channel-lazada: #0f146d;
+  --channel-grab: #00b14f;
+
+  /* =========================================================================
+   * LAYER 2: SEMANTIC TOKENS (purpose aliases + shadcn compatibility)
+   * ========================================================================= */
+  --background: var(--emerald-50);
+  --foreground: #171717;
+  --ink: var(--ink-950);
+  --ink-secondary: var(--ink-700);
+  --ink-muted: var(--ink-500);
+  --ink-subtle: var(--ink-600);
+
+  --brand: var(--emerald-600);
+  --brand-dark: var(--emerald-800);
+  --brand-deep: var(--emerald-950);
+  --brand-mid: var(--emerald-900);
+  --brand-light: var(--emerald-700);
+  --brand-accent: var(--emerald-500);
+
+  --card: var(--surface-white);
+  --card-foreground: #171717;
+  --popover: var(--surface-white);
+  --popover-foreground: #171717;
+  --primary: #171717;
+  --primary-foreground: var(--surface-white);
+  --secondary: #efede7;
+  --secondary-foreground: #171717;
+  --muted: #f4f2ed;
+  --muted-foreground: #66625c;
+  --accent: #efede7;
+  --accent-foreground: #171717;
+  --destructive: #b42318;
+  --border: #e4e1da;
+  --input: #d3cfc6;
+  --ring: var(--brand);
+
+  --chart-1: #0e7a5a;
+  --chart-2: #25b482;
+  --chart-3: #5ccf9f;
+  --chart-4: #a4e6cb;
+  --chart-5: #ccefe0;
+
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: 'Onest Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Brand & Ink */
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-mid: var(--brand-mid);
+  --color-brand-light: var(--brand-light);
+  --color-brand-accent: var(--brand-accent);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+
+  /* Surfaces */
+  --color-surface-tint: var(--surface-tint);
+  --color-surface-mint: var(--surface-mint);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-border: var(--surface-border);
+  --color-surface-border-hover: var(--surface-border-hover);
+  --color-surface-border-subtle: var(--surface-border-subtle);
+
+  /* Status */
+  --color-status-danger-bg: var(--status-danger-bg);
+  --color-status-danger-fg: var(--status-danger-fg);
+  --color-status-danger-solid: var(--status-danger-solid);
+  --color-status-danger-dot: var(--status-danger-dot);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-warning-fg: var(--status-warning-fg);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-info-fg: var(--status-info-fg);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-success-fg: var(--status-success-fg);
+
+  /* Channel Badges */
+  --color-channel-shopee: var(--channel-shopee);
+  --color-channel-tiktok: var(--channel-tiktok);
+  --color-channel-lazada: var(--channel-lazada);
+  --color-channel-grab: var(--channel-grab);
+
+  /* Charts */
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+
+  /* shadcn core */
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+
+  /* Radii */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    min-height: 100vh;
+  }
+  html {
+    @apply font-sans;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* =========================================================================
+ * LAYER 3: COMPONENT TOKENS & SURFACES
+ * ========================================================================= */
+@layer components {
+  .surface,
+  [data-slot='card'] {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  .dosana-sidebar {
+    background: linear-gradient(
+      180deg,
+      var(--brand-deep) 0%,
+      var(--brand-mid) 56%,
+      var(--brand-light) 100%
+    );
+    box-shadow: 0 12px 32px -16px rgb(10 90 67 / 0.45);
+  }
+  .dosana-sidebar-glow {
+    background: radial-gradient(
+      ellipse 115% 85% at 18% 100%,
+      rgb(74 222 168 / 0.36) 0%,
+      rgb(31 154 114 / 0.16) 52%,
+      transparent 78%
+    );
+  }
+  .dosana-shell {
+    background: linear-gradient(
+      135deg,
+      var(--surface-white) 0%,
+      var(--surface-tint) 50%,
+      var(--surface-mint) 100%
+    );
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.04),
+      0 12px 32px -16px rgb(16 80 60 / 0.14);
+  }
+  .dosana-card {
+    border-radius: 16px;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.04),
+      0 8px 24px -12px rgb(16 80 60 / 0.12);
+  }
+  .dosana-popover {
+    border: 1px solid var(--surface-border);
+    background: var(--surface-white);
+    box-shadow: 0 12px 32px -8px rgb(16 80 60 / 0.22);
+  }
+  [data-slot='table-head'] {
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+  [data-slot='table-cell'] {
+    padding-block: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

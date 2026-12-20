@@ -1,0 +1,62 @@
+{
+  "merchant_id": "MCH-018",
+  "channels": [
+    {
+      "channel_code": "POS",
+      "orders": 420,
+      "match_rate": 0.981,
+      "gross_vnd": 210000000,
+      "deductions_vnd": 2940000,
+      "effective_fee_rate": 0.014,
+      "avg_settlement_days": 1.2,
+      "open_discrepancies": 8,
+      "open_exposure_vnd": 4850000
+    },
+    {
+      "channel_code": "WEB",
+      "orders": 185,
+      "match_rate": 0.946,
+      "gross_vnd": 125000000,
+      "deductions_vnd": 3500000,
+      "effective_fee_rate": 0.028,
+      "avg_settlement_days": 2.6,
+      "open_discrepancies": 10,
+      "open_exposure_vnd": 7650000
+    }
+  ],
+  "ageing": [
+    {
+      "bucket": "0-7",
+      "exposure_vnd": 5200000
+    },
+    {
+      "bucket": "8-14",
+      "exposure_vnd": 3800000
+    },
+    {
+      "bucket": "15-30",
+      "exposure_vnd": 2400000
+    },
+    {
+      "bucket": ">30",
+      "exposure_vnd": 1100000
+    }
+  ],
+  "non_revenue_credits": [
+    {
+      "kind": "interest",
+      "label": "Lãi tiền gửi không kỳ hạn tháng 11",
+      "amount_vnd": 185000
+    },
+    {
+      "kind": "account_fee",
+      "label": "Hoàn phí quản lý tài khoản",
+      "amount_vnd": 55000
+    },
+    {
+      "kind": "owner_capital",
+      "label": "Bổ sung vốn lưu động từ chủ sở hữu",
+      "amount_vnd": 50000000
+    }
+  ]
+}
