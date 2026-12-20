@@ -148,13 +148,13 @@ MVP xác định danh tính bằng tài khoản demo qua header `X-Demo-Actor-Id
 | `action_type` | ENUM | `collect_claim` gửi khiếu nại, đòi tiền; `refund_customer` hoàn tiền cho khách; `adjust_books` chỉnh sổ; `write_off` xóa nợ; `confirm_wait` xác nhận chờ IN_TRANSIT; `send_vpbank_summary` gửi bản tóm tắt cho VPBank. Cần xác nhận: mã loại hành động dùng chung với M3, M4 (bên xác nhận: nhóm phát triển) |
 | `threshold_vnd` | BIGINT | Số nguyên VND, ≥ 0; dòng "mọi mức tiền" dùng `null` |
 | `changes_books` | BOOLEAN | Có hoặc không thay đổi sổ sách |
-| `levels` | TINYINT | Số cấp ≥ 1 với `floor`; ≥ số cấp sàn với `store` |
+| `levels` | TINYINT | Số cấp ≥ 1 với `floor`; ≥ số cấp sàn với `store`; MVP chỉ nhận 1 hoặc 2, lớn hơn 2 trả 422 `BUSINESS_RULE_VIOLATION` (cấp 3 trở lên thuộc lộ trình) |
 | `level_roles` | JSON | Mảng độ dài `levels`, mỗi phần tử là `role_id`; vai trò phải có Q3 |
 | `effective_from` | DATE | Ngày hiệu lực |
 | `version` | INT | ≥ 1 |
 | `status` | ENUM | `active`, `inactive` |
 
-Quy tắc tra ma trận: lọc dòng `active` của tầng `store` theo `action_type`, `changes_books`, `amount_vnd ≤ threshold_vnd` (hoặc `threshold_vnd = null`); không có dòng phù hợp thì dùng dòng tầng `floor`. `confirm_wait` và `send_vpbank_summary` nằm ngoài ma trận: `confirm_wait` do 1 tài khoản có Q3 xác nhận; `send_vpbank_summary` do người có Q5 thực hiện khi đồng ý `vpbank_sharing` đang bật, xem trước bản tóm tắt do người có Q1.
+Quy tắc tra ma trận: lọc dòng `active` của tầng `store` theo `action_type`, `changes_books`, `amount_vnd ≤ threshold_vnd` (hoặc `threshold_vnd = null`); không có dòng phù hợp thì trả 422 `BUSINESS_RULE_VIOLATION`, hồ sơ không vào "Chờ duyệt" (M4/01 mục 6), vì dòng tầng `floor` không khai vai trò từng cấp. `confirm_wait` và `send_vpbank_summary` nằm ngoài ma trận: `confirm_wait` do 1 tài khoản có Q3 xác nhận; `send_vpbank_summary` do người có Q5 thực hiện khi đồng ý `vpbank_sharing` đang bật, xem trước bản tóm tắt do người có Q1.
 
 **Bộ mẫu P0 tầng sàn (ngân hàng đặt, chỉ đọc):**
 

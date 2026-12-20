@@ -112,7 +112,7 @@ AI không là module riêng. Mọi tính năng AI chạy qua bộ quy tắc chun
 
 | Mã | Tính năng | Tầng | Mức làm trong Vòng 2 |
 |---|---|---|---|
-| F-20 | Mở rộng hộ kinh doanh, F&B | Future | Lộ trình |
+| F-20 | Mở rộng hộ kinh doanh, F&B | Future | Lộ trình. Hộ một chủ dùng chế độ một chủ: hệ thống tự áp theo loại hình khi đăng ký, chủ hộ tự duyệt, hồ sơ trên 1.000.000đ hoặc đổi sổ sách thêm xác thực lại, không phải mời thêm người duyệt; cửa hàng không tự bật, tắt; cần VPBank xác nhận (BRD 10.5, GA-07). Vòng 2 giữ mức sàn đề bài: hồ sơ cần 2 cấp dừng ở "Chờ duyệt cấp 2" |
 
 ## 5. Danh mục màn hình
 

@@ -192,7 +192,7 @@ Bộ mã lỗi theo mục 13 quy ước (mã theo hợp đồng API v0.2): luậ
 ## 7. Giới hạn MVP
 
 1. P0 đọc ma trận C3 và vai trò C2 từ bộ mẫu; không có màn hình sửa cấu hình (SC-13 thuộc module N, P1).
-2. Chỉ hỗ trợ 1 hoặc 2 cấp theo bộ mẫu; không duyệt song song, không ủy quyền, không chuyển người duyệt.
+2. Chỉ hỗ trợ 1 hoặc 2 cấp theo bộ mẫu; không duyệt song song, không ủy quyền, không chuyển người duyệt. Chế độ một chủ cho hộ kinh doanh (BRD 10.5: chủ hộ tự duyệt, hồ sơ lớn thêm xác thực lại) thuộc lộ trình, MVP không có.
 3. Không gửi thông báo, không nhắc hạn duyệt.
 4. Gửi tới bên thứ ba ở mức giả lập; không gọi dịch vụ ngoài.
 5. Xác nhận "chờ" với IN_TRANSIT là thao tác của một người có Q3, không qua ma trận, không tạo cấp duyệt.

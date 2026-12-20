@@ -191,7 +191,7 @@ Quy tắc:
 |---|---|---|---|---|---|
 | L1 | Kết quả luật của một đơn; mã nguyên nhân; bằng chứng; dữ liệu đã che | Cả bảng giao dịch; văn bản tự do; tên, số điện thoại, email, địa chỉ đầy đủ, số tài khoản đầy đủ | Giải thích; nháp khiếu nại, hoàn tiền hoặc chỉnh sổ kèm bằng chứng; không vượt quá một đơn | Mọi số tiền, ngày, mã; độ tin cậy Cao, Vừa, Thấp | Hiện số liệu luật của đơn và dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
 | L2 | Chỉ số đã tính; kỳ; phiên bản dữ liệu | Giao dịch chi tiết; văn bản tự do; dữ liệu cá nhân | Tóm tắt đúng 3 ý; không chứa số ngoài chỉ số | Mọi số tiền, ngày, mã phải khớp chỉ số | Hiện chỉ số luật, không hiện tóm tắt; dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
-| L3 | Kết quả chấm kênh; tài liệu VPBank còn hiệu lực; phí từ Backend | Văn bản ngoài tài liệu hiệu lực; dữ liệu cá nhân; hứa hẹn ngoài tài liệu | Giải thích có trích nguồn và ngày hiệu lực; phí lấy từ Backend; phí chưa công bố ghi "Cần VPBank xác nhận" | Số tiền phí, ngày hiệu lực, mã tài liệu; nguồn trích dẫn tồn tại trong tập tài liệu | Hiện kết quả chấm kênh, không hiện tư vấn; dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
+| L3 | Kết quả chấm kênh; tài liệu VPBank còn hiệu lực; phí từ Backend | Văn bản người dùng tự gõ (R-N-07); văn bản ngoài tài liệu hiệu lực; dữ liệu cá nhân; hứa hẹn ngoài tài liệu | Giải thích có trích nguồn và ngày hiệu lực; phí lấy từ Backend; phí chưa công bố ghi "Cần VPBank xác nhận" | Số tiền phí, ngày hiệu lực, mã tài liệu; nguồn trích dẫn tồn tại trong tập tài liệu | Hiện kết quả chấm kênh, không hiện tư vấn; dòng "AI không phản hồi: số liệu của luật vẫn hiển thị" |
 
 ## 9. Mã lỗi và ca kiểm thử
 
