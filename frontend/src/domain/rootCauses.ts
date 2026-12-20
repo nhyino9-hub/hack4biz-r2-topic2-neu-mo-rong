@@ -24,6 +24,10 @@ const ROOT_CAUSE_NAMES: Record<string, string> = {
   PAYOUT_NETTING: 'Bị phạt payout dù giao đúng hạn',
 }
 
+export const KNOWN_ROOT_CAUSE_CODES: ReadonlySet<string> = new Set(
+  Object.keys(ROOT_CAUSE_NAMES),
+)
+
 export function rootCauseName(code: string): string {
   return ROOT_CAUSE_NAMES[code] ?? code
 }

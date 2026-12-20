@@ -51,6 +51,9 @@
   --channel-lazada: #0f146d;
   --channel-grab: #00b14f;
 
+  /* Strictly reserved for VPBank assistant mark — never for data/status badges */
+  --vpbank-red: #e51937;
+
   /* =========================================================================
    * LAYER 2: SEMANTIC TOKENS (purpose aliases + shadcn compatibility)
    * ========================================================================= */
@@ -67,6 +70,8 @@
   --brand-mid: var(--emerald-900);
   --brand-light: var(--emerald-700);
   --brand-accent: var(--emerald-500);
+  /* Strictly reserved for VPBank assistant FAB/header mark — never for data/status badges */
+  --brand-accent-red: var(--vpbank-red);
 
   --card: var(--surface-white);
   --card-foreground: #171717;
@@ -106,6 +111,8 @@
   --color-brand-mid: var(--brand-mid);
   --color-brand-light: var(--brand-light);
   --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-red: var(--brand-accent-red);
+  --color-vpbank-red: var(--vpbank-red);
   --color-ink: var(--ink);
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
@@ -241,6 +248,25 @@
     border: 1px solid var(--surface-border);
     background: var(--surface-white);
     box-shadow: 0 12px 32px -8px rgb(16 80 60 / 0.22);
+  }
+  .dosana-vpbank-fab {
+    background: linear-gradient(
+      135deg,
+      var(--brand-dark) 0%,
+      var(--brand) 65%,
+      var(--brand-accent) 100%
+    );
+    box-shadow:
+      0 10px 26px -8px rgb(6 77 56 / 0.55),
+      0 2px 6px rgb(0 0 0 / 0.12);
+  }
+  .dosana-vpbank-fab:hover {
+    background: linear-gradient(
+      135deg,
+      var(--brand-deep) 0%,
+      var(--brand-dark) 65%,
+      var(--brand) 100%
+    );
   }
   [data-slot='table-head'] {
     font-size: 0.75rem;

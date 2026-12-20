@@ -39,6 +39,123 @@ _ISO_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
 _VN_DATE_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?\b")
 _MONTH_RE = re.compile(r"tháng\s*(\d{1,2})(?:\s*/?\s*(20\d{2}))?", re.IGNORECASE)
 
+_ROOT_CAUSE_LABELS_VI: dict[str, str] = {
+    "FEE_NOT_ACCRUED": "Chưa hạch toán phí cổng",
+    "FEE_OVERCHARGE": "Phí cao hơn hợp đồng",
+    "STALE_FEE_SCHEDULE": "Nội bộ đang dùng biểu phí cũ",
+    "SETTLEMENT_LATE": "Payout quá hạn",
+    "REFUND_NOT_SYNCED": "Đã hoàn tiền nhưng sổ chưa đảo",
+    "COD_NOT_REMITTED": "COD đã thu nhưng chưa nộp về",
+    "TRANSFER_UNMATCHED": "Báo có chưa gắn được vào đơn",
+    "DUPLICATE_CAPTURE": "Bị trừ tiền hai lần",
+    "PARTIAL_PAYMENT": "Khách thanh toán thiếu",
+    "PLATFORM_SUBSIDY_MISSING": "Chưa ghi trợ giá sàn",
+    "COMMISSION_NOT_ACCRUED": "Chưa hạch toán hoa hồng sàn",
+    "PROVIDER_HOLD": "Nhà cung cấp đang giữ tiền",
+    "SHIPPING_OMITTED": "Payout thiếu tiền ship",
+    "CHARGEBACK": "Bị ghi nợ tranh chấp thẻ",
+    "CANCEL_NOT_REFUNDED": "Đơn hủy nhưng chưa hoàn khách",
+    "ORDER_MAPPING_ERROR": "Gắn nhầm mã đơn",
+    "FALSE_PAYMENT_SUCCESS": "POS báo thành công nhưng không có tiền",
+    "CASH_DRAWER_SHORT": "Tiền mặt cuối ca bị thiếu",
+    "WITHHOLDING_NOT_ACCRUED": "Chưa ghi khoản khấu trừ trên payout",
+    "PAYOUT_NETTING": "Bị phạt payout dù giao đúng hạn",
+}
+
+_APPROVAL_STATUS_LABELS_VI: dict[str, str] = {
+    "NONE": "Không cần duyệt",
+    "PROPOSED": "Đã đề xuất",
+    "PENDING_APPROVAL": "Chờ phê duyệt",
+    "APPROVED": "Đã duyệt",
+    "REJECTED": "Từ chối",
+}
+
+_KNOWN_ROOT_CAUSE_CODES: tuple[str, ...] = tuple(_ROOT_CAUSE_LABELS_VI.keys())
+
+_ROOT_CAUSE_PHRASE_MAP: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("thu trùng", "trừ tiền hai lần", "trừ hai lần"), "DUPLICATE_CAPTURE"),
+    (("cod chưa nộp", "chưa nộp cod", "shipper chưa nộp"), "COD_NOT_REMITTED"),
+    (("phí cao hơn", "lệch phí", "thu thừa phí"), "FEE_OVERCHARGE"),
+    (("payout quá hạn", "chậm payout", "quá hạn quyết toán"), "SETTLEMENT_LATE"),
+    (("tranh chấp thẻ", "chargeback"), "CHARGEBACK"),
+    (("hủy chưa hoàn", "chưa hoàn khách"), "CANCEL_NOT_REFUNDED"),
+    (("thanh toán thiếu", "trả thiếu"), "PARTIAL_PAYMENT"),
+    (("báo có chưa gắn", "chuyển khoản chưa khớp"), "TRANSFER_UNMATCHED"),
+    (("hoàn tiền chưa đảo", "sổ chưa đảo"), "REFUND_NOT_SYNCED"),
+    (("giữ tiền", "tạm giữ"), "PROVIDER_HOLD"),
+)
+
+
+def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
+    """Extract normalized, validated order filter criteria from question & target_context."""
+    q = ctx.question.lower()
+    q_upper = ctx.question.upper()
+    tc = ctx.target_context
+
+    channel_code: str | None = tc.channel_code.strip().upper() if (tc and tc.channel_code) else None
+    if not channel_code:
+        if "shopeefood" in q or "shopee food" in q or re.search(r"\bsfood\b", q):
+            channel_code = "SFOOD"
+        elif "shopee" in q:
+            channel_code = "SHOPEE"
+        elif "tiktok" in q:
+            channel_code = "TIKTOK"
+        elif "lazada" in q:
+            channel_code = "LAZADA"
+        elif "grab" in q:
+            channel_code = "GRAB"
+        elif re.search(r"\bwebsite\b|\bweb\b", q):
+            channel_code = "WEB"
+        elif re.search(r"\bpos\b", q) or "tại quầy" in q:
+            channel_code = "POS"
+
+    candidate_rc = tc.root_cause_code.strip().upper() if (tc and tc.root_cause_code) else None
+    root_cause_code: str | None = (
+        candidate_rc if candidate_rc in _KNOWN_ROOT_CAUSE_CODES else None
+    )
+    if not root_cause_code:
+        for code in _KNOWN_ROOT_CAUSE_CODES:
+            if code in q_upper:
+                root_cause_code = code
+                break
+    if not root_cause_code:
+        for phrases, code in _ROOT_CAUSE_PHRASE_MAP:
+            if any(p in q for p in phrases):
+                root_cause_code = code
+                break
+
+    priority: str | None = None
+    if (
+        re.search(r"\bp1\b", q)
+        or "rủi ro cao" in q
+        or "ưu tiên cao" in q
+        or "khẩn cấp" in q
+        or "nghiêm trọng" in q
+    ):
+        priority = "P1"
+    elif re.search(r"\bp2\b", q) or "ưu tiên trung bình" in q:
+        priority = "P2"
+    elif re.search(r"\bp3\b", q) or "ưu tiên thấp" in q:
+        priority = "P3"
+
+    approval_status: str | None = None
+    if "pending_approval" in q or "chờ duyệt" in q or "chờ phê duyệt" in q:
+        approval_status = "PENDING_APPROVAL"
+    elif "proposed" in q or "đã đề xuất" in q:
+        approval_status = "PROPOSED"
+    elif "approved" in q or "đã duyệt" in q:
+        approval_status = "APPROVED"
+    elif "rejected" in q or "từ chối" in q:
+        approval_status = "REJECTED"
+
+    return {
+        "channel_code": channel_code,
+        "root_cause_code": root_cause_code,
+        "priority": priority,
+        "approval_status": approval_status,
+        "only_anomalies": True,
+    }
+
 
 def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | None]:
     if query.target_context and query.target_context.period_from and query.target_context.period_to:
@@ -100,14 +217,11 @@ def _classify_intent(query: AssistantQueryContext) -> str:
     ):
         return "reinvestigate"
 
-    if query.actor_role == "rm_vpbank" or query.page_context.screen_id.upper() == "SC-7":
+    if query.actor_role == "rm_vpbank":
         return "rm_portfolio"
 
     if any(kw in q for kw in ("bao nhiêu hồ sơ", "hồ sơ mới", "đã giải quyết", "đã đóng", "còn mở")):
         return "case_stats"
-
-    if any(kw in q for kw in ("cấp duyệt", "hai người", "2 người", "hàng chờ duyệt", "phê duyệt")):
-        return "approval_status"
 
     if any(kw in q for kw in ("soạn nháp", "điền nháp", "bản nháp", "nháp hoàn", "nháp khiếu nại", "nháp bút toán")):
         return "prefill_draft"
@@ -117,6 +231,32 @@ def _classify_intent(query: AssistantQueryContext) -> str:
 
     if any(kw in q for kw in ("tắt chia sẻ", "đồng ý", "consent", "rm sẽ xem được", "sc-6")):
         return "consent_guide"
+
+    has_explicit_single_order = bool(_ORDER_ID_RE.search(query.question)) or "đơn này" in q
+    asks_period_overview = any(kw in q for kw in ("tổng quan", "doanh thu", "đang về", "bên nào đang giữ"))
+    if (
+        not has_explicit_single_order
+        and not asks_period_overview
+        and any(
+            kw in q
+            for kw in (
+                "bất thường",
+                "rủi ro cao",
+                "đơn lệch",
+                "giao dịch lệch",
+                "sai lệch",
+                "ngoại lệ",
+                "đơn p1",
+                "đơn p2",
+                "đơn p3",
+                "ưu tiên p1",
+            )
+        )
+    ):
+        return "anomaly_query"
+
+    if any(kw in q for kw in ("cấp duyệt", "hai người", "2 người", "hàng chờ duyệt", "phê duyệt")):
+        return "approval_status"
 
     if any(kw in q for kw in ("quá hạn", "tổng quan", "doanh thu", "kỳ này", "tháng này", "bên nào đang giữ")):
         return "period_metrics"
@@ -248,6 +388,9 @@ class AssistantService:
         if intent == "consent_guide":
             return self._handle_consent_guide(ctx, events, scope_reset_note, t0)
 
+        if intent == "anomaly_query":
+            return self._handle_anomaly_query(ctx, events, scope_reset_note, t0)
+
         if intent == "period_metrics":
             return self._handle_period_metrics(ctx, events, scope_reset_note, t0)
 
@@ -341,11 +484,14 @@ class AssistantService:
                 model="deterministic-fast-path",
             )
 
+        deadline = self._harness.start_deadline()
+        remaining = min(max(self._harness.remaining(deadline), 1.0), 25.0)
         report = self._investigator.investigate(
             merchant_id=merchant_id,
             order_id=order_id,
             question=ctx.question,
             as_of_date=ctx.page_context.as_of_date,
+            timeout_seconds=remaining,
         )
         self._investigations[report.investigation_id] = (merchant_id, report)
 
@@ -749,6 +895,170 @@ class AssistantService:
             progress_events=tuple(events),
             telemetry=HarnessTelemetry(elapsed_ms=int((time.monotonic() - t0) * 1000)),
             model="deterministic-fast-path",
+        )
+
+    def _handle_anomaly_query(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+    ) -> AssistantResponse:
+        merchant_id = ctx.page_context.merchant_id
+        p_from, p_to = _extract_period(ctx)
+        extracted = _extract_anomaly_filters(ctx)
+        channel_code = extracted["channel_code"]
+        root_cause_code = extracted["root_cause_code"]
+        priority = extracted["priority"]
+        approval_status = extracted["approval_status"]
+
+        summary = self._tools.get_anomaly_summary(
+            merchant_id,
+            channel_code=channel_code,
+            root_cause_code=root_cause_code,
+            priority=priority,
+            approval_status=approval_status,
+            period_from=p_from,
+            period_to=p_to,
+        )
+        if summary is None:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_review",
+                answer=(
+                    f"{prefix}Chưa có dữ liệu đối soát để thống kê giao dịch bất thường "
+                    f"cho cửa hàng {merchant_id}."
+                ),
+                filters_used={"merchant_id": merchant_id, "only_anomalies": True},
+                progress_events=tuple(events),
+                telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+                model="deterministic-fast-path",
+            )
+
+        total_anomalies = int(summary["total_anomalies"])
+        total_orders = int(summary["total_orders"])
+        in_transit_excluded = int(summary["in_transit_excluded"])
+        total_exposure = int(summary["total_open_exposure_vnd"])
+        by_priority: dict[str, dict[str, int]] = summary["by_priority"]
+        by_root_cause: list[dict[str, Any]] = summary["by_root_cause"]
+
+        filter_desc_parts: list[str] = []
+        if priority:
+            filter_desc_parts.append(f"mức ưu tiên {priority}")
+        if channel_code:
+            filter_desc_parts.append(f"kênh {channel_code}")
+        if root_cause_code:
+            rc_label = _ROOT_CAUSE_LABELS_VI.get(root_cause_code, root_cause_code)
+            filter_desc_parts.append(f"nguyên nhân {rc_label}")
+        if approval_status:
+            ap_label = _APPROVAL_STATUS_LABELS_VI.get(approval_status, approval_status)
+            filter_desc_parts.append(f"trạng thái duyệt {ap_label}")
+        if p_from and p_to:
+            filter_desc_parts.append(f"kỳ {p_from} → {p_to}")
+        scope_desc = f" ({', '.join(filter_desc_parts)})" if filter_desc_parts else ""
+
+        if total_anomalies == 0:
+            answer = (
+                f"{prefix}Cửa hàng {merchant_id} hiện ghi nhận 0 giao dịch bất thường{scope_desc} "
+                f"trong tổng số {total_orders} đơn (đã loại trừ đơn khớp và "
+                f"{in_transit_excluded} đơn đang trong hạn quyết toán)."
+            )
+        else:
+            priority_bits = [
+                f"{prio}: {info['count']} đơn ({format_vnd(int(info['open_exposure_vnd']))})"
+                for prio, info in by_priority.items()
+            ]
+            top_rc_bits = [
+                f"{_ROOT_CAUSE_LABELS_VI.get(str(item['root_cause_code']), str(item['root_cause_code']))} "
+                f"({item['count']} đơn, {format_vnd(int(item['open_exposure_vnd']))})"
+                for item in by_root_cause[:3]
+            ]
+            answer = (
+                f"{prefix}Cửa hàng {merchant_id} có {total_anomalies} giao dịch bất thường{scope_desc} "
+                f"trên tổng {total_orders} đơn (không tính đơn khớp và {in_transit_excluded} đơn đang trong hạn quyết toán), "
+                f"tổng sai lệch mở ròng {format_vnd(total_exposure)}."
+            )
+            if priority_bits:
+                answer += f" Phân theo ưu tiên: {'; '.join(priority_bits)}."
+            if top_rc_bits:
+                answer += f" Nguyên nhân nổi bật: {', '.join(top_rc_bits)}."
+
+        filter_params: dict[str, Any] = {
+            "screen_id": "SC-2",
+            "merchant_id": merchant_id,
+            "only_anomalies": True,
+        }
+        if channel_code:
+            filter_params["channel_code"] = channel_code
+        if root_cause_code:
+            filter_params["root_cause_code"] = root_cause_code
+        if priority:
+            filter_params["priority"] = priority
+        if approval_status:
+            filter_params["approval_status"] = approval_status
+
+        filter_label_parts = ["Chỉ đơn bất thường"]
+        if priority:
+            filter_label_parts.append(priority)
+        if channel_code:
+            filter_label_parts.append(channel_code)
+        if root_cause_code:
+            filter_label_parts.append(_ROOT_CAUSE_LABELS_VI.get(root_cause_code, root_cause_code))
+        if approval_status:
+            filter_label_parts.append(
+                _APPROVAL_STATUS_LABELS_VI.get(approval_status, approval_status)
+            )
+
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="apply_filter",
+                    label=f"Lọc đơn: {' · '.join(filter_label_parts)}",
+                    params=filter_params,
+                ),
+            ]
+        )
+
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=mask_output_text(answer, allowlist=[merchant_id]),
+            facts={
+                "merchant_id": merchant_id,
+                "total_orders": total_orders,
+                "total_anomalies": total_anomalies,
+                "in_transit_excluded": in_transit_excluded,
+                "total_open_exposure_vnd": total_exposure,
+                "total_abs_exposure_vnd": int(summary["total_abs_exposure_vnd"]),
+                "overpaid_count": int(summary["overpaid_count"]),
+                "underpaid_count": int(summary["underpaid_count"]),
+                "by_priority": by_priority,
+                "by_root_cause": by_root_cause,
+                "by_channel": summary["by_channel"],
+            },
+            filters_used={
+                k: v
+                for k, v in {
+                    "merchant_id": merchant_id,
+                    "channel_code": channel_code,
+                    "root_cause_code": root_cause_code,
+                    "priority": priority,
+                    "approval_status": approval_status,
+                    "only_anomalies": True,
+                    "period_from": p_from,
+                    "period_to": p_to,
+                }.items()
+                if v is not None
+            },
+            ui_actions=ui_actions,
+            data_version={
+                "as_of_date": str(summary.get("as_of_date") or ctx.page_context.as_of_date or "2026-12-02"),
+                "rule_version": str(summary.get("rule_version") or "b1-v1"),
+            },
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            model="deterministic-fast-path",
+            fallback_used=False,
         )
 
     def _handle_period_metrics(

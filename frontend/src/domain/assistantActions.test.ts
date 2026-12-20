@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   filterSafeUiActions,
+  isAnomalousOrder,
   isSafeUiAction,
   navIdToScreenId,
+  parseOrderFilterAction,
   screenIdToNavId,
   screenLabel,
 } from './assistantActions.ts'
@@ -43,5 +45,71 @@ describe('assistantActions domain rules', () => {
     assert.equal(isSafeUiAction(safe), true)
     assert.equal(isSafeUiAction(unsafeParam), false)
     assert.deepEqual(filterSafeUiActions([safe, unsafeParam]), [safe])
+  })
+
+  it('normalizes valid apply_filter params and ignores unknown/malformed enum values', () => {
+    const parsed = parseOrderFilterAction({
+      channel_code: '  shopee ',
+      root_cause_code: 'cod_not_remitted',
+      priority: 'p1',
+      approval_status: 'pending_approval',
+      only_anomalies: true,
+    })
+
+    assert.deepEqual(parsed, {
+      channelCode: 'SHOPEE',
+      rootCauseCode: 'COD_NOT_REMITTED',
+      priority: 'P1',
+      approvalStatus: 'PENDING_APPROVAL',
+      onlyAnomalies: true,
+    })
+
+    const invalid = parseOrderFilterAction({
+      channel_code: 'bad channel!!',
+      root_cause_code: 'NOT_A_REAL_CAUSE',
+      priority: 'P9',
+      approval_status: 'AUTO_APPROVED',
+      only_anomalies: 'maybe',
+    })
+
+    assert.deepEqual(invalid, {})
+  })
+
+  it('matches channel and rootCause case-insensitively against available merchant options', () => {
+    const matched = parseOrderFilterAction(
+      {
+        channelCode: 'shopee',
+        rootCauseCode: 'fee_overcharge',
+        onlyAnomalies: 'true',
+      },
+      {
+        channels: ['SHOPEE', 'WEB'],
+        rootCauses: ['FEE_OVERCHARGE', 'NONE'],
+      },
+    )
+    assert.deepEqual(matched, {
+      channelCode: 'SHOPEE',
+      rootCauseCode: 'FEE_OVERCHARGE',
+      onlyAnomalies: true,
+    })
+
+    const missing = parseOrderFilterAction(
+      {
+        channelCode: 'TIKTOK',
+        rootCauseCode: 'CHARGEBACK',
+      },
+      {
+        channels: ['SHOPEE', 'WEB'],
+        rootCauses: ['FEE_OVERCHARGE'],
+      },
+    )
+    assert.deepEqual(missing, {})
+  })
+
+  it('excludes NONE and IN_TRANSIT from anomalous orders', () => {
+    assert.equal(isAnomalousOrder({ root_cause_code: 'NONE' }), false)
+    assert.equal(isAnomalousOrder({ root_cause_code: 'IN_TRANSIT' }), false)
+    assert.equal(isAnomalousOrder({ root_cause_code: 'DUPLICATE_CAPTURE' }), true)
+    assert.equal(isAnomalousOrder({ root_cause_code: 'COD_NOT_REMITTED' }), true)
   })
 })

@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, X } from 'lucide-react'
+import { AlertTriangle, CircleAlert, X } from 'lucide-react'
 import { ApiError } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
+import {
+  isAnomalousOrder,
+  parseOrderFilterAction,
+  type OrderFilterPatch,
+} from '@/domain/assistantActions'
 import type {
   ApprovalStatus,
   Merchant,
@@ -58,21 +63,34 @@ const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
   REJECTED: 'Từ chối',
 }
 
+export interface OrderOpenRequest {
+  orderId: string
+  nonce: number
+}
+
+export interface OrderFilterRequest extends OrderFilterPatch {
+  nonce: number
+}
+
+const PRIORITY_OPTIONS: readonly OrderPriority[] = ['P1', 'P2', 'P3', 'NONE']
+
 interface OrdersProps {
   merchant: Merchant
-  initialOrderId?: string
-  initialChannelFilter?: string
-  initialRootCauseFilter?: string
+  orderOpenRequest?: OrderOpenRequest | null
+  orderFilterRequest?: OrderFilterRequest | null
+  navResetNonce?: number
   onSelectedOrderChange?: (orderId: string | null) => void
+  onClearOrderFilterRequest?: () => void
   onOpenConsent?: () => void
 }
 
 export function Orders({
   merchant,
-  initialOrderId,
-  initialChannelFilter,
-  initialRootCauseFilter,
+  orderOpenRequest,
+  orderFilterRequest,
+  navResetNonce,
   onSelectedOrderChange,
+  onClearOrderFilterRequest,
   onOpenConsent,
 }: OrdersProps) {
   const revenueRepo = useRevenueRepository()
@@ -83,21 +101,80 @@ export function Orders({
   const [retryCount, setRetryCount] = useState<number>(0)
 
   const [searchQuery, setSearchQuery] = useState<string>('')
-  const [channelFilter, setChannelFilter] = useState<string>(
-    initialChannelFilter ?? '',
-  )
-  const [rootCauseFilter, setRootCauseFilter] = useState<string>(
-    initialRootCauseFilter ?? '',
-  )
+  const [channelFilter, setChannelFilter] = useState<string>('')
+  const [rootCauseFilter, setRootCauseFilter] = useState<string>('')
+  const [priorityFilter, setPriorityFilter] = useState<string>('')
   const [approvalStatusFilter, setApprovalStatusFilter] = useState<string>('')
+  const [onlyAnomaliesFilter, setOnlyAnomaliesFilter] = useState<boolean>(false)
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
-    initialOrderId ?? null,
+    orderOpenRequest?.orderId ?? null,
   )
-  const lastOpenedOrderIdRef = useRef<string | null>(initialOrderId ?? null)
+  const lastOpenedOrderIdRef = useRef<string | null>(
+    orderOpenRequest?.orderId ?? null,
+  )
+  const lastAppliedOrderNonceRef = useRef<number>(orderOpenRequest?.nonce ?? 0)
+  const lastAppliedFilterNonceRef = useRef<number>(0)
+  const lastNavResetNonceRef = useRef<number>(navResetNonce ?? 0)
 
   useEffect(() => {
     onSelectedOrderChange?.(selectedOrderId)
   }, [selectedOrderId, onSelectedOrderChange])
+
+  useEffect(() => {
+    if (!orderOpenRequest) return
+    if (orderOpenRequest.nonce === lastAppliedOrderNonceRef.current) return
+    lastAppliedOrderNonceRef.current = orderOpenRequest.nonce
+    lastOpenedOrderIdRef.current = orderOpenRequest.orderId
+    setSelectedOrderId(orderOpenRequest.orderId)
+  }, [orderOpenRequest])
+
+  useEffect(() => {
+    const nextNonce = navResetNonce ?? 0
+    if (nextNonce === lastNavResetNonceRef.current) return
+    lastNavResetNonceRef.current = nextNonce
+    setSelectedOrderId(null)
+    setSearchQuery('')
+    setChannelFilter('')
+    setRootCauseFilter('')
+    setPriorityFilter('')
+    setApprovalStatusFilter('')
+    setOnlyAnomaliesFilter(false)
+  }, [navResetNonce])
+
+  useEffect(() => {
+    if (loading || error || notFound || !orderFilterRequest) return
+    if (orderFilterRequest.nonce === lastAppliedFilterNonceRef.current) return
+    lastAppliedFilterNonceRef.current = orderFilterRequest.nonce
+
+    const availableChannels = Array.from(
+      new Set(orders.map((order) => order.channel_code)),
+    )
+    const availableRootCauses = Array.from(
+      new Set(orders.map((order) => order.root_cause_code)),
+    )
+
+    const normalized = parseOrderFilterAction(
+      {
+        channelCode: orderFilterRequest.channelCode,
+        rootCauseCode: orderFilterRequest.rootCauseCode,
+        priority: orderFilterRequest.priority,
+        approvalStatus: orderFilterRequest.approvalStatus,
+        onlyAnomalies: orderFilterRequest.onlyAnomalies,
+      },
+      {
+        channels: availableChannels,
+        rootCauses: availableRootCauses,
+      },
+    )
+
+    setSearchQuery('')
+    setChannelFilter(normalized.channelCode ?? '')
+    setRootCauseFilter(normalized.rootCauseCode ?? '')
+    setPriorityFilter(normalized.priority ?? '')
+    setApprovalStatusFilter(normalized.approvalStatus ?? '')
+    setOnlyAnomaliesFilter(Boolean(normalized.onlyAnomalies))
+    setSelectedOrderId(null)
+  }, [loading, error, notFound, orders, orderFilterRequest])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -166,9 +243,20 @@ export function Orders({
     new Set(orders.map((order) => order.root_cause_code)),
   ).sort()
 
-  const approvalStatusOptions = Array.from(
-    new Set(orders.map((order) => order.approval_status)),
-  ).sort()
+  const approvalStatusSet = new Set<ApprovalStatus>(
+    orders.map((order) => order.approval_status),
+  )
+  if (
+    approvalStatusFilter &&
+    approvalStatusFilter in APPROVAL_STATUS_LABEL
+  ) {
+    approvalStatusSet.add(approvalStatusFilter as ApprovalStatus)
+  }
+  const approvalStatusOptions = Array.from(approvalStatusSet).sort()
+
+  const priorityOptions = PRIORITY_OPTIONS.filter(
+    (p) => p === priorityFilter || orders.some((order) => order.priority === p),
+  )
 
   const normalizedQuery = searchQuery.trim().toLowerCase()
 
@@ -179,10 +267,16 @@ export function Orders({
     ) {
       return false
     }
+    if (onlyAnomaliesFilter && !isAnomalousOrder(order)) {
+      return false
+    }
     if (channelFilter && order.channel_code !== channelFilter) {
       return false
     }
     if (rootCauseFilter && order.root_cause_code !== rootCauseFilter) {
+      return false
+    }
+    if (priorityFilter && order.priority !== priorityFilter) {
       return false
     }
     if (
@@ -194,11 +288,61 @@ export function Orders({
     return true
   })
 
-  const hasActiveFilters =
-    normalizedQuery.length > 0 ||
-    channelFilter.length > 0 ||
-    rootCauseFilter.length > 0 ||
-    approvalStatusFilter.length > 0
+  const activeFilterChips: { key: string; label: string; onClear: () => void }[] = []
+  if (onlyAnomaliesFilter) {
+    activeFilterChips.push({
+      key: 'only_anomalies',
+      label: 'Chỉ đơn bất thường',
+      onClear: () => setOnlyAnomaliesFilter(false),
+    })
+  }
+  if (channelFilter) {
+    activeFilterChips.push({
+      key: 'channel',
+      label: `Kênh: ${channelFilter}`,
+      onClear: () => setChannelFilter(''),
+    })
+  }
+  if (rootCauseFilter) {
+    activeFilterChips.push({
+      key: 'root_cause',
+      label: `Nguyên nhân: ${rootCauseName(rootCauseFilter)}`,
+      onClear: () => setRootCauseFilter(''),
+    })
+  }
+  if (priorityFilter) {
+    activeFilterChips.push({
+      key: 'priority',
+      label: `Ưu tiên: ${PRIORITY_LABEL[priorityFilter as OrderPriority] ?? priorityFilter}`,
+      onClear: () => setPriorityFilter(''),
+    })
+  }
+  if (approvalStatusFilter) {
+    activeFilterChips.push({
+      key: 'approval',
+      label: `Duyệt: ${APPROVAL_STATUS_LABEL[approvalStatusFilter as ApprovalStatus] ?? approvalStatusFilter}`,
+      onClear: () => setApprovalStatusFilter(''),
+    })
+  }
+  if (normalizedQuery) {
+    activeFilterChips.push({
+      key: 'search',
+      label: `Mã đơn: "${searchQuery.trim()}"`,
+      onClear: () => setSearchQuery(''),
+    })
+  }
+
+  const hasActiveFilters = activeFilterChips.length > 0
+
+  const resetAllFilters = () => {
+    setSearchQuery('')
+    setChannelFilter('')
+    setRootCauseFilter('')
+    setPriorityFilter('')
+    setApprovalStatusFilter('')
+    setOnlyAnomaliesFilter(false)
+    onClearOrderFilterRequest?.()
+  }
 
   return (
     <div className="space-y-4">
@@ -252,7 +396,7 @@ export function Orders({
           <section aria-label="Bộ lọc đơn hàng">
             <Card>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <div className="space-y-1.5">
                     <Label
                       htmlFor="order-search"
@@ -344,6 +488,40 @@ export function Orders({
 
                   <div className="space-y-1.5">
                     <Label
+                      htmlFor="filter-priority"
+                      className="text-xs font-semibold text-muted-foreground"
+                    >
+                      Mức ưu tiên
+                    </Label>
+                    <Select
+                      value={priorityFilter || ALL_FILTER_VALUE}
+                      onValueChange={(value) =>
+                        setPriorityFilter(
+                          value === ALL_FILTER_VALUE ? '' : value,
+                        )
+                      }
+                    >
+                      <SelectTrigger
+                        id="filter-priority"
+                        className="h-9 w-full bg-card"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper" className="max-h-72">
+                        <SelectItem value={ALL_FILTER_VALUE}>
+                          Tất cả mức ưu tiên
+                        </SelectItem>
+                        {priorityOptions.map((priority) => (
+                          <SelectItem key={priority} value={priority}>
+                            {PRIORITY_LABEL[priority] ?? priority}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label
                       htmlFor="filter-approval-status"
                       className="text-xs font-semibold text-muted-foreground"
                     >
@@ -384,28 +562,62 @@ export function Orders({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                  <span className="text-xs text-muted-foreground">
-                    Hiển thị {intFormatter.format(filteredOrders.length)} /{' '}
-                    {intFormatter.format(orders.length)} đơn hàng của{' '}
-                    {merchant.merchant_id}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={onlyAnomaliesFilter}
+                      onClick={() => setOnlyAnomaliesFilter((prev) => !prev)}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                        onlyAnomaliesFilter
+                          ? 'border-brand bg-status-success-bg text-brand-dark'
+                          : 'border-surface-border bg-card text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                      }`}
+                    >
+                      <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>Chỉ đơn bất thường</span>
+                    </button>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      Hiển thị {intFormatter.format(filteredOrders.length)} /{' '}
+                      {intFormatter.format(orders.length)} đơn hàng của{' '}
+                      {merchant.merchant_id}
+                    </span>
+                  </div>
                   {hasActiveFilters && (
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        setSearchQuery('')
-                        setChannelFilter('')
-                        setRootCauseFilter('')
-                        setApprovalStatusFilter('')
-                      }}
+                      onClick={resetAllFilters}
                     >
                       <X className="size-3.5" aria-hidden="true" />
                       Xóa bộ lọc
                     </Button>
                   )}
                 </div>
+
+                {activeFilterChips.length > 0 && (
+                  <div
+                    aria-label="Bộ lọc đang áp dụng"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {activeFilterChips.map((chip) => (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        onClick={() => {
+                          chip.onClear()
+                          if (activeFilterChips.length === 1) {
+                            onClearOrderFilterRequest?.()
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-medium text-brand-dark transition-colors hover:bg-status-success-bg"
+                      >
+                        <span>{chip.label}</span>
+                        <X className="size-3 shrink-0" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </section>

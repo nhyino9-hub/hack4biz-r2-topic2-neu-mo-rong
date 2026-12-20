@@ -117,6 +117,18 @@ class ToolGatewayPort(Protocol):
         channel_code: str | None = None,
     ) -> PeriodOverviewMetrics | None: ...
 
+    def get_anomaly_summary(
+        self,
+        merchant_id: str,
+        *,
+        channel_code: str | None = None,
+        root_cause_code: str | None = None,
+        priority: str | None = None,
+        approval_status: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
+    ) -> dict[str, Any] | None: ...
+
     def get_case_stats(
         self,
         merchant_id: str,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from typing import Any
 
 from app.application.ports import (
@@ -35,6 +35,9 @@ _AGENT_FINDING_SCHEMA: dict[str, Any] = {
     },
     "required": ["hypothesis_code", "summary", "missing_evidence"],
 }
+
+
+MAX_HARNESS_TIMEOUT_SECONDS = 25.0
 
 
 def _make_checkpoint(
@@ -256,9 +259,12 @@ class PythonAgentHarnessRuntime:
         finding: AgentInvestigationFinding,
         question: str,
         checkpoint: dict[str, Any],
-        timeout_seconds: float,
+        deadline: float,
     ) -> tuple[AgentInvestigationFinding, int]:
         if not self._use_llm_enrichment or self._slow is None:
+            return finding, 0
+        remaining = deadline - time.monotonic()
+        if remaining <= 1.0:
             return finding, 0
         try:
             prompt = build_investigation_agent_prompt(
@@ -272,7 +278,7 @@ class PythonAgentHarnessRuntime:
                 prompt,
                 _AGENT_FINDING_SCHEMA,
                 schema_name="agent_investigation_finding",
-                timeout_seconds=min(timeout_seconds, 8.0),
+                timeout_seconds=min(remaining, 8.0),
             )
             summary = str(data.get("summary") or "").strip()
             if summary and "[Mock" not in summary:
@@ -305,11 +311,16 @@ class PythonAgentHarnessRuntime:
         timeout_seconds: float = 20.0,
     ) -> InvestigationReport:
         t0 = time.monotonic()
+        bounded_timeout = min(max(float(timeout_seconds), 0.1), MAX_HARNESS_TIMEOUT_SECONDS)
+        deadline = t0 + bounded_timeout
         events: list[ProgressEvent] = []
         tool_calls = 0
         parallel_batches = 0
         model_turns = 0
         compaction_count = 0
+
+        def _remaining() -> float:
+            return max(0.0, deadline - time.monotonic())
 
         def _record(step: str, stage: str, detail: str) -> None:
             events.append(
@@ -321,37 +332,75 @@ class PythonAgentHarnessRuntime:
                 )
             )
 
+        inv_hash = hashlib.sha256(
+            f"{merchant_id}:{order_id}:{question}:{time.monotonic_ns()}".encode("utf-8")
+        ).hexdigest()[:10]
+        investigation_id = f"inv-{inv_hash}"
+
+        def _timeout_report(stage_label: str) -> InvestigationReport:
+            _record("step-timeout", "timeout", f"Quá thời hạn {bounded_timeout:.1f}s tại bước {stage_label}.")
+            return InvestigationReport(
+                investigation_id=investigation_id,
+                snapshot_id="timeout",
+                rule_version="b1-v1",
+                as_of_date=as_of_date or "2026-12-02",
+                order_id=order_id,
+                status="needs_review",
+                consensus_ratio="0/2",
+                summary=(
+                    f"Phiên điều tra System 2 chạm giới hạn thời gian ({bounded_timeout:.0f}s) "
+                    f"tại bước {stage_label}; hệ thống dừng an toàn để không treo phản hồi."
+                ),
+                findings=(),
+                proofs=(),
+                evidence_refs=(),
+                missing_evidence=(f"Quá thời hạn xử lý tại bước {stage_label}",),
+                recommended_next_step="Thử chạy lại kiểm tra với phạm vi hẹp hơn hoặc kiểm tra trực tiếp chứng từ đơn hàng.",
+                progress_events=tuple(events),
+                telemetry=HarnessTelemetry(
+                    model_turns=model_turns,
+                    tool_calls=tool_calls,
+                    parallel_batches=parallel_batches,
+                    compaction_count=compaction_count,
+                    agents_run=0,
+                    voting_outcome="timeout",
+                    elapsed_ms=int((time.monotonic() - t0) * 1000),
+                ),
+            )
+
         _record("step-1", "parallel_gather", "Đang tải song song dữ liệu đơn, snapshot và sổ tay đối soát...")
 
-        # Parallel read-only tool execution batch 1
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        # Parallel read-only tool execution batch 1 under monotonic deadline
+        pool_gather = ThreadPoolExecutor(max_workers=3)
+        timed_out = False
+        try:
             f_order = (
-                pool.submit(self._tools.get_order_context, merchant_id, order_id)
+                pool_gather.submit(self._tools.get_order_context, merchant_id, order_id)
                 if order_id
                 else None
             )
-            f_snap = pool.submit(
+            f_snap = pool_gather.submit(
                 self._tools.create_snapshot,
                 merchant_id,
                 order_id=order_id,
                 as_of_date=as_of_date,
             )
-            f_rag = pool.submit(
+            f_rag = pool_gather.submit(
                 self._rag.retrieve,
                 "reconciliation_playbook",
                 query=question,
                 top_k=2,
             )
-            order = f_order.result() if f_order is not None else None
-            snapshot = f_snap.result()
-            _ = f_rag.result()
+            order = f_order.result(timeout=_remaining()) if f_order is not None else None
+            snapshot = f_snap.result(timeout=_remaining())
+            _ = f_rag.result(timeout=_remaining())
+        except FuturesTimeoutError:
+            timed_out = True
+            return _timeout_report("parallel_gather")
+        finally:
+            pool_gather.shutdown(wait=not timed_out, cancel_futures=timed_out)
         tool_calls += 3 if order_id else 2
         parallel_batches += 1
-
-        inv_hash = hashlib.sha256(
-            f"{merchant_id}:{order_id}:{question}:{time.monotonic_ns()}".encode("utf-8")
-        ).hexdigest()[:10]
-        investigation_id = f"inv-{inv_hash}"
 
         if snapshot is None:
             _record("step-2", "needs_review", "Không đủ dữ liệu để tạo snapshot điều tra.")
@@ -381,6 +430,9 @@ class PythonAgentHarnessRuntime:
                 ),
             )
 
+        if _remaining() <= 0.0:
+            return _timeout_report("sandbox_verify")
+
         _record("step-2", "sandbox_verify", f"Đang chạy SQLite read-only sandbox trên {snapshot.snapshot_id}...")
         proofs = (
             self._sandbox.verify_shadow_ledger(snapshot, order_id)
@@ -393,16 +445,26 @@ class PythonAgentHarnessRuntime:
         checkpoint = _make_checkpoint(snapshot, order, proofs)
         compaction_count += 1
 
+        if _remaining() <= 0.0:
+            return _timeout_report("multi_agent_parallel")
+
         _record("step-3", "multi_agent_parallel", "Đang chạy độc lập Agent A (xuôi dòng) và Agent B (ngược dòng)...")
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            fa = pool.submit(_agent_a_forward_trace, snapshot, order, proofs)
-            fb = pool.submit(_agent_b_reverse_trace, snapshot, order, proofs)
-            finding_a = fa.result()
-            finding_b = fb.result()
+        pool_agents = ThreadPoolExecutor(max_workers=2)
+        timed_out_agents = False
+        try:
+            fa = pool_agents.submit(_agent_a_forward_trace, snapshot, order, proofs)
+            fb = pool_agents.submit(_agent_b_reverse_trace, snapshot, order, proofs)
+            finding_a = fa.result(timeout=_remaining())
+            finding_b = fb.result(timeout=_remaining())
+        except FuturesTimeoutError:
+            timed_out_agents = True
+            return _timeout_report("multi_agent_parallel")
+        finally:
+            pool_agents.shutdown(wait=not timed_out_agents, cancel_futures=timed_out_agents)
         parallel_batches += 1
 
-        finding_a, turns_a = self._enrich_with_llm(finding_a, question, checkpoint, timeout_seconds / 2)
-        finding_b, turns_b = self._enrich_with_llm(finding_b, question, checkpoint, timeout_seconds / 2)
+        finding_a, turns_a = self._enrich_with_llm(finding_a, question, checkpoint, deadline)
+        finding_b, turns_b = self._enrich_with_llm(finding_b, question, checkpoint, deadline)
         model_turns += turns_a + turns_b
         findings: list[AgentInvestigationFinding] = [finding_a, finding_b]
 

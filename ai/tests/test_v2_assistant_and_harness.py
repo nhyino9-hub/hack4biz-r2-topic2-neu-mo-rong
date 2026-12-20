@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import time
 import unittest
 from pathlib import Path
 
@@ -12,7 +13,9 @@ from fastapi.testclient import TestClient
 from app.application import ports as app_ports
 from app.config import AiConfig
 from app.container import build_ai_container
+from app.infrastructure.knowledge.retriever import LocalKnowledgeRetriever
 from app.infrastructure.local_dataset_tools import LocalDatasetToolAdapter
+from app.infrastructure.python_harness_runtime import PythonAgentHarnessRuntime
 from app.infrastructure.sqlite_sandbox import SqliteMemorySandboxAdapter
 from app.main import create_app
 
@@ -28,7 +31,13 @@ class V2AssistantAndHarnessTests(unittest.TestCase):
         for port_cls, methods in (
             (
                 app_ports.ToolGatewayPort,
-                ("get_order_context", "get_period_metrics", "get_case_stats", "create_snapshot"),
+                (
+                    "get_order_context",
+                    "get_period_metrics",
+                    "get_anomaly_summary",
+                    "get_case_stats",
+                    "create_snapshot",
+                ),
             ),
             (
                 app_ports.SandboxRunnerPort,
@@ -269,6 +278,153 @@ class V2AssistantAndHarnessTests(unittest.TestCase):
         )
         self.assertEqual(rm_order_denied.status_code, 200)
         self.assertEqual(rm_order_denied.json()["status"], "denied")
+
+    def test_anomaly_query_sc7_owner_routing_and_apply_filter_payload(self) -> None:
+        adapter = LocalDatasetToolAdapter()
+        expected = adapter.get_anomaly_summary("MCH-018")
+        if expected is None:
+            self.skipTest("Local dataset backend/.local/reconciliation.sqlite not present")
+
+        client = self._build_client()
+
+        # 1. Merchant owner on SC-7 (CashflowHealth) asking about anomalies must NOT misroute to rm_portfolio
+        res = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-anomaly-sc7",
+                "question": "Có bao nhiêu giao dịch bất thường?",
+                "actor_role": "merchant_owner",
+                "consent_ai_granted": True,
+                "page_context": {"screen_id": "SC-7", "merchant_id": "MCH-018"},
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["status"], "answered")
+        self.assertEqual(body["facts"]["total_anomalies"], expected["total_anomalies"])
+        self.assertEqual(body["facts"]["in_transit_excluded"], expected["in_transit_excluded"])
+        self.assertIsInstance(body["facts"]["total_open_exposure_vnd"], int)
+        # Ensure NONE and IN_TRANSIT never appear in by_root_cause
+        rc_codes = {item["root_cause_code"] for item in body["facts"]["by_root_cause"]}
+        self.assertNotIn("NONE", rc_codes)
+        self.assertNotIn("IN_TRANSIT", rc_codes)
+        # Must emit apply_filter with only_anomalies=True
+        filter_actions = [a for a in body["ui_actions"] if a["type"] == "apply_filter"]
+        self.assertEqual(len(filter_actions), 1)
+        self.assertTrue(filter_actions[0]["params"]["only_anomalies"])
+        self.assertEqual(filter_actions[0]["params"]["screen_id"], "SC-2")
+
+        # 2. Filtered anomaly query: high-risk (P1) + channel + approval status
+        filtered_res = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-anomaly-filtered",
+                "question": "Lọc giúp anh các đơn rủi ro cao kênh Shopee đang chờ duyệt",
+                "actor_role": "merchant_owner",
+                "consent_ai_granted": True,
+                "page_context": {"screen_id": "SC-2", "merchant_id": "MCH-018"},
+            },
+        )
+        self.assertEqual(filtered_res.status_code, 200)
+        f_body = filtered_res.json()
+        self.assertEqual(f_body["status"], "answered")
+        f_actions = [a for a in f_body["ui_actions"] if a["type"] == "apply_filter"]
+        self.assertEqual(len(f_actions), 1)
+        params = f_actions[0]["params"]
+        self.assertEqual(params["priority"], "P1")
+        self.assertEqual(params["channel_code"], "SHOPEE")
+        self.assertEqual(params["approval_status"], "PENDING_APPROVAL")
+        self.assertTrue(params["only_anomalies"])
+
+        # 3. Single-order question containing 'lệch tiền' still routes to order_explain (not anomaly_query)
+        single_res = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-single-order",
+                "question": "Vì sao đơn ORD-00373 bị lệch tiền?",
+                "actor_role": "merchant_owner",
+                "consent_ai_granted": True,
+                "page_context": {
+                    "screen_id": "SC-3",
+                    "merchant_id": "MCH-011",
+                    "order_id": "ORD-00373",
+                },
+            },
+        )
+        self.assertEqual(single_res.status_code, 200)
+        self.assertEqual(single_res.json()["facts"].get("order_id"), "ORD-00373")
+
+        # 4. Anomaly query with "chờ phê duyệt" routes to anomaly_query (not approval_status)
+        #    and uses Vietnamese labels in UiAction.label & answer without leaking snake_case codes
+        pending_res = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-anomaly-pending-approval",
+                "question": "Lọc các đơn bất thường COD chưa nộp đang chờ phê duyệt",
+                "actor_role": "merchant_owner",
+                "consent_ai_granted": True,
+                "page_context": {"screen_id": "SC-2", "merchant_id": "MCH-018"},
+            },
+        )
+        self.assertEqual(pending_res.status_code, 200)
+        p_body = pending_res.json()
+        self.assertEqual(p_body["status"], "answered")
+        self.assertIn("total_anomalies", p_body["facts"])
+        p_actions = [a for a in p_body["ui_actions"] if a["type"] == "apply_filter"]
+        self.assertEqual(len(p_actions), 1)
+        self.assertEqual(p_actions[0]["params"]["approval_status"], "PENDING_APPROVAL")
+        self.assertEqual(p_actions[0]["params"]["root_cause_code"], "COD_NOT_REMITTED")
+        self.assertIn("Chờ phê duyệt", p_actions[0]["label"])
+        self.assertIn("COD đã thu nhưng chưa nộp về", p_actions[0]["label"])
+        self.assertNotIn("PENDING_APPROVAL", p_actions[0]["label"])
+        self.assertNotIn("COD_NOT_REMITTED", p_actions[0]["label"])
+        self.assertNotIn("PENDING_APPROVAL", p_body["answer"])
+        self.assertNotIn("COD_NOT_REMITTED", p_body["answer"])
+
+        # 5. target_context.root_cause_code with invalid / NONE / IN_TRANSIT is safely ignored
+        for bad_rc in ("NONE", "IN_TRANSIT", "INVALID_CODE"):
+            with self.subTest(bad_rc=bad_rc):
+                bad_res = client.post(
+                    "/v1/assistant/query",
+                    json={
+                        "thread_id": f"thread-bad-rc-{bad_rc}",
+                        "question": "Có bao nhiêu giao dịch bất thường?",
+                        "actor_role": "merchant_owner",
+                        "consent_ai_granted": True,
+                        "page_context": {"screen_id": "SC-2", "merchant_id": "MCH-018"},
+                        "target_context": {"root_cause_code": bad_rc},
+                    },
+                )
+                self.assertEqual(bad_res.status_code, 200)
+                b_body = bad_res.json()
+                self.assertEqual(b_body["status"], "answered")
+                self.assertNotIn("root_cause_code", b_body["filters_used"])
+                b_actions = [a for a in b_body["ui_actions"] if a["type"] == "apply_filter"]
+                self.assertEqual(len(b_actions), 1)
+                self.assertNotIn("root_cause_code", b_actions[0]["params"])
+
+    def test_harness_enforces_bounded_timeout_without_hanging(self) -> None:
+        class _SlowToolAdapter(LocalDatasetToolAdapter):
+            def create_snapshot(self, merchant_id: str, *, order_id: str | None = None, as_of_date: str | None = None):
+                time.sleep(0.5)
+                return None
+
+        runtime = PythonAgentHarnessRuntime(
+            tool_gateway=_SlowToolAdapter(),
+            sandbox=SqliteMemorySandboxAdapter(),
+            knowledge_retriever=LocalKnowledgeRetriever(),
+        )
+        t0 = time.monotonic()
+        report = runtime.investigate(
+            merchant_id="MCH-028",
+            order_id="ORD-00223",
+            question="Kiểm tra lại đơn này",
+            timeout_seconds=0.1,
+        )
+        elapsed = time.monotonic() - t0
+        self.assertLess(elapsed, 0.45)
+        self.assertEqual(report.status, "needs_review")
+        self.assertEqual(report.telemetry.voting_outcome, "timeout")
 
 
 if __name__ == "__main__":

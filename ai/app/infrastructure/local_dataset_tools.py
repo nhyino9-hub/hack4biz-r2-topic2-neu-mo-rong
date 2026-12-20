@@ -253,6 +253,172 @@ class LocalDatasetToolAdapter:
         finally:
             conn.close()
 
+    def get_anomaly_summary(
+        self,
+        merchant_id: str,
+        *,
+        channel_code: str | None = None,
+        root_cause_code: str | None = None,
+        priority: str | None = None,
+        approval_status: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Deterministic count & integer-VND exposure of anomalous orders (excluding NONE & IN_TRANSIT)."""
+        conn = self._connect()
+        if conn is None:
+            return None
+        try:
+            latest = conn.execute(
+                """
+                SELECT as_of_date, rule_version
+                FROM reconciliation_results
+                WHERE merchant_id = ?
+                ORDER BY as_of_date DESC, rule_version DESC, computed_at DESC
+                LIMIT 1
+                """,
+                (merchant_id,),
+            ).fetchone()
+            if latest is None:
+                return None
+
+            as_of_date = str(latest["as_of_date"])
+            rule_version = str(latest["rule_version"])
+
+            scope_clauses = ["merchant_id = ?", "as_of_date = ?", "rule_version = ?"]
+            scope_params: list[Any] = [merchant_id, as_of_date, rule_version]
+            if channel_code:
+                scope_clauses.append("UPPER(channel_code) = UPPER(?)")
+                scope_params.append(channel_code)
+            if period_from:
+                scope_clauses.append("substr(order_time, 1, 10) >= ?")
+                scope_params.append(period_from[:10])
+            if period_to:
+                scope_clauses.append("substr(order_time, 1, 10) <= ?")
+                scope_params.append(period_to[:10])
+
+            scope_row = conn.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS total_orders,
+                    COALESCE(SUM(CASE WHEN root_cause_code = 'IN_TRANSIT' THEN 1 ELSE 0 END), 0) AS in_transit_count
+                FROM reconciliation_results
+                WHERE {' AND '.join(scope_clauses)}
+                """,
+                scope_params,
+            ).fetchone()
+
+            anomaly_clauses = [
+                *scope_clauses,
+                "is_exception = 1",
+                "root_cause_code NOT IN ('NONE', 'IN_TRANSIT')",
+            ]
+            anomaly_params: list[Any] = list(scope_params)
+            if root_cause_code:
+                anomaly_clauses.append("UPPER(root_cause_code) = UPPER(?)")
+                anomaly_params.append(root_cause_code)
+            if priority:
+                anomaly_clauses.append("UPPER(priority) = UPPER(?)")
+                anomaly_params.append(priority)
+            if approval_status:
+                anomaly_clauses.append("UPPER(approval_status) = UPPER(?)")
+                anomaly_params.append(approval_status)
+
+            where_sql = " AND ".join(anomaly_clauses)
+            agg_row = conn.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS total_anomalies,
+                    COALESCE(SUM(open_exposure_vnd), 0) AS total_open_exposure_vnd,
+                    COALESCE(SUM(ABS(open_exposure_vnd)), 0) AS total_abs_exposure_vnd,
+                    COALESCE(SUM(CASE WHEN open_exposure_vnd < 0 THEN 1 ELSE 0 END), 0) AS overpaid_count,
+                    COALESCE(SUM(CASE WHEN open_exposure_vnd > 0 THEN 1 ELSE 0 END), 0) AS underpaid_count
+                FROM reconciliation_results
+                WHERE {where_sql}
+                """,
+                anomaly_params,
+            ).fetchone()
+
+            priority_rows = conn.execute(
+                f"""
+                SELECT
+                    priority,
+                    COUNT(*) AS cnt,
+                    COALESCE(SUM(open_exposure_vnd), 0) AS open_exposure_vnd
+                FROM reconciliation_results
+                WHERE {where_sql}
+                GROUP BY priority
+                ORDER BY CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END
+                """,
+                anomaly_params,
+            ).fetchall()
+
+            rc_rows = conn.execute(
+                f"""
+                SELECT
+                    root_cause_code,
+                    COUNT(*) AS cnt,
+                    COALESCE(SUM(open_exposure_vnd), 0) AS open_exposure_vnd
+                FROM reconciliation_results
+                WHERE {where_sql}
+                GROUP BY root_cause_code
+                ORDER BY cnt DESC, ABS(COALESCE(SUM(open_exposure_vnd), 0)) DESC, root_cause_code ASC
+                """,
+                anomaly_params,
+            ).fetchall()
+
+            ch_rows = conn.execute(
+                f"""
+                SELECT
+                    channel_code,
+                    COUNT(*) AS cnt,
+                    COALESCE(SUM(open_exposure_vnd), 0) AS open_exposure_vnd
+                FROM reconciliation_results
+                WHERE {where_sql}
+                GROUP BY channel_code
+                ORDER BY cnt DESC, ABS(COALESCE(SUM(open_exposure_vnd), 0)) DESC, channel_code ASC
+                """,
+                anomaly_params,
+            ).fetchall()
+
+            return {
+                "merchant_id": merchant_id,
+                "total_orders": int(scope_row["total_orders"]) if scope_row else 0,
+                "in_transit_excluded": int(scope_row["in_transit_count"]) if scope_row else 0,
+                "total_anomalies": int(agg_row["total_anomalies"]) if agg_row else 0,
+                "total_open_exposure_vnd": int(agg_row["total_open_exposure_vnd"]) if agg_row else 0,
+                "total_abs_exposure_vnd": int(agg_row["total_abs_exposure_vnd"]) if agg_row else 0,
+                "overpaid_count": int(agg_row["overpaid_count"]) if agg_row else 0,
+                "underpaid_count": int(agg_row["underpaid_count"]) if agg_row else 0,
+                "by_priority": {
+                    str(r["priority"]): {
+                        "count": int(r["cnt"]),
+                        "open_exposure_vnd": int(r["open_exposure_vnd"]),
+                    }
+                    for r in priority_rows
+                },
+                "by_root_cause": [
+                    {
+                        "root_cause_code": str(r["root_cause_code"]),
+                        "count": int(r["cnt"]),
+                        "open_exposure_vnd": int(r["open_exposure_vnd"]),
+                    }
+                    for r in rc_rows
+                ],
+                "by_channel": [
+                    {
+                        "channel_code": str(r["channel_code"]),
+                        "count": int(r["cnt"]),
+                        "open_exposure_vnd": int(r["open_exposure_vnd"]),
+                    }
+                    for r in ch_rows
+                ],
+                "as_of_date": as_of_date,
+                "rule_version": rule_version,
+            }
+        finally:
+            conn.close()
+
     def get_case_stats(
         self,
         merchant_id: str,

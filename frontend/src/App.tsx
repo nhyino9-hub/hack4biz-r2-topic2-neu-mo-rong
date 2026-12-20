@@ -18,7 +18,9 @@ import { useRevenueRepository } from '@/di/context'
 import {
   isSafeUiAction,
   navIdToScreenId,
+  parseOrderFilterAction,
   screenIdToNavId,
+  type OrderFilterPatch,
 } from '@/domain/assistantActions'
 import type { Merchant, OrderSummary, UiAction } from '@/domain/types'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
@@ -111,17 +113,25 @@ function App() {
   const [navResetNonce, setNavResetNonce] = useState<number>(0)
   const [assistantOpen, setAssistantOpen] = useState<boolean>(false)
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null)
-  const [orderFilterRequest, setOrderFilterRequest] = useState<{
-    channelCode?: string
-    rootCauseCode?: string
-    nonce: number
-  } | null>(null)
+  const [orderFilterRequest, setOrderFilterRequest] = useState<
+    (OrderFilterPatch & { nonce: number }) | null
+  >(null)
   const [assistantActionNotice, setAssistantActionNotice] = useState<
     string | null
   >(null)
 
   const bellButtonRef = useRef<HTMLButtonElement>(null)
   const bellPopoverRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  const orderOpenSeqRef = useRef<number>(0)
+  const orderFilterSeqRef = useRef<number>(0)
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 })
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      window.scrollTo({ top: 0 })
+    }
+  }, [activeNav, activeOrderId, selectedId])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -221,11 +231,13 @@ function App() {
 
   const handleOpenOrder = (orderId: string) => {
     setBellOpen(false)
+    setOrderFilterRequest(null)
     setActiveOrderId(orderId)
-    setOrderOpenRequest((prev) => ({
+    const nextNonce = ++orderOpenSeqRef.current
+    setOrderOpenRequest({
       orderId,
-      nonce: (prev?.nonce ?? 0) + 1,
-    }))
+      nonce: nextNonce,
+    })
     setActiveNav('orders')
   }
 
@@ -233,12 +245,14 @@ function App() {
     setBellOpen(false)
     if (target === 'orders') {
       setOrderOpenRequest(null)
+      setOrderFilterRequest(null)
       setActiveOrderId(null)
+      setNavResetNonce((n) => n + 1)
     } else {
       setActiveOrderId(null)
-    }
-    if (target === activeNav && (target === 'orders' || target === 'tasks')) {
-      setNavResetNonce((n) => n + 1)
+      if (target === activeNav && target === 'tasks') {
+        setNavResetNonce((n) => n + 1)
+      }
     }
     setActiveNav(target)
   }
@@ -276,21 +290,19 @@ function App() {
     }
 
     if (action.type === 'apply_filter') {
-      const channelCode =
-        typeof action.params.channel_code === 'string'
-          ? action.params.channel_code
-          : undefined
-      const rootCauseCode =
-        typeof action.params.root_cause_code === 'string'
-          ? action.params.root_cause_code
-          : undefined
+      const parsed = parseOrderFilterAction(action.params)
       setOrderOpenRequest(null)
       setActiveOrderId(null)
-      setOrderFilterRequest((prev) => ({
-        channelCode,
-        rootCauseCode,
-        nonce: (prev?.nonce ?? 0) + 1,
-      }))
+      if (Object.keys(parsed).length === 0) {
+        setActiveNav('orders')
+        setAssistantActionNotice('Trợ lý AI đã chuyển sang Danh sách đơn hàng.')
+        return
+      }
+      const nextNonce = ++orderFilterSeqRef.current
+      setOrderFilterRequest({
+        ...parsed,
+        nonce: nextNonce,
+      })
       setActiveNav('orders')
       setAssistantActionNotice(`Trợ lý AI đã áp bộ lọc: ${action.label}`)
       return
@@ -324,8 +336,8 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-2.5 print:bg-white print:p-0">
-      <div className="mx-auto flex min-h-[calc(100vh-1.25rem)] w-full max-w-[1680px] flex-col gap-2.5 lg:flex-row lg:items-stretch lg:gap-2.5">
+    <div className="min-h-screen bg-background p-2.5 lg:h-screen lg:overflow-hidden print:h-auto print:min-h-0 print:overflow-visible print:bg-white print:p-0">
+      <div className="mx-auto flex min-h-[calc(100vh-1.25rem)] w-full max-w-[1680px] flex-col gap-2.5 lg:h-full lg:min-h-0 lg:flex-row lg:items-stretch lg:gap-2.5 print:block print:h-auto print:min-h-0">
         {/* Left Sidebar (Desktop) / Scrollable Top Bar (Mobile & Tablet) */}
         <aside
           aria-label="Thanh điều hướng DOSANA"
@@ -350,7 +362,7 @@ function App() {
           />
 
           {/* Brand Logo */}
-          <div className="relative z-10 flex items-center gap-2.5 px-4 pt-3.5 pb-2.5 lg:px-4 lg:pt-5 lg:pb-5">
+          <div className="relative z-10 flex shrink-0 items-center gap-2.5 px-4 pt-3.5 pb-2.5 lg:px-4 lg:pt-5 lg:pb-5">
             <svg
               viewBox="0 0 28 28"
               className="size-7 shrink-0 text-white"
@@ -369,7 +381,7 @@ function App() {
           {/* Navigation Items */}
           <nav
             aria-label="Màn hình chính"
-            className="no-scrollbar relative z-10 flex items-center gap-1 overflow-x-auto px-3 pt-1 pb-3 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-1 lg:overflow-visible lg:px-2 lg:pt-0 lg:pb-4"
+            className="no-scrollbar relative z-10 flex items-center gap-1 overflow-x-auto px-3 pt-1 pb-3 lg:min-h-0 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-1 lg:overflow-y-auto lg:px-2 lg:pt-0 lg:pb-4"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeNav === item.id
@@ -407,7 +419,7 @@ function App() {
           </nav>
 
           {/* Bottom Ecosystem Attribution (Desktop) */}
-          <div className="relative z-10 mx-4 mt-auto hidden border-t border-white/25 pt-3.5 pb-28 lg:block">
+          <div className="relative z-10 mx-4 mt-auto hidden shrink-0 border-t border-white/25 pt-3.5 pb-16 lg:block xl:pb-24">
             <div className="flex items-center gap-1.5">
               <svg
                 viewBox="0 0 20 16"
@@ -430,15 +442,17 @@ function App() {
         </aside>
 
         {/* Main White-to-Mint Rounded Panel */}
-        <div className="dosana-shell relative flex min-w-0 flex-1 flex-col self-stretch overflow-clip rounded-[24px] px-3.5 py-3.5 print:rounded-none print:bg-white print:bg-none print:p-0 print:shadow-none xl:px-5 xl:py-4">
-          {/* Subtle diagonal mint light accent in top-right */}
+        <div className="dosana-shell relative flex min-w-0 flex-1 flex-col self-stretch rounded-[24px] px-3.5 pt-3.5 pb-0 lg:h-full lg:min-h-0 print:h-auto print:overflow-visible print:rounded-none print:bg-white print:bg-none print:p-0 print:shadow-none xl:px-5 xl:pt-4">
+          {/* Subtle diagonal mint light accent in top-right (clipped independently so popovers are never clipped) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-12 right-20 hidden h-56 w-72 -skew-x-24 bg-gradient-to-b from-status-success-bg/60 to-transparent lg:block"
-          />
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px] print:hidden"
+          >
+            <div className="absolute -top-12 right-20 hidden h-56 w-72 -skew-x-24 bg-gradient-to-b from-status-success-bg/60 to-transparent lg:block" />
+          </div>
 
           {/* Persistent Header Row */}
-          <header className="relative z-30 mb-3.5 flex flex-wrap items-start justify-between gap-3 print:hidden">
+          <header className="relative z-40 mb-3.5 flex shrink-0 flex-wrap items-start justify-between gap-3 print:hidden">
             <div className="min-w-0">
               <h1 className="text-[22px] leading-tight font-bold tracking-tight text-ink sm:text-[24px]">
                 {selectedMerchant
@@ -466,20 +480,6 @@ function App() {
                   Số liệu đến 02/12/2026
                 </span>
               </span>
-
-              {/* Contextual AI Assistant Button (V2 Hỏi AI) */}
-              {selectedMerchant && (
-                <button
-                  type="button"
-                  onClick={() => setAssistantOpen((prev) => !prev)}
-                  aria-expanded={assistantOpen}
-                  aria-label="Mở Trợ lý Hỏi AI hiểu ngữ cảnh"
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[12.5px] font-semibold text-white shadow-xs transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                >
-                  <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>Hỏi AI</span>
-                </button>
-              )}
 
               {/* Notifications Button */}
               <button
@@ -559,7 +559,7 @@ function App() {
                 role="dialog"
                 tabIndex={-1}
                 aria-label="Giao dịch cần chú ý"
-                className="dosana-popover absolute top-full right-0 z-40 mt-2 w-full max-w-[340px] rounded-2xl p-3 focus:outline-none"
+                className="dosana-popover absolute top-full right-0 z-40 mt-2 max-h-[calc(100vh-5.5rem)] w-full max-w-[340px] overflow-y-auto rounded-2xl p-3 focus:outline-none"
               >
                 <div className="mb-2 flex items-center justify-between gap-2 px-1">
                   <h2 className="text-[13px] font-semibold text-ink">
@@ -628,8 +628,11 @@ function App() {
             )}
           </header>
 
-          {/* Main Content Area */}
-          <main className="relative z-10 min-w-0 flex-1">
+          {/* Main Content Area (independent scroll on desktop, full flow on print) */}
+          <main
+            ref={mainRef}
+            className="relative z-10 min-w-0 flex-1 pb-20 lg:min-h-0 lg:overflow-y-auto print:h-auto print:overflow-visible print:pb-0"
+          >
             {loading && (
               <Card className="mb-4" role="status" aria-live="polite">
                 <CardContent className="text-sm text-muted-foreground">
@@ -704,12 +707,13 @@ function App() {
                 )}
                 {activeNav === 'orders' && (
                   <Orders
-                    key={`${selectedMerchant.merchant_id}-${orderOpenRequest?.nonce ?? 0}-${orderFilterRequest?.nonce ?? 0}-${navResetNonce}`}
+                    key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
-                    initialOrderId={orderOpenRequest?.orderId}
-                    initialChannelFilter={orderFilterRequest?.channelCode}
-                    initialRootCauseFilter={orderFilterRequest?.rootCauseCode}
+                    orderOpenRequest={orderOpenRequest}
+                    orderFilterRequest={orderFilterRequest}
+                    navResetNonce={navResetNonce}
                     onSelectedOrderChange={setActiveOrderId}
+                    onClearOrderFilterRequest={() => setOrderFilterRequest(null)}
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
@@ -752,21 +756,57 @@ function App() {
             )}
           </main>
         </div>
+
+        {/* Docked Contextual AI Assistant at xl+ (slide-over overlay at <xl) */}
+        {selectedMerchant && (
+          <AssistantPanel
+            open={assistantOpen}
+            onClose={() => setAssistantOpen(false)}
+            merchant={selectedMerchant}
+            screenId={navIdToScreenId(activeNav, activeOrderId)}
+            activeOrderId={activeOrderId}
+            onExecuteUiAction={handleExecuteUiAction}
+            onResetNotice={() => setAssistantActionNotice(null)}
+            onOpenConsent={() => {
+              setAssistantOpen(false)
+              handleNavigate('documents')
+            }}
+          />
+        )}
       </div>
 
-      {selectedMerchant && (
-        <AssistantPanel
-          open={assistantOpen}
-          onClose={() => setAssistantOpen(false)}
-          merchant={selectedMerchant}
-          screenId={navIdToScreenId(activeNav, activeOrderId)}
-          activeOrderId={activeOrderId}
-          onExecuteUiAction={handleExecuteUiAction}
-          onOpenConsent={() => {
-            setAssistantOpen(false)
-            handleNavigate('documents')
-          }}
-        />
+      {/* Bottom-right VPBank-branded AI Assistant FAB (hidden when panel is open or printing) */}
+      {selectedMerchant && !assistantOpen && (
+        <button
+          type="button"
+          onClick={() => setAssistantOpen(true)}
+          aria-expanded={assistantOpen}
+          aria-controls="dosana-assistant-panel"
+          aria-label="Mở Trợ lý Hỏi AI VPBank DOSANA"
+          className="dosana-vpbank-fab fixed right-5 bottom-5 z-30 inline-flex h-12 items-center gap-2.5 rounded-full pr-4 pl-2.5 text-white transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand print:hidden"
+        >
+          <span
+            aria-hidden="true"
+            className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-card text-brand-dark shadow-xs"
+          >
+            <svg viewBox="0 0 24 24" className="size-4.5" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3.5 6.5L9.8 18h2.6L6.1 6.5H3.5Zm7.2 0L15 14.3l4.3-7.8h-2.7l-1.6 3.2-1.6-3.2h-2.7Z"
+              />
+              <circle cx="17.8" cy="6.2" r="2.1" className="fill-brand-accent-red" />
+            </svg>
+          </span>
+          <span className="flex flex-col items-start leading-tight">
+            <span className="flex items-center gap-1 text-[13px] font-semibold tracking-tight">
+              <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+              Hỏi AI
+            </span>
+            <span className="text-[10px] font-medium text-white/85">
+              VPBank Assistant
+            </span>
+          </span>
+        </button>
       )}
     </div>
   )

@@ -15,16 +15,19 @@ function readApiBase(): string {
 const ADVISORY_DISCLAIMER =
   'Nội dung AI chỉ mang tính đề xuất tham khảo — cần con người kiểm tra và phê duyệt trước khi thực hiện.'
 
+const DEFAULT_ASSISTANT_TIMEOUT_MS = 25_000
+
 function buildOfflineAssistantResponse(
   request: AssistantQueryRequest,
 ): AssistantQueryResponse {
   const q = request.question.toLowerCase()
   const merchantId = request.page_context.merchant_id
-  const matchedOrder =
+  const explicitOrderInQuestion =
     request.target_context?.order_id ??
     request.question.match(/\bORD-\d{5}\b/i)?.[0]?.toUpperCase() ??
-    request.page_context.order_id ??
     null
+  const matchedOrder =
+    explicitOrderInQuestion ?? request.page_context.order_id ?? null
 
   if (
     request.explicit_reinvestigate ||
@@ -110,7 +113,85 @@ function buildOfflineAssistantResponse(
     }
   }
 
-  if (q.includes('hồ sơ') || q.includes('tháng 11') || q.includes('đơn lệch')) {
+  if (
+    !explicitOrderInQuestion &&
+    !q.includes('đơn này') &&
+    (q.includes('bất thường') ||
+      q.includes('rủi ro cao') ||
+      q.includes('đơn lệch') ||
+      q.includes('sai lệch'))
+  ) {
+    const priority =
+      q.includes('rủi ro cao') || /\bp1\b/.test(q)
+        ? 'P1'
+        : /\bp2\b/.test(q)
+          ? 'P2'
+          : /\bp3\b/.test(q)
+            ? 'P3'
+            : undefined
+    const channelCode =
+      q.includes('shopeefood') || q.includes('shopee food') || /\bsfood\b/.test(q)
+        ? 'SFOOD'
+        : q.includes('shopee')
+          ? 'SHOPEE'
+          : q.includes('tiktok')
+            ? 'TIKTOK'
+            : q.includes('lazada')
+              ? 'LAZADA'
+              : q.includes('grab')
+                ? 'GRAB'
+                : /\bweb\b/.test(q)
+                  ? 'WEB'
+                  : /\bpos\b/.test(q)
+                    ? 'POS'
+                    : undefined
+    const filterParams: Record<string, unknown> = {
+      screen_id: 'SC-2',
+      merchant_id: merchantId,
+      only_anomalies: true,
+      ...(priority ? { priority } : {}),
+      ...(channelCode ? { channel_code: channelCode } : {}),
+    }
+    const labelParts = ['Chỉ đơn bất thường']
+    if (priority) labelParts.push(priority)
+    if (channelCode) labelParts.push(channelCode)
+
+    return {
+      thread_id: request.thread_id,
+      status: 'answered',
+      answer: `Đang ở chế độ mock ngoại tuyến cho cửa hàng ${merchantId}. Hệ thống đã chuẩn bị bộ lọc giao dịch bất thường (loại trừ đơn khớp NONE và đang về IN_TRANSIT) để bạn kiểm tra ngay trên danh sách đơn.`,
+      facts: { merchant_id: merchantId, mode: 'offline_mock', only_anomalies: true },
+      filters_used: filterParams,
+      evidence_refs: [],
+      ui_actions: [
+        {
+          type: 'apply_filter',
+          label: `Lọc đơn: ${labelParts.join(' · ')}`,
+          params: filterParams,
+          requires_confirm: false,
+        },
+      ],
+      data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+      investigation_id: null,
+      investigation_report: null,
+      progress_events: [],
+      telemetry: {
+        model_turns: 0,
+        tool_calls: 1,
+        parallel_batches: 0,
+        compaction_count: 0,
+        agents_run: 0,
+        voting_outcome: 'not_applicable',
+        elapsed_ms: 20,
+      },
+      advisory_only: true,
+      disclaimer: ADVISORY_DISCLAIMER,
+      model: 'mock',
+      fallback_used: false,
+    }
+  }
+
+  if (q.includes('hồ sơ') || q.includes('tháng 11')) {
     return {
       thread_id: request.thread_id,
       status: 'answered',
@@ -226,13 +307,16 @@ function buildOfflineAssistantResponse(
 export class HttpAssistantService implements AssistantService {
   private readonly baseUrl: string
   private readonly fetchImpl: typeof fetch
+  private readonly timeoutMs: number
 
   constructor(
     baseUrl: string = readApiBase(),
     fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
+    timeoutMs: number = DEFAULT_ASSISTANT_TIMEOUT_MS,
   ) {
     this.baseUrl = baseUrl.trim()
     this.fetchImpl = fetchImpl
+    this.timeoutMs = Math.max(100, timeoutMs)
   }
 
   isLiveMode(): boolean {
@@ -248,12 +332,46 @@ export class HttpAssistantService implements AssistantService {
     }
 
     const url = apiUrl('assistant/query', this.baseUrl)
-    const response = await this.fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal,
-    })
+    const timeoutController = new AbortController()
+    let timedOut = false
+
+    const onCallerAbort = () => {
+      timeoutController.abort()
+    }
+    if (signal?.aborted) {
+      timeoutController.abort()
+    } else if (signal) {
+      signal.addEventListener('abort', onCallerAbort, { once: true })
+    }
+
+    const timer = globalThis.setTimeout(() => {
+      timedOut = true
+      timeoutController.abort()
+    }, this.timeoutMs)
+
+    let response: Response
+    try {
+      response = await this.fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        signal: timeoutController.signal,
+      })
+    } catch (err: unknown) {
+      if (timedOut && !signal?.aborted) {
+        const seconds = Math.max(1, Math.round(this.timeoutMs / 1000))
+        throw new ApiError(
+          408,
+          'Request Timeout',
+          url,
+          `Trợ lý AI phản hồi quá thời gian cho phép (${seconds} giây). Vui lòng thử lại hoặc thu gọn câu hỏi.`,
+        )
+      }
+      throw err
+    } finally {
+      globalThis.clearTimeout(timer)
+      signal?.removeEventListener('abort', onCallerAbort)
+    }
 
     if (!response.ok) {
       let detail = `Không thể kết nối trợ lý AI (HTTP ${response.status}).`

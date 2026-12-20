@@ -1,4 +1,11 @@
-import type { UiAction, UiActionType } from './types.ts'
+import { KNOWN_ROOT_CAUSE_CODES } from './rootCauses.ts'
+import type {
+  ApprovalStatus,
+  OrderPriority,
+  OrderSummary,
+  UiAction,
+  UiActionType,
+} from './types.ts'
 
 export type AppNavId =
   | 'overview'
@@ -98,4 +105,143 @@ export function isSafeUiAction(action: UiAction): boolean {
 
 export function filterSafeUiActions(actions: readonly UiAction[]): UiAction[] {
   return actions.filter(isSafeUiAction)
+}
+
+export interface OrderFilterPatch {
+  channelCode?: string
+  rootCauseCode?: string
+  priority?: OrderPriority
+  approvalStatus?: ApprovalStatus
+  onlyAnomalies?: boolean
+}
+
+export interface OrderFilterAvailableOptions {
+  channels?: readonly string[]
+  rootCauses?: readonly string[]
+}
+
+const VALID_PRIORITIES: ReadonlySet<OrderPriority> = new Set<OrderPriority>([
+  'P1',
+  'P2',
+  'P3',
+  'NONE',
+])
+
+const VALID_APPROVAL_STATUSES: ReadonlySet<ApprovalStatus> =
+  new Set<ApprovalStatus>([
+    'NONE',
+    'PROPOSED',
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'REJECTED',
+  ])
+
+const CHANNEL_CODE_RE = /^[A-Z0-9_-]{2,24}$/
+
+function readStringParam(
+  params: Record<string, unknown>,
+  snakeKey: string,
+  camelKey: string,
+): string | null {
+  const raw = params[snakeKey] ?? params[camelKey]
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function readBooleanParam(
+  params: Record<string, unknown>,
+  snakeKey: string,
+  camelKey: string,
+): boolean | undefined {
+  const raw = params[snakeKey] ?? params[camelKey]
+  if (typeof raw === 'boolean') return raw
+  if (typeof raw === 'string') {
+    const normalized = raw.trim().toLowerCase()
+    if (normalized === 'true') return true
+    if (normalized === 'false') return false
+  }
+  return undefined
+}
+
+function matchCaseInsensitive(
+  candidate: string,
+  available: readonly string[],
+): string | undefined {
+  const upper = candidate.toUpperCase()
+  return available.find((opt) => opt.toUpperCase() === upper)
+}
+
+export function isAnomalousOrder(
+  order: Pick<OrderSummary, 'root_cause_code'>,
+): boolean {
+  return order.root_cause_code !== 'NONE' && order.root_cause_code !== 'IN_TRANSIT'
+}
+
+export function parseOrderFilterAction(
+  params: Record<string, unknown> | null | undefined,
+  options?: OrderFilterAvailableOptions,
+): OrderFilterPatch {
+  if (!params || typeof params !== 'object') return {}
+
+  const patch: OrderFilterPatch = {}
+
+  const rawChannel = readStringParam(params, 'channel_code', 'channelCode')
+  if (rawChannel) {
+    const upper = rawChannel.toUpperCase()
+    if (CHANNEL_CODE_RE.test(upper)) {
+      if (options?.channels) {
+        const matched = matchCaseInsensitive(upper, options.channels)
+        if (matched) patch.channelCode = matched
+      } else {
+        patch.channelCode = upper
+      }
+    }
+  }
+
+  const rawRootCause = readStringParam(
+    params,
+    'root_cause_code',
+    'rootCauseCode',
+  )
+  if (rawRootCause) {
+    const upper = rawRootCause.toUpperCase()
+    if (options?.rootCauses) {
+      const matched = matchCaseInsensitive(upper, options.rootCauses)
+      if (matched) patch.rootCauseCode = matched
+    } else if (KNOWN_ROOT_CAUSE_CODES.has(upper)) {
+      patch.rootCauseCode = upper
+    }
+  }
+
+  const rawPriority = readStringParam(params, 'priority', 'priority')
+  if (rawPriority) {
+    const upper = rawPriority.toUpperCase() as OrderPriority
+    if (VALID_PRIORITIES.has(upper)) {
+      patch.priority = upper
+    }
+  }
+
+  const rawApproval = readStringParam(
+    params,
+    'approval_status',
+    'approvalStatus',
+  )
+  if (rawApproval) {
+    const upper = rawApproval.toUpperCase() as ApprovalStatus
+    if (VALID_APPROVAL_STATUSES.has(upper)) {
+      patch.approvalStatus = upper
+    }
+  }
+
+  const onlyAnomalies = readBooleanParam(
+    params,
+    'only_anomalies',
+    'onlyAnomalies',
+  )
+  if (onlyAnomalies !== undefined) {
+    patch.onlyAnomalies = onlyAnomalies
+  }
+
+  return patch
 }

@@ -98,4 +98,56 @@ describe('HttpAssistantService', () => {
       (err: unknown) => err instanceof ApiError && err.status === 403,
     )
   })
+
+  it('throws ApiError 408 when live request exceeds bounded timeout', async () => {
+    const slowFetch: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      })
+    const svc = new HttpAssistantService('/api', slowFetch, 100)
+    await assert.rejects(
+      () => svc.query(SAMPLE_REQ),
+      (err: unknown) =>
+        err instanceof ApiError &&
+        err.status === 408 &&
+        err.message.includes('quá thời gian'),
+    )
+  })
+
+  it('emits apply_filter with only_anomalies in offline mode for anomaly queries', async () => {
+    const svc = new HttpAssistantService('')
+    const res = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      question: 'Có bao nhiêu giao dịch bất thường rủi ro cao kênh Shopee?',
+      page_context: { screen_id: 'SC-7', merchant_id: 'MCH-018' },
+    })
+    assert.equal(res.status, 'answered')
+    const filterAction = res.ui_actions.find((a) => a.type === 'apply_filter')
+    assert.ok(filterAction)
+    assert.equal(filterAction.params.only_anomalies, true)
+    assert.equal(filterAction.params.priority, 'P1')
+    assert.equal(filterAction.params.channel_code, 'SHOPEE')
+  })
+
+  it('handles offline anomaly queries from SC-3 and classifies ShopeeFood as SFOOD', async () => {
+    const svc = new HttpAssistantService('')
+    const res = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      question: 'Có bao nhiêu giao dịch bất thường trên ShopeeFood?',
+      page_context: {
+        screen_id: 'SC-3',
+        merchant_id: 'MCH-011',
+        order_id: 'ORD-00373',
+      },
+    })
+    assert.equal(res.status, 'answered')
+    const filterAction = res.ui_actions.find((a) => a.type === 'apply_filter')
+    assert.ok(filterAction)
+    assert.equal(filterAction.params.only_anomalies, true)
+    assert.equal(filterAction.params.channel_code, 'SFOOD')
+  })
 })
