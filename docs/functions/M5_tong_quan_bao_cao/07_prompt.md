@@ -1,5 +1,7 @@
 # M5. Tổng quan và báo cáo – 07. Prompt luồng AI L2: tóm tắt
 
+> Đối chiếu mã nguồn ngày 19/12/2026: luồng L2 (tóm tắt) chưa có trong mã nguồn `ai/app/` (P1); tài liệu Prompt Engineering nộp bài là `docs/specs/PROMPT_DOC.md` (nhánh `develop`) cho các luồng đã triển khai. Chênh lệch xem `docs/review/doi_chieu_nhanh_2026-12-19.md` (DC-12).
+
 File đặc tả prompt cho luồng AI L2 (tóm tắt) của module M5: báo cáo đối soát theo kỳ tại SC-9, sức khỏe dòng tiền tại SC-10, bản tóm tắt gửi VPBank tại SC-6. Luồng L2 chỉ tóm tắt 3 ý từ chỉ số đã tính; không tính số, không chấm điểm tín dụng, không đề xuất số tiền vay.
 
 ## 1. Mục đích

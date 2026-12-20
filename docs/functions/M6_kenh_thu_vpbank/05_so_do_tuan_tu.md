@@ -14,7 +14,7 @@ sequenceDiagram
     participant D as Dữ liệu
 
     U->>G: Mở SC-5
-    G->>B: GET /api/v1/channels/recommendations
+    G->>B: GET /api/merchants/{merchant_id}/channel-recommendations
     B->>B: Lấy phạm vi cửa hàng từ phiên, kiểm quyền Q1
     alt Thiếu Q1 hoặc ngoài phạm vi cửa hàng
         B-->>G: 403 FORBIDDEN
@@ -37,7 +37,7 @@ sequenceDiagram
         B-->>G: Trả kết quả chấm và phương án
         G-->>U: Hiển thị điểm, kết luận, phương án
         opt Người dùng hỏi AI L3
-            G->>B: POST /api/v1/ai/vpbank-advice
+            G->>B: POST /api/orders/{order_id}/vpbank-suggestion
             B->>AI: Gửi kết quả chấm và tài liệu VPBank còn hiệu lực
             alt AI phản hồi
                 AI-->>B: Câu trả lời kèm nguồn trích dẫn
@@ -75,7 +75,7 @@ sequenceDiagram
     participant S as Hệ thống giả lập
 
     U1->>G: Mở xem trước bản tóm tắt tại SC-6
-    G->>B: GET /api/v1/vpbank-summary/preview
+    G->>B: GET /api/merchants/{merchant_id}/vpbank-summary/preview
     B->>D: Đọc CS1–CS5, xếp hạng từ M5 và khuyến nghị từ M6
     D-->>B: Chỉ số đã tính
     B->>AI: Gọi tóm tắt L2 từ chỉ số đã che
@@ -91,7 +91,7 @@ sequenceDiagram
     B-->>G: Bản tóm tắt gồm mã cửa hàng, kỳ, số tiền, CS1–CS5, xếp hạng, tóm tắt AI
     G-->>U1: Hiển thị xem trước
     U5->>G: Bấm gửi
-    G->>B: POST /api/v1/vpbank-summary/send
+    G->>B: POST /api/merchants/{merchant_id}/vpbank-summary/send
     B->>B: Kiểm quyền Q5
     alt Không có Q5
         B-->>G: 403 FORBIDDEN
@@ -131,7 +131,7 @@ sequenceDiagram
     B-->>G: Trả danh sách
     G-->>U: Hiển thị danh sách chọn cửa hàng
     U->>G: Chọn cửa hàng A, mở SC-5
-    G->>B: GET /api/v1/channels/recommendations
+    G->>B: GET /api/merchants/{merchant_id}/channel-recommendations
     B->>D: Kiểm phân công và trạng thái đồng ý của A
     alt A không được phân công hoặc đã thu hồi đồng ý
         B-->>G: 403 RM_SCOPE_DENIED

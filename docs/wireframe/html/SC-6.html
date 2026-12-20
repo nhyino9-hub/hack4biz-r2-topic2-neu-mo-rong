@@ -31,6 +31,24 @@
       </div>
 
       <div class="topbar-right">
+        <button class="selector selector-bell" type="button" aria-label="Cảnh báo chưa xem: 1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+          </svg>
+          <span class="bell-count">1</span>
+        </button>
+
+        <button class="btn btn-primary topbar-run" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.3-5.6"/>
+            <path d="M20 4v4h-4"/>
+          </svg>
+          <span>Chạy hằng ngày</span>
+        </button>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
         <button class="selector" type="button" aria-label="Chọn ngày đánh giá">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
@@ -93,7 +111,7 @@
           <path d="M12 10v4"/>
           <path d="M12 17h.01"/>
         </svg>
-        <span>Đơn lệch</span>
+        <span>Việc cần xử lý</span>
       </a>
 
       <a class="nav-item" href="SC-4.html">
@@ -197,21 +215,21 @@
       <div class="page-head">
         <div>
           <h1 class="page-title">Đồng ý và chia sẻ</h1>
-          <p class="page-sub">Cửa hàng <strong>MCH-018</strong> · Trạng thái sau khi người có Q5 bật</p>
+          <p class="page-sub">Cửa hàng <strong>MCH-018</strong> · Người thực hiện: Chủ cửa hàng (Q5; vai trò triển khai <span class="code">APPROVER_L2</span>)</p>
         </div>
       </div>
 
-      <!-- Mục đích chia sẻ -->
-      <section class="card" aria-label="Mục đích chia sẻ">
+      <!-- Mục đích đồng ý -->
+      <section class="card" aria-label="Mục đích đồng ý">
         <div class="card-head">
           <h2 class="card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6L12 3Z"/>
               <path d="m8.5 12 2.5 2.5 4.5-5"/>
             </svg>
-            <span>Mục đích chia sẻ</span>
+            <span>Mục đích đồng ý</span>
           </h2>
-          <span class="pill pill-green">Đang bật</span>
+          <span class="pill pill-green">2/3 mục đích đang bật</span>
         </div>
 
         <div class="alert alert-success mb-12" role="status">
@@ -219,7 +237,10 @@
             <circle cx="12" cy="12" r="9"/>
             <path d="m8 12.5 2.5 2.5 5-5.5"/>
           </svg>
-          <span>Đã bật chia sẻ bản tóm tắt với VPBank</span>
+          <div>
+            <span class="alert-title">Đã bật đồng ý xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che</span>
+            <span class="small">Đã bật chia sẻ bản tóm tắt với VPBank</span>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -228,47 +249,67 @@
               <tr>
                 <th>Mục đích</th>
                 <th>Trạng thái đồng ý</th>
-                <th style="width: 260px;">Thao tác</th>
+                <th style="width: 160px;">Công tắc</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td>
-                  <span class="strong">Chia sẻ bản tóm tắt với VPBank</span>
-                  <span class="sub-line">Mặc định tắt khi tạo cửa hàng; thu hồi sẽ chặn mọi lần gửi mới</span>
+                  <span class="strong">Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che</span>
+                  <span class="sub-line"><span class="code">ai_explanation</span> · Cần bật để dùng tính năng AI; đối soát bằng luật không phụ thuộc mục đích này</span>
                 </td>
                 <td><span class="pill pill-green">Đang bật</span></td>
                 <td>
-                  <span class="row">
-                    <label class="choice">
-                      <input type="radio" name="purpose-vpbank" value="on" checked>
-                      <span>Đang bật</span>
-                    </label>
-                    <label class="choice">
-                      <input type="radio" name="purpose-vpbank" value="off">
-                      <span>Thu hồi</span>
-                    </label>
-                  </span>
+                  <label class="toggle">
+                    <input type="checkbox" name="purpose-ai" value="ai_explanation" checked aria-label="Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che">
+                    <span class="toggle-track" aria-hidden="true"></span>
+                    <span>Bật</span>
+                  </label>
                 </td>
               </tr>
               <tr>
                 <td>
-                  <span class="strong">Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác</span>
-                  <span class="sub-line">Trong MVP chỉ ghi nhận đồng ý; chưa có tính năng tín dụng</span>
+                  <span class="strong">Chia sẻ bản tóm tắt với VPBank</span>
+                  <span class="sub-line"><span class="code">vpbank_sharing</span> (đặc tả <span class="code">share_with_vpbank</span>) · MĐ1 · Mặc định tắt khi tạo cửa hàng; thu hồi sẽ chặn mọi lần gửi mới, ẩn cửa hàng khỏi RM</span>
+                </td>
+                <td><span class="pill pill-green">Đang bật</span></td>
+                <td>
+                  <label class="toggle">
+                    <input type="checkbox" name="purpose-vpbank" value="vpbank_sharing" checked aria-label="Chia sẻ bản tóm tắt với VPBank">
+                    <span class="toggle-track" aria-hidden="true"></span>
+                    <span>Bật</span>
+                  </label>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="strong">Dùng doanh thu đã xác minh cho tín dụng</span>
+                  <span class="pill pill-amber">Lộ trình</span>
+                  <span class="sub-line"><span class="code">verified_revenue_other_purpose</span> · MĐ2 · Mặc định tắt · Lộ trình; trong MVP chỉ ghi nhận đồng ý; chưa có tính năng tín dụng</span>
                 </td>
                 <td><span class="pill pill-gray">Đang tắt</span></td>
                 <td>
-                  <button class="btn btn-secondary btn-sm" type="button">Bật</button>
+                  <label class="toggle">
+                    <input type="checkbox" name="purpose-credit" value="verified_revenue_other_purpose" aria-label="Dùng doanh thu đã xác minh cho tín dụng">
+                    <span class="toggle-track" aria-hidden="true"></span>
+                    <span>Tắt</span>
+                  </label>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
 
+        <p class="note mt-12">Mỗi mục đích một công tắc; bật hay thu hồi đều lưu riêng theo từng mục đích và rút lại được. Hai mục đích tùy chọn (MĐ1, MĐ2) mặc định tắt khi tạo cửa hàng; dịch vụ đối soát bằng luật không phụ thuộc mục đích tùy chọn.</p>
+
         <div class="card-foot">
-          <span>Thu hồi đồng ý sẽ ẩn cửa hàng khỏi RM và vô hiệu hóa kết quả AI đã lưu cho RM</span>
+          <span class="row">
+            <button class="btn btn-secondary" type="button">Đồng ý tất cả</button>
+            <span class="note">Vẫn lưu theo từng mục đích, rút lại được</span>
+          </span>
           <button class="btn btn-primary" type="button">Lưu</button>
         </div>
+        <p class="note mt-8">Thu hồi đồng ý sẽ ẩn cửa hàng khỏi RM và vô hiệu hóa kết quả AI đã lưu cho RM.</p>
       </section>
 
       <!-- Lịch sử thay đổi -->
@@ -281,7 +322,7 @@
             </svg>
             <span>Lịch sử thay đổi</span>
           </h2>
-          <span class="badge">1 thay đổi</span>
+          <span class="badge">2 thay đổi</span>
         </div>
 
         <div class="table-wrap">
@@ -290,21 +331,30 @@
               <tr>
                 <th>Thời điểm</th>
                 <th>Người thực hiện</th>
-                <th>Thay đổi</th>
-                <th>Ghi chú</th>
+                <th>Mục đích</th>
+                <th>Trạng thái cũ</th>
+                <th>Trạng thái mới</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td class="nowrap">02/12/2026</td>
-                <td><span class="code">Q5</span></td>
-                <td>Tắt &rarr; Bật</td>
-                <td class="muted">Mẫu demo</td>
+                <td><span class="code">Q5</span> · Chủ cửa hàng</td>
+                <td>Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che <span class="code">ai_explanation</span></td>
+                <td>Tắt</td>
+                <td>Bật</td>
+              </tr>
+              <tr>
+                <td class="nowrap">02/12/2026</td>
+                <td><span class="code">Q5</span> · Chủ cửa hàng</td>
+                <td>Chia sẻ bản tóm tắt với VPBank <span class="code">vpbank_sharing</span></td>
+                <td>Tắt</td>
+                <td>Bật</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p class="note mt-8">Giờ cụ thể: — (cần xác nhận bộ dữ liệu demo)</p>
+        <p class="note mt-8">Mẫu demo. Giờ cụ thể: — (cần xác nhận bộ dữ liệu demo)</p>
       </section>
 
       <!-- Bản tóm tắt gửi VPBank (P1) -->
@@ -336,7 +386,7 @@
             </ol>
           </div>
 
-          <div class="ai-panel-note">Trạng thái gửi: chưa gửi. Đồng ý: đang bật.</div>
+          <div class="ai-panel-note">Trạng thái gửi: chưa gửi. Đồng ý <span class="code">vpbank_sharing</span>: đang bật; <span class="code">ai_explanation</span>: đang bật. Gửi mô phỏng cần Q5 và đồng ý MĐ1 đang bật.</div>
 
           <div class="ai-panel-foot">
             <button class="btn btn-secondary" type="button">

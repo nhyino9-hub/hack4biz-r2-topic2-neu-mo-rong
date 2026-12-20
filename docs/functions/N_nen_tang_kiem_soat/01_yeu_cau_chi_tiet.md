@@ -19,23 +19,23 @@ Tài liệu chép nguyên văn yêu cầu nghiệp vụ của module N từ BRD 
 
 | Mã | Quy tắc | Công thức hoặc điều kiện | Bảng, tham số | BR |
 |---|---|---|---|---|
-| R-N-01 | Danh tính và phạm vi cửa hàng lấy từ phiên đăng nhập. Backend không nhận `actor_id`, vai trò hay `merchant_id` do client khai ở API ghi. | Với mọi yêu cầu sau đăng nhập: `actor_id = session.user_id`; `merchant_id = session.merchant_id`; `roles = session.role_ids`. Trường client gửi trùng tên bị bỏ qua. | C2 | BR-30, BR-33 |
+| R-N-01 | Danh tính và phạm vi cửa hàng do Backend xác định. Backend không nhận danh tính, vai trò hay `merchant_id` do client tự khai ở API ghi. | MVP: danh tính lấy từ tài khoản demo qua header `X-Demo-Actor-Id`, `X-Demo-Role`, đối chiếu `GET /api/demo-actors`; `actor_id`, `merchant_id`, vai trò lấy theo roster. Thiếu `X-Demo-Actor-Id` hoặc actor không có trong roster → 401 `ACTOR_REQUIRED`; `X-Demo-Role` thiếu hoặc không khớp roster → 403 `ROLE_FORBIDDEN`. Lộ trình: đăng nhập thật `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`; khi đó `actor_id = session.user_id`; `merchant_id = session.merchant_id`; `roles = session.role_ids`. Trường client gửi trùng tên bị bỏ qua. | C2 | BR-30, BR-33 |
 | R-N-02 | Quyền hiệu lực của tài khoản là hợp quyền của các vai trò được gán. | `effective_Q = union(Q(role) for role in roles_of(account))`; một tài khoản nhiều vai trò nhận hợp quyền. | C2 | BR-33 |
-| R-N-03 | Backend kiểm quyền ở mọi API ghi. Thiếu quyền trả 403 và ghi nhật ký lần bị chặn. | API ghi yêu cầu quyền tối thiểu Qx; `Qx not in effective_Q` → HTTP 403, mã `PERMISSION_DENIED`, ghi `audit_log` kể cả khi bị từ chối. | C2 | BR-33, BR-22 |
-| R-N-04 | Vai trò phía ngân hàng chỉ xem, cửa hàng không sửa. | RM: chỉ đọc cửa hàng được phân công và đang bật đồng ý; chỉ dùng SC-1, SC-5, SC-10 ở chế độ chỉ xem; không thấy dữ liệu người mua. Tuân thủ: chỉ xem SC-14 và cờ tín hiệu cần rà soát (BR-04, GA-18); không thao tác nghiệp vụ. Mọi API ghi → 403. | C2 | BR-33, BR-26 |
-| R-N-05 | Tài khoản dịch vụ AI chỉ đọc dữ liệu đã che; không gọi được API ghi. | `actor_type = ai_service` chỉ gọi API đọc có cờ `masked_only = true`. Gọi API ghi → 403, mã `HARD_RULE_VIOLATION`, `details.rule = 1`, ghi nhật ký. AI không duyệt, không gửi, không hoàn tiền, không sửa sổ, không khiếu nại, không đóng hồ sơ. | C2 | BR-20, BR-33 |
+| R-N-03 | Backend kiểm quyền ở mọi API ghi. Thiếu quyền trả 403 và ghi nhật ký lần bị chặn. | API ghi yêu cầu quyền tối thiểu Qx; `Qx not in effective_Q` → HTTP 403, mã `ROLE_FORBIDDEN` (mã đặc tả cũ: `PERMISSION_DENIED`), ghi `audit_log` kể cả khi bị từ chối. | C2 | BR-33, BR-22 |
+| R-N-04 | Vai trò phía ngân hàng chỉ xem, cửa hàng không sửa. | RM: chỉ đọc cửa hàng được phân công và đang bật đồng ý mục đích chia sẻ với VPBank (`vpbank_sharing`); chỉ dùng SC-2, SC-5, SC-10 ở chế độ chỉ xem; không thấy dữ liệu người mua. Tuân thủ: chỉ xem SC-14 và cờ tín hiệu cần rà soát (BR-04, GA-18); không thao tác nghiệp vụ. RM và Tuân thủ chỉ xem, chưa có tài khoản demo trong MVP (P1). Mọi API ghi → 403, mã `ROLE_FORBIDDEN`. | C2 | BR-33, BR-26 |
+| R-N-05 | Tài khoản dịch vụ AI chỉ đọc dữ liệu đã che; không gọi được API ghi. | `actor_type = ai_service` chỉ gọi API đọc có cờ `masked_only = true`. Gọi API ghi → 403, mã `ROLE_FORBIDDEN` (luật cứng 1), ghi nhật ký. AI không duyệt, không gửi, không hoàn tiền, không sửa sổ, không khiếu nại, không đóng hồ sơ. | C2 | BR-20, BR-33 |
 | R-N-06 | Che dữ liệu cá nhân người mua trước khi đưa vào AI, ghi log, hiển thị cho RM, gửi bên thứ ba. | Áp dụng bảng 2.1 cho mọi trường; che xong quét lại, còn trường chưa che thì chặn yêu cầu. | Bảng che 2.1 | BR-30 |
 | R-N-07 | Không đưa văn bản tự do vào AI. | Đầu vào AI chỉ gồm mã nguyên nhân, số liệu đã tính, mã tham chiếu (mã đơn, mã cửa hàng, mã hồ sơ); loại bỏ mô tả, ghi chú, lý do, nội dung khiếu nại tự do. | Bảng che 2.1 | BR-30, BR-18 |
-| R-N-08 | Luật kiểm lại mọi số tiền, ngày, mã trong đầu ra AI; lệch thì chặn nháp và hiện giá trị của luật. | Trích mọi số tiền, ngày, mã từ đầu ra AI; so với tập giá trị luật của cùng đối tượng. Tập AI ⊄ tập luật → `rule_check = mismatch`, ẩn nháp, hiển thị giá trị luật. AI không được sửa số. | C6 (P-xx), phiên bản luật | BR-18 |
-| R-N-09 | AI lỗi hoặc quá thời gian thì màn hình vẫn hiện số liệu của luật. | Thời gian chờ đọc từ cấu hình Backend; hết thời gian hoặc lỗi → trả dữ liệu luật kèm nhãn `ai_status = unavailable`; API AI trả 503, API nghiệp vụ vẫn trả 200 với dữ liệu luật. | C6; Cần xác nhận: mã P-xx và giá trị thời gian chờ (nhóm phát triển) | BR-18 |
-| R-N-10 | Kết quả AI lưu theo cửa hàng, kỳ, phiên bản dữ liệu và phiên bản luật để không gọi lại khi dữ liệu không đổi. | Khóa đệm = `(merchant_id, kỳ, data_version, rule_version, flow, prompt_version, masked_input_hash)`. Trùng khóa → trả bản lưu. Thu hồi đồng ý → vô hiệu hóa bản lưu dành cho RM. | C6 phiên bản | BR-18, BR-29 |
+| R-N-08 | Luật kiểm lại mọi số tiền, ngày, mã trong đầu ra AI; lệch thì chặn nháp và hiện giá trị của luật. | Trích mọi số tiền, ngày, mã từ đầu ra AI; so với tập giá trị luật của cùng đối tượng. Tập AI ⊄ tập luật → `rule_check = mismatch`, ẩn nháp, thay đầu ra AI bằng mẫu theo luật, cờ `fallback_used = true`, hiển thị giá trị luật. AI không được sửa số. | C6 (P-xx), phiên bản luật | BR-18 |
+| R-N-09 | AI lỗi hoặc quá thời gian thì màn hình vẫn hiện số liệu của luật. | Thời gian chờ đọc từ cấu hình Backend; hết thời gian hoặc lỗi → trả dữ liệu luật kèm nhãn `ai_status = unavailable`; API AI trả 503 `AI_UNAVAILABLE`, API nghiệp vụ vẫn trả 200 với dữ liệu luật. | C6; Cần xác nhận: mã P-xx và giá trị thời gian chờ (nhóm phát triển) | BR-18 |
+| R-N-10 | Kết quả AI lưu theo cửa hàng, kỳ, phiên bản dữ liệu và phiên bản luật để không gọi lại khi dữ liệu không đổi. | Khóa đệm = `(merchant_id, kỳ, data_version, rule_version, flow, prompt_version, masked_input_hash)`. Trùng khóa → trả bản lưu. Thu hồi đồng ý mục đích `ai_explanation` → AI dừng, không dùng bản lưu; thu hồi MĐ1 → vô hiệu hóa bản lưu dành cho RM. | C6 phiên bản | BR-18, BR-29 |
 | R-N-11 | AI chỉ chạy qua ba luồng cố định L1, L2, L3; không có chatbot tự do. | L1 giải thích và soạn nháp theo đơn (SC-3); L2 tóm tắt (SC-9, SC-10, SC-6); L3 tư vấn phương án VPBank bằng RAG có trích nguồn (SC-5). Yêu cầu ngoài ba luồng bị từ chối 422. | — | BR-18 |
-| R-N-12 | Nhật ký kiểm toán chỉ ghi thêm, không có API sửa hoặc xóa. | Lưu trữ append-only; mỗi bản ghi có `audit_id`, `prev_hash`, `hash`; không tồn tại `PUT`, `PATCH`, `DELETE` trên `/audit-logs`. | Lược đồ 4 | BR-22 |
+| R-N-12 | Nhật ký kiểm toán chỉ ghi thêm, không có API sửa hoặc xóa. | Lưu trữ append-only; mỗi bản ghi có `audit_id`, `prev_hash`, `hash`; không tồn tại `PUT`, `PATCH`, `DELETE` trên `/api/merchants/{merchant_id}/audit-logs`. | Lược đồ 4 | BR-22 |
 | R-N-13 | Ghi nhật ký mọi phát hiện, hành động, quyết định chờ, lần bị chặn quyền, thay đổi vai trò, tài khoản, cấu hình, đồng ý. | Mỗi bản ghi gắn dòng gốc, người thực hiện, thời điểm, phiên bản luật và phiên bản cấu hình. Tối thiểu các loại hành động tại bảng 2.2. | Lược đồ 4 | BR-22, BR-31, BR-29 |
-| R-N-14 | Đồng ý theo từng mục đích MĐ1, MĐ2: mặc định tắt, bật và thu hồi được; mọi thay đổi ghi nhật ký. | Mỗi cặp `(merchant_id, purpose_code)` có trạng thái `off` khi tạo cửa hàng. Hai mục đích: MĐ1 `share_with_vpbank` "Chia sẻ bản tóm tắt với VPBank" (F-14, phạm vi RM); MĐ2 `verified_revenue_other_purpose` "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác". Bật hoặc thu hồi do người có Q5; mỗi thay đổi tạo bản ghi đồng ý mới và một dòng nhật ký. Điểm ghi nhận trong luồng: SC-6 (UC-11) cho cả hai mục đích; hộp thoại xác nhận khi lần đầu tạo bản tóm tắt (F-14, P1) cho MĐ2. Trong MVP, MĐ2 chỉ là điểm ghi nhận đồng ý; chưa có tính năng tín dụng (F-18 là P2). | Lược đồ 5 | BR-29 |
-| R-N-15 | Backend chặn mọi chia sẻ hoặc sử dụng dữ liệu khi đồng ý của đúng mục đích đang tắt. | Trước mọi API gửi bản tóm tắt cho VPBank: `consent(purpose_code = share_with_vpbank).status == on`; nếu `off` → 403, mã `CONSENT_REQUIRED`, `details.purpose_code = "share_with_vpbank"`; ghi nhật ký lần bị chặn. Trước mọi việc dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác: `consent(purpose_code = verified_revenue_other_purpose).status == on`; nếu `off` → 403, mã `CONSENT_REQUIRED`, `details.purpose_code = "verified_revenue_other_purpose"`; ghi nhật ký lần bị chặn. | Lược đồ 5 | BR-29 |
-| R-N-16 | Thu hồi đồng ý có hiệu lực ngay theo từng mục đích: chặn lần gửi mới; với MĐ1, ẩn cửa hàng khỏi RM và vô hiệu hóa kết quả AI đã lưu cho RM; với MĐ2, chặn mọi việc dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác. | Trong cùng giao dịch thu hồi: cập nhật `consent(purpose_code).status = off`; với MĐ1: xóa chỉ mục cửa hàng khỏi danh sách RM, đánh dấu `invalid_for_rm` mọi bản đệm AI của cửa hàng; với MĐ2: chặn mọi yêu cầu dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác từ yêu cầu kế tiếp; ghi nhật ký. Hủy bản tóm tắt phía VPBank: Cần xác nhận (GA-14; bên xác nhận: VPBank). | Lược đồ 5 | BR-29 |
-| R-N-17 | Phạm vi RM là cửa hàng được phân công và đang bật đồng ý mục đích chia sẻ với VPBank. | `scope_RM = assigned_merchants ∩ merchants_with_consent_on(purpose_code = share_with_vpbank)`. Mỗi yêu cầu của RM kiểm lại điều kiện này; thu hồi MĐ1 thì cửa hàng rời danh sách ngay ở lần tải lại hoặc yêu cầu kế tiếp. | Lược đồ 5 | BR-26, BR-29, BR-33 |
+| R-N-14 | Đồng ý theo từng mục đích: một màn hình đồng ý ở lần dùng đầu (SC-6); ba mục đích, mỗi mục một công tắc, lưu riêng theo mục đích, rút lại được; mặc định tắt; mọi thay đổi ghi nhật ký. | Chủ cửa hàng (Q5; vai trò triển khai `APPROVER_L2`) thực hiện tại SC-6 (UC-11) ở lần dùng đầu. Ba mục đích: (a) "Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che", mã triển khai `ai_explanation`, cần bật để dùng tính năng AI; (b) MĐ1 "Chia sẻ bản tóm tắt với VPBank", mã đặc tả `share_with_vpbank`, mã triển khai `vpbank_sharing`, tùy chọn (F-14, phạm vi RM); (c) MĐ2 "Dùng doanh thu đã xác minh cho tín dụng", mã đặc tả `verified_revenue_other_purpose`, tùy chọn, lộ trình (chưa có trong mã nguồn; trong MVP chỉ ghi nhận đồng ý, chưa có tính năng tín dụng, F-18 là P2). Mỗi cặp `(merchant_id, purpose_code)` có trạng thái `false` khi chưa có bản ghi. Mỗi thay đổi tạo bản ghi đồng ý mới và một dòng nhật ký. Nút [Đồng ý tất cả] bật cả ba mục đích nhưng vẫn lưu riêng từng mục đích. Dịch vụ đối soát bằng luật không phụ thuộc mục đích tùy chọn. API: `GET /api/merchants/{merchant_id}/consent` (đã có mã nguồn); `PUT /api/merchants/{merchant_id}/consent` (hợp đồng v0.2, cập nhật từng phần, thân `{"vpbank_sharing"?: bool, "ai_explanation"?: bool}`, bỏ trống cả hai trường → 422 `VALIDATION_ERROR`). | Lược đồ 5 | BR-29 |
+| R-N-15 | Backend chặn mọi chia sẻ hoặc sử dụng dữ liệu khi đồng ý của đúng mục đích đang tắt; tính năng AI chỉ chạy khi mục đích AI đang bật. | Mọi lần gọi tính năng AI (`POST /api/orders/{order_id}/explain`, `POST /api/orders/{order_id}/draft` và các API AI khác): kiểm `ai_explanation = true` trước khi gọi AI; nếu `false` → 403, mã `CONSENT_REQUIRED`; nếu bị thu hồi trước hoặc giữa lúc gọi AI → hủy kết quả, 403 `CONSENT_REVOKED`. Số liệu của luật vẫn hiển thị đầy đủ. Trước mọi API gửi bản tóm tắt cho VPBank (`POST /api/merchants/{merchant_id}/vpbank-summary/send`): `vpbank_sharing = true`; nếu `false` → 403, mã `CONSENT_REQUIRED`, `details.purpose_code = "vpbank_sharing"`; ghi nhật ký lần bị chặn. Trước mọi việc dùng doanh thu đã xác minh cho tín dụng: kiểm tra lại đồng ý `verified_revenue_other_purpose` ngay tại thời điểm dùng; nếu tắt → 403, mã `CONSENT_REQUIRED`, `details.purpose_code = "verified_revenue_other_purpose"`; ghi nhật ký lần bị chặn. Đọc đồng ý từ DB ở mỗi lần kiểm, không lưu đệm; đọc lỗi coi như tắt. | Lược đồ 5 | BR-29 |
+| R-N-16 | Thu hồi đồng ý có hiệu lực ngay theo từng mục đích. | Trong cùng giao dịch thu hồi: cập nhật mục đích đó về `false`; ghi nhật ký. Với `ai_explanation`: AI dừng; lần gọi AI kế tiếp trả 403 `CONSENT_REQUIRED`; lời gọi AI đang chạy bị hủy kết quả, không lưu `ai_analyses`, trả 403 `CONSENT_REVOKED`; số liệu của luật vẫn hiển thị đầy đủ. Với MĐ1: ẩn cửa hàng khỏi RM, RM không thấy cửa hàng và không gửi được bản tóm tắt, đánh dấu `invalid_for_rm` mọi bản đệm AI của cửa hàng. Với MĐ2: chặn mọi yêu cầu dùng doanh thu đã xác minh cho tín dụng từ yêu cầu kế tiếp. Hủy bản tóm tắt phía VPBank: Cần xác nhận (GA-14; bên xác nhận: VPBank). | Lược đồ 5 | BR-29 |
+| R-N-17 | Phạm vi RM là cửa hàng được phân công và đang bật đồng ý mục đích chia sẻ với VPBank. | `scope_RM = assigned_merchants ∩ merchants_with_consent_on(vpbank_sharing)` (mã đặc tả cũ: `share_with_vpbank`). Mỗi yêu cầu của RM kiểm lại điều kiện này; thu hồi MĐ1 thì cửa hàng rời danh sách ngay ở lần tải lại hoặc yêu cầu kế tiếp; tắt MĐ1 thì RM không thấy cửa hàng và không gửi được bản tóm tắt. | Lược đồ 5 | BR-26, BR-29, BR-33 |
 | R-N-18 | C1–C6 là dữ liệu cấu hình đọc tại thời điểm chạy; không gắn cứng theo mã đơn. | Tra C3 theo `(action_type, amount_vnd, changes_books)` để lấy số cấp và vai trò từng cấp. C1 cố định, không sửa. | C1–C6 | BR-31 |
 | R-N-19 | Kiểm hợp lệ cấu hình trước khi lưu tại SC-13. | Điều kiện tại bảng 2.3; vi phạm → 422 kèm lý do. `P-05` chỉ đọc; tham số lấy từ đề bài không sửa. | C3, C4, C6 | BR-21, BR-31, BR-34 |
 | R-N-20 | Mỗi lần lưu cấu hình tạo phiên bản mới; phiên bản trước được giữ. | `version_new = version_old + 1`; ghi `audit_log` kèm phiên bản cũ, mới. Hồ sơ đã vào "Chờ duyệt" tiếp tục theo phiên bản C3 tại thời điểm vào trạng thái đó (GA-22). | C3–C6 | BR-31, BR-34 |
@@ -43,9 +43,9 @@ Tài liệu chép nguyên văn yêu cầu nghiệp vụ của module N từ BRD 
 | R-N-22 | Phân công vai trò phụ trách theo mã nguyên nhân. | `reason_code → default_owner → responsible_role`; nhóm việc giữ nguyên làm nhãn. Vai trò phụ trách phải là vai trò cửa hàng thuộc C2. | C5 | BR-15, BR-31 |
 | R-N-23 | Chứng từ bắt buộc khi đóng hồ sơ theo C4. | Hệ thống kiểm danh sách chứng từ bắt buộc theo cách xử lý; thiếu → chặn đóng, HTTP 422, mã `BUSINESS_RULE_VIOLATION`, `details.reason = "EVIDENCE_REQUIRED"`. Không có đường tự đóng. | C4 | BR-16, BR-31 |
 | R-N-24 | Xác nhận "chờ" với khoản IN_TRANSIT nằm ngoài ma trận. | 1 tài khoản có Q3 xác nhận; ghi nhật ký tên tài khoản và thời điểm. Không phải duyệt. | C2 | BR-33, BRD 10.5.4 |
-| R-N-25 | Năm luật cứng không cấu hình. | (1) AI không duyệt, không gửi, không gọi API ghi; mọi hành động thực thi có người duyệt có tên, danh tính từ phiên. (2) Các cấp của cùng hồ sơ do các tài khoản khác nhau thực hiện. (3) Hồ sơ cần từ hai cấp: tài khoản đã lập hoặc sửa nháp không duyệt cấp cuối. (4) Mọi thao tác ghi nhật ký kiểm toán, chỉ ghi thêm. (5) Không đủ người duyệt hợp lệ thì hồ sơ dừng ở "Chờ duyệt cấp N", hiển thị trạng thái đó và vẫn nằm trong danh sách việc. | C2, C3 | BR-21, BR-33 |
+| R-N-25 | Năm luật cứng không cấu hình. | (1) AI không duyệt, không gửi, không gọi API ghi; mọi hành động thực thi có người duyệt có tên, danh tính từ roster demo (MVP) hoặc phiên (lộ trình). (2) Các cấp của cùng hồ sơ do các tài khoản khác nhau thực hiện; trùng người duyệt → 403 `DUPLICATE_APPROVER`. (3) Hồ sơ cần từ hai cấp: tài khoản đã lập hoặc sửa nháp không duyệt cấp cuối; người nộp tự duyệt → 403 `SELF_APPROVAL_FORBIDDEN`. (4) Mọi thao tác ghi nhật ký kiểm toán, chỉ ghi thêm. (5) Không đủ người duyệt hợp lệ thì hồ sơ dừng ở "Chờ duyệt cấp N", hiển thị trạng thái đó và vẫn nằm trong danh sách việc. | C2, C3 | BR-21, BR-33 |
 | R-N-26 | Tham số dùng từ C6; mức sàn do ngân hàng đặt. | Đọc `param_code = P-xx`; `P-05` là mức sàn, chỉ đọc với cửa hàng; `P-12` mô tả ma trận hai tầng và luật cứng 1–5. | C6 | BR-31 |
-| R-N-27 | Tách dữ liệu theo cửa hàng ở mọi truy vấn. | Mọi truy vấn đọc và ghi có điều kiện `merchant_id = session.merchant_id`; truy cập dữ liệu cửa hàng khác → 403, mã `CROSS_TENANT_DENIED`, ghi nhật ký. | C2 | BR-30 |
+| R-N-27 | Tách dữ liệu theo cửa hàng ở mọi truy vấn. | Mọi truy vấn đọc và ghi có điều kiện `merchant_id` của danh tính đang thao tác (roster demo ở MVP, phiên ở lộ trình); truy cập dữ liệu cửa hàng khác → 404 `NOT_FOUND` (không tiết lộ tài nguyên có tồn tại hay không), ghi nhật ký. | C2 | BR-30 |
 
 ### 2.1 Bảng che dữ liệu (R-N-06, R-N-07)
 
@@ -72,8 +72,8 @@ Tài liệu chép nguyên văn yêu cầu nghiệp vụ của module N từ BRD 
 | Đóng | Xác nhận "Chờ xác nhận đóng" → "Đã đóng"; chặn đóng thiếu chứng từ | `case_id`, danh sách chứng từ, người thực hiện |
 | Quyền | Lần bị chặn quyền ở API ghi; đổi vai trò; đổi gán tài khoản | `actor_id`, quyền thiếu, đối tượng, kết quả |
 | Cấu hình | Lưu C3–C6; từ chối lưu do nới lỏng mức sàn hoặc thiếu Q3 | bảng, phiên bản cũ, phiên bản mới, lý do |
-| Đồng ý | Bật; thu hồi (MĐ1, MĐ2); lần chia sẻ hoặc sử dụng bị chặn | `purpose_code` (MĐ1 `share_with_vpbank`, MĐ2 `verified_revenue_other_purpose`), trạng thái cũ, trạng thái mới, hiệu lực |
-| AI | Gọi AI; AI lỗi hoặc quá thời gian; tài khoản AI gọi API ghi | `flow`, `actor_type`, `status`, `masked_input_hash` |
+| Đồng ý | Bật; thu hồi (mục đích AI, MĐ1, MĐ2); lần chia sẻ hoặc sử dụng bị chặn | `purpose_code` (`ai_explanation`, MĐ1 `vpbank_sharing`, MĐ2 `verified_revenue_other_purpose`), trạng thái cũ, trạng thái mới, hiệu lực |
+| AI | Gọi AI; gọi AI bị chặn do thiếu hoặc thu hồi đồng ý; AI lỗi hoặc quá thời gian; tài khoản AI gọi API ghi | `flow`, `actor_type`, `status`, `masked_input_hash` |
 
 ### 2.3 Điều kiện kiểm hợp lệ khi lưu cấu hình (R-N-19)
 
@@ -81,11 +81,11 @@ Tài liệu chép nguyên văn yêu cầu nghiệp vụ của module N từ BRD 
 |---|---|---|---|---|
 | V-01 | Ma trận tầng cửa hàng không nới lỏng hơn mức sàn ở bất kỳ điều kiện nào: ngưỡng tiền của cửa hàng ≤ ngưỡng sàn; số cấp của cửa hàng ≥ số cấp sàn; không bỏ dòng thay đổi sổ sách. | C3 | 422, mã `BUSINESS_RULE_VIOLATION`, `details.reason = "MATRIX_LOOSER_THAN_FLOOR"`, thông báo "nới lỏng hơn mức sàn" | BR-21, BR-34 |
 | V-02 | Vai trò được chỉ định cho một cấp phải có Q3. | C3 | 422, mã `BUSINESS_RULE_VIOLATION`, `details.reason = "ROLE_WITHOUT_Q3"` | BR-21 |
-| V-03 | Vai trò phía ngân hàng và bảng C1 không sửa từ phía cửa hàng. | C1, C2 | 403, mã `PERMISSION_DENIED`, `details.reason = "BANK_ROLE_IMMUTABLE"` | BR-33, BR-34 |
+| V-03 | Vai trò phía ngân hàng và bảng C1 không sửa từ phía cửa hàng. | C1, C2 | 403, mã `ROLE_FORBIDDEN`, `details.reason = "BANK_ROLE_IMMUTABLE"` | BR-33, BR-34 |
 | V-04 | Mỗi lần lưu tạo phiên bản mới; phiên bản trước được giữ để đối chiếu. | C3–C6 | Luôn áp dụng | BR-31, BR-34 |
 | V-05 | Hồ sơ đã vào "Chờ duyệt" tiếp tục theo phiên bản ma trận tại thời điểm vào trạng thái đó (GA-22). | C3, hồ sơ | Luôn áp dụng | BR-34 |
 | V-06 | C4 chỉ được thêm yêu cầu, không bớt chứng từ của bộ mẫu. | C4 | 422, mã `BUSINESS_RULE_VIOLATION`, `details.reason = "EVIDENCE_RULE_RELAXED"` | BR-34 |
-| V-07 | Không sửa `P-05` (mức sàn) và tham số lấy từ đề bài. | C6 | 403, mã `PERMISSION_DENIED`, `details.reason = "PARAMETER_READ_ONLY"` | BR-31 |
+| V-07 | Không sửa `P-05` (mức sàn) và tham số lấy từ đề bài. | C6 | 403, mã `ROLE_FORBIDDEN`, `details.reason = "PARAMETER_READ_ONLY"` | BR-31 |
 
 ## 3. Lược đồ sáu bảng cấu hình C1–C6
 
@@ -100,7 +100,7 @@ Mọi bảng có cột `version` kiểu số nguyên, tăng 1 mỗi lần lưu; 
 | `allows` | NVARCHAR(255) | Mô tả thao tác được phép |
 | `version` | INT | ≥ 1; C1 không sửa nên không đổi |
 
-Bộ mẫu: Q1 Xem; Q2 Sửa nháp và nhập liệu; Q3 Duyệt và gửi; Q4 Đóng hồ sơ; Q5 Quản trị. Q2 gồm sửa nội dung nháp do AI soạn, tạo nháp thủ công, nạp dữ liệu, chạy lại đối soát, ghi nhận "Hãng đã phản hồi". Q5 gồm quản lý vai trò, tài khoản, cấu hình trong giới hạn mức sàn; bật, thu hồi đồng ý; gửi bản tóm tắt cho VPBank (khi đồng ý đang bật; xem trước bản tóm tắt do người có Q1).
+Bộ mẫu: Q1 Xem; Q2 Sửa nháp và nhập liệu; Q3 Duyệt và gửi; Q4 Đóng hồ sơ; Q5 Quản trị. Q2 gồm sửa nội dung nháp do AI soạn, tạo nháp thủ công, nạp dữ liệu, chạy lại đối soát, ghi nhận "Hãng đã phản hồi". Q5 gồm quản lý vai trò, tài khoản, cấu hình trong giới hạn mức sàn; bật, thu hồi đồng ý ba mục đích tại SC-6; gửi bản tóm tắt cho VPBank (khi đồng ý `vpbank_sharing` đang bật; xem trước bản tóm tắt do người có Q1).
 
 ### 3.2 C2 – Vai trò và gán tài khoản
 
@@ -128,6 +128,17 @@ Bảng `account_assignment`:
 
 Bộ mẫu vai trò cửa hàng: Kế toán (Q1, Q2); Quản lý (Q1, Q3, Q4); Chủ cửa hàng (Q1, Q2, Q3, Q4, Q5). Vai trò ngân hàng: RM (chỉ đọc phạm vi R-N-04, R-N-17), Tuân thủ (chỉ đọc SC-14 và cờ tín hiệu). Hợp quyền tính theo R-N-02.
 
+**Ánh xạ vai trò triển khai MVP (quyết định 19/12/2026):**
+
+| Vai trò triển khai | Vai trò nghiệp vụ | Quyền | Ghi chú |
+|---|---|---|---|
+| `SUBMITTER` | Kế toán | Q1, Q2 | Người nộp; sửa nháp, chạy lại đối soát |
+| `APPROVER_L1` | Quản lý | Q1, Q3, Q4 | Người duyệt cấp 1 |
+| `APPROVER_L2` | Chủ cửa hàng | Q1, Q2, Q3, Q4, Q5 | Người duyệt cấp 2; thực hiện đồng ý tại SC-6 |
+| — | RM, Tuân thủ | Chỉ xem | Chưa có tài khoản demo (P1) |
+
+MVP xác định danh tính bằng tài khoản demo qua header `X-Demo-Actor-Id`, `X-Demo-Role` và `GET /api/demo-actors` (roster gồm `actor_id`, `display_name`, `role`, `merchant_id`). Đăng nhập thật (`POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`) thuộc lộ trình. Bộ mẫu Q1–Q5 và năm vai trò giữ nguyên; bảng ánh xạ chỉ dùng cho triển khai MVP.
+
 ### 3.3 C3 – Ma trận phê duyệt
 
 | Trường | Kiểu | Ràng buộc hợp lệ |
@@ -137,13 +148,13 @@ Bộ mẫu vai trò cửa hàng: Kế toán (Q1, Q2); Quản lý (Q1, Q3, Q4); C
 | `action_type` | ENUM | `collect_claim` gửi khiếu nại, đòi tiền; `refund_customer` hoàn tiền cho khách; `adjust_books` chỉnh sổ; `write_off` xóa nợ; `confirm_wait` xác nhận chờ IN_TRANSIT; `send_vpbank_summary` gửi bản tóm tắt cho VPBank. Cần xác nhận: mã loại hành động dùng chung với M3, M4 (bên xác nhận: nhóm phát triển) |
 | `threshold_vnd` | BIGINT | Số nguyên VND, ≥ 0; dòng "mọi mức tiền" dùng `null` |
 | `changes_books` | BOOLEAN | Có hoặc không thay đổi sổ sách |
-| `levels` | TINYINT | Số cấp ≥ 1 với `floor`; ≥ số cấp sàn với `store` |
+| `levels` | TINYINT | Số cấp ≥ 1 với `floor`; ≥ số cấp sàn với `store`; MVP chỉ nhận 1 hoặc 2, lớn hơn 2 trả 422 `BUSINESS_RULE_VIOLATION` (cấp 3 trở lên thuộc lộ trình) |
 | `level_roles` | JSON | Mảng độ dài `levels`, mỗi phần tử là `role_id`; vai trò phải có Q3 |
 | `effective_from` | DATE | Ngày hiệu lực |
 | `version` | INT | ≥ 1 |
 | `status` | ENUM | `active`, `inactive` |
 
-Quy tắc tra ma trận: lọc dòng `active` của tầng `store` theo `action_type`, `changes_books`, `amount_vnd ≤ threshold_vnd` (hoặc `threshold_vnd = null`); không có dòng phù hợp thì dùng dòng tầng `floor`. `confirm_wait` và `send_vpbank_summary` nằm ngoài ma trận: `confirm_wait` do 1 tài khoản có Q3 xác nhận; `send_vpbank_summary` do người có Q5 thực hiện khi đồng ý mục đích chia sẻ với VPBank đang bật, xem trước bản tóm tắt do người có Q1.
+Quy tắc tra ma trận: lọc dòng `active` của tầng `store` theo `action_type`, `changes_books`, `amount_vnd ≤ threshold_vnd` (hoặc `threshold_vnd = null`); không có dòng phù hợp thì trả 422 `BUSINESS_RULE_VIOLATION`, hồ sơ không vào "Chờ duyệt" (M4/01 mục 6), vì dòng tầng `floor` không khai vai trò từng cấp. `confirm_wait` và `send_vpbank_summary` nằm ngoài ma trận: `confirm_wait` do 1 tài khoản có Q3 xác nhận; `send_vpbank_summary` do người có Q5 thực hiện khi đồng ý `vpbank_sharing` đang bật, xem trước bản tóm tắt do người có Q1.
 
 **Bộ mẫu P0 tầng sàn (ngân hàng đặt, chỉ đọc):**
 
@@ -155,7 +166,7 @@ Quy tắc tra ma trận: lọc dòng `active` của tầng `store` theo `action_
 | Mọi thay đổi sổ sách, mọi mức tiền | `adjust_books` | mọi mức | Có | 2 | Theo bảng cửa hàng |
 | Mọi thay đổi sổ sách, kể cả xóa nợ, mọi mức tiền | `write_off` | mọi mức | Có | 2 | Theo bảng cửa hàng |
 | Xác nhận "chờ" với khoản IN_TRANSIT | `confirm_wait` | — | Không | Ngoài ma trận | 1 người có Q3 xác nhận, không phải duyệt |
-| Gửi bản tóm tắt cho VPBank (P1) | `send_vpbank_summary` | — | Không | Ngoài ma trận | Người có Q5, đồng ý đang bật; xem trước: Q1 |
+| Gửi bản tóm tắt cho VPBank (P1) | `send_vpbank_summary` | — | Không | Ngoài ma trận | Người có Q5, đồng ý `vpbank_sharing` đang bật; xem trước: Q1 |
 
 **Mức sàn theo hành động tại BRD 10.4:**
 
@@ -194,7 +205,7 @@ Quy tắc tra ma trận: lọc dòng `active` của tầng `store` theo `action_
 | Chỉnh sổ, mọi mức tiền | `adjust_books` | mọi mức | Có | 2 | Quản lý | Chủ cửa hàng |
 | Xóa nợ, mọi mức tiền | `write_off` | mọi mức | Có | 2 | Quản lý | Chủ cửa hàng |
 | Xác nhận "chờ" với khoản IN_TRANSIT | `confirm_wait` | — | Không | Ngoài ma trận | 1 người có Q3 | – |
-| Gửi bản tóm tắt cho VPBank (P1) | `send_vpbank_summary` | — | Không | Ngoài ma trận | Người có Q5, đồng ý đang bật; xem trước: Q1 | – |
+| Gửi bản tóm tắt cho VPBank (P1) | `send_vpbank_summary` | — | Không | Ngoài ma trận | Người có Q5, đồng ý `vpbank_sharing` đang bật; xem trước: Q1 | – |
 
 Áp dụng cho bốn tình huống demo: ORD-00047 đòi 418.460đ, không thay đổi sổ sách → 1 cấp, Quản lý duyệt và gửi; ORD-00373 hoàn 931.000đ, có thay đổi sổ sách → 2 cấp, Quản lý cấp 1, Chủ cửa hàng cấp 2 và gửi; ORD-02186 IN_TRANSIT → 0 cấp, 1 người có Q3 xác nhận "chờ"; ORD-01646 đòi 2.483.020đ (> 1.000.000đ) → 2 cấp, cửa hàng một tài khoản chỉ duyệt được cấp 1, hồ sơ dừng ở "Chờ duyệt cấp 2".
 
@@ -339,10 +350,10 @@ Ràng buộc bổ sung: không có API sửa hoặc xóa; bản ghi chưa che kh
 |---|---|---|---|
 | `consent_id` | UUID | Khóa chính | Mỗi lần đổi trạng thái tạo một bản ghi |
 | `merchant_id` | VARCHAR(16) | Không null | Cửa hàng |
-| `purpose_code` | VARCHAR(40) | Không null | MĐ1 `share_with_vpbank` "Chia sẻ bản tóm tắt với VPBank" (F-14, phạm vi RM); MĐ2 `verified_revenue_other_purpose` "Dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác" (trong MVP chỉ ghi nhận đồng ý; chưa có tính năng tín dụng) |
+| `purpose_code` | VARCHAR(40) | Không null | Ba mục đích: mục đích AI "Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che" (mã triển khai `ai_explanation`, bắt buộc để dùng tính năng AI); MĐ1 "Chia sẻ bản tóm tắt với VPBank" (mã đặc tả `share_with_vpbank`, mã triển khai `vpbank_sharing`, tùy chọn, F-14, phạm vi RM); MĐ2 "Dùng doanh thu đã xác minh cho tín dụng" (mã đặc tả `verified_revenue_other_purpose`, tùy chọn, lộ trình, chưa có trong mã nguồn; trong MVP chỉ ghi nhận đồng ý; chưa có tính năng tín dụng) |
 | `purpose_name` | NVARCHAR(100) | Không null | Tên mục đích theo `purpose_code` |
-| `status` | ENUM | `on`, `off` | Mặc định `off` khi tạo cửa hàng |
-| `changed_by` | VARCHAR(32) | Không null | Tài khoản có Q5 |
+| `status` | ENUM | `on`, `off` | Mặc định `off` (API trả `false`) khi chưa có bản ghi |
+| `changed_by` | VARCHAR(32) | Không null | Tài khoản có Q5 (vai trò triển khai `APPROVER_L2`) |
 | `changed_at` | TIMESTAMP | Không null, ISO 8601 giờ Việt Nam | |
 | `reason` | NVARCHAR(255) | Có thể null; không đưa vào AI | Lý do bật hoặc thu hồi |
 | `effective_at` | TIMESTAMP | Không null | Bằng `changed_at` |
@@ -351,20 +362,23 @@ Ràng buộc bổ sung: không có API sửa hoặc xóa; bản ghi chưa che kh
 | `audit_id` | UUID | Không null | Dòng nhật ký tương ứng |
 | `invalidated_ai_results` | JSON | Có khi thu hồi | Danh sách khóa bản đệm AI bị vô hiệu hóa cho RM |
 
+API đồng ý trong MVP: `GET /api/merchants/{merchant_id}/consent` (đã có mã nguồn) và `PUT /api/merchants/{merchant_id}/consent` (hợp đồng v0.2; cập nhật từng phần; thân `{"vpbank_sharing"?: bool, "ai_explanation"?: bool}`; bắt buộc có ít nhất một trường, sai kiểu hoặc rỗng → 422 `VALIDATION_ERROR`). Phản hồi gồm `merchant_id`, `vpbank_sharing`, `ai_explanation`, `updated_at`, `updated_by`. Chưa có bản ghi → cả hai mục đích `false`, `updated_at = null`, `updated_by = null`; không trả 404. Mục đích `ai_explanation` mặc định `false`, cần bật để dùng tính năng AI; dịch vụ đối soát bằng luật không phụ thuộc mục đích tùy chọn. MĐ2 `verified_revenue_other_purpose` chưa có trong mã nguồn (lộ trình); kiểm tra lại đồng ý ngay tại thời điểm dùng cho tín dụng. Đọc đồng ý từ DB ở mỗi lần kiểm, không lưu đệm; đọc lỗi coi như tắt. Thu hồi `true → false` có hiệu lực ngay.
+
 ## 6. Dữ liệu vào và dữ liệu ra
 
 ### 6.1 Dữ liệu vào
 
 | Nhóm | Trường | Kiểu | Bắt buộc | Nguồn | Ghi chú |
 |---|---|---|---|---|---|
-| Phiên | `session_id` | UUID | Có | Hệ thống | Định danh phiên |
-| Phiên | `user_id` | VARCHAR(32) | Có | Hệ thống | Danh tính tài khoản |
-| Phiên | `merchant_id` | VARCHAR(16) | Có | Hệ thống | Phạm vi cửa hàng |
-| Phiên | `role_ids` | JSON | Có | C2 | Vai trò được gán |
+| Danh tính demo | `X-Demo-Actor-Id`, `X-Demo-Role` | Chuỗi | Có trong MVP | Header yêu cầu | Đối chiếu `GET /api/demo-actors`; thiếu `X-Demo-Actor-Id` hoặc actor không có trong roster → 401 `ACTOR_REQUIRED`; `X-Demo-Role` thiếu hoặc không khớp → 403 `ROLE_FORBIDDEN` |
+| Phiên | `session_id` | UUID | Lộ trình | Hệ thống | Đăng nhập thật qua `POST /api/auth/login`; MVP không dùng |
+| Phiên | `user_id` | VARCHAR(32) | Có | Roster demo hoặc phiên | Danh tính tài khoản |
+| Phiên | `merchant_id` | VARCHAR(16) | Có | Roster demo hoặc phiên | Phạm vi cửa hàng |
+| Phiên | `role_ids` | JSON | Có | C2, roster demo | Vai trò được gán |
 | Phiên | `actor_type` | ENUM | Có | Hệ thống | `store_user`, `bank_user`, `ai_service`, `system` |
 | Yêu cầu | `path`, `method` | Chuỗi | Có | Client | Thuộc nhóm đường dẫn N |
 | Yêu cầu | `body` | JSON | Tùy endpoint | Client | Không nhận danh tính, vai trò, mã cửa hàng |
-| Đồng ý | `purpose_code`, `status` | Chuỗi, ENUM | Có khi đổi | SC-6; hộp thoại xác nhận MĐ2 (P1) | MĐ1 `share_with_vpbank`, MĐ2 `verified_revenue_other_purpose`; `on` hoặc `off`; mặc định `off` |
+| Đồng ý | `purpose_code`, trạng thái | Chuỗi, ENUM/bool | Có khi đổi | SC-6 | Ba mục đích: `ai_explanation`, MĐ1 `vpbank_sharing` (mã đặc tả `share_with_vpbank`), MĐ2 `verified_revenue_other_purpose` (lộ trình); `PUT /api/merchants/{merchant_id}/consent` nhận `{"vpbank_sharing"?: bool, "ai_explanation"?: bool}`; mặc định `false` |
 | Vai trò | `name`, `permission_codes` | Chuỗi, JSON | Có khi tạo | SC-12 | Tập con Q1–Q5 |
 | Gán tài khoản | `account_id`, `role_ids` | Chuỗi, JSON | Có | SC-12 | Vai trò thuộc cửa hàng |
 | Cấu hình | `layer`, `action_type`, `threshold_vnd`, `changes_books`, `levels`, `level_roles` | Hỗn hợp | Có | SC-13 | Chỉ tầng `store` được ghi |
@@ -378,56 +392,76 @@ Ràng buộc bổ sung: không có API sửa hoặc xóa; bản ghi chưa che kh
 
 | Nhóm | Trường | Kiểu | Ghi chú |
 |---|---|---|---|
-| Phiên | `user`, `roles`, `effective_permissions`, `merchant`, `actor_type` | JSON | Trả cho SC-0; không trả dữ liệu người mua |
-| Danh sách cửa hàng của RM | `merchants[]` | JSON | Chỉ cửa hàng phân công và đang bật đồng ý |
-| Kiểm quyền | `allowed` | BOOLEAN | Nội bộ Backend; sai quyền trả 403 |
-| Đồng ý | `purpose_code`, `status`, `version`, `changed_at`, `changed_by` | JSON | Kèm lịch sử |
+| Phiên | `user`, `roles`, `effective_permissions`, `merchant`, `actor_type` | JSON | Trả cho SC-0; MVP trả danh sách tài khoản demo `GET /api/demo-actors`; không trả dữ liệu người mua |
+| Danh sách cửa hàng của RM | `merchants[]` | JSON | `GET /api/merchants`; chỉ cửa hàng phân công và đang bật đồng ý `vpbank_sharing` |
+| Kiểm quyền | `allowed` | BOOLEAN | Nội bộ Backend; sai quyền trả 403 `ROLE_FORBIDDEN` |
+| Đồng ý | `merchant_id`, `vpbank_sharing`, `ai_explanation`, `updated_at`, `updated_by` | JSON | `GET /api/merchants/{merchant_id}/consent`; chưa có bản ghi → cả hai `false`; lịch sử thay đổi hiển thị tại SC-6 |
 | Vai trò | `role_id`, `name`, `perm_codes`, `role_type`, `version`, `status` | JSON | Vai trò ngân hàng chỉ đọc |
 | Cấu hình | `layer`, `rows`, `version`, `effective_from` | JSON | Kèm cờ `read_only` cho mức sàn |
 | Kết quả AI đã kiểm | `flow`, `explanation`, `draft`, `citations`, `ai_status`, `rule_check`, `cached` | JSON | `rule_check` ghi `passed` hoặc `mismatch` |
 | Bản ghi nhật ký | Theo lược đồ 4 | JSON | Chỉ trả qua API đọc |
-| Mã lỗi | `error.code`, `error.message`, `error.details` | JSON | Theo mục 13 quy ước |
+| Mã lỗi | `detail.code`, `detail.message` | JSON | Khung `{"detail": {"code", "message"}}` theo hợp đồng v0.2 |
 | Dữ liệu che | `[TÊN_NGƯỜI_MUA]`, `[SĐT]`, `[EMAIL]`, `****1234`, `[TỈNH_THÀNH]` | Chuỗi | Áp dụng ở mọi đầu ra |
 
 ## 7. Ca biên và xử lý lỗi
 
 | Mã tình huống | Điều kiện | Hành vi hệ thống | HTTP, mã lỗi | BR |
 |---|---|---|---|---|
-| E-N-01 | Yêu cầu không có phiên hợp lệ | Từ chối, không trả dữ liệu | 401, `UNAUTHENTICATED` | BR-30 |
-| E-N-02 | Tài khoản thiếu quyền gọi API ghi | Từ chối, ghi nhật ký lần bị chặn | 403, `PERMISSION_DENIED` | BR-33 |
-| E-N-03 | Tài khoản cửa hàng MCH-018 truy cập dữ liệu MCH-011 | Từ chối, dùng phạm vi từ phiên, ghi nhật ký | 403, `CROSS_TENANT_DENIED` | BR-30 |
-| E-N-04 | Tài khoản RM hoặc Tuân thủ gọi API ghi | Từ chối, ghi nhật ký | 403, `PERMISSION_DENIED` | BR-33 |
-| E-N-05 | Tài khoản dịch vụ AI gọi API ghi | Từ chối, ghi nhật ký | 403, `HARD_RULE_VIOLATION`, `details.rule = 1` | BR-20 |
-| E-N-06 | Client gửi kèm vai trò hoặc mã cửa hàng tự khai | Bỏ qua trường; dùng danh tính, phạm vi từ phiên | Không lỗi | BR-30, BR-33 |
-| E-N-07 | Đầu ra AI chứa số tiền, ngày hoặc mã lệch giá trị luật | Chặn nháp, hiển thị giá trị luật, ghi nhật ký | Nháp có `rule_check = mismatch` | BR-18 |
+| E-N-01 | Yêu cầu thiếu `X-Demo-Actor-Id` hoặc actor không có trong roster demo | Từ chối, không trả dữ liệu | 401, `ACTOR_REQUIRED` | BR-30 |
+| E-N-02 | Tài khoản thiếu quyền gọi API ghi | Từ chối, ghi nhật ký lần bị chặn | 403, `ROLE_FORBIDDEN` | BR-33 |
+| E-N-03 | Tài khoản cửa hàng MCH-018 truy cập dữ liệu MCH-011 | Từ chối, dùng phạm vi từ danh tính đang thao tác, ghi nhật ký | 404, `NOT_FOUND` | BR-30 |
+| E-N-04 | Tài khoản RM hoặc Tuân thủ gọi API ghi | Từ chối, ghi nhật ký | 403, `ROLE_FORBIDDEN` | BR-33 |
+| E-N-05 | Tài khoản dịch vụ AI gọi API ghi | Từ chối, ghi nhật ký | 403, `ROLE_FORBIDDEN` (luật cứng 1) | BR-20 |
+| E-N-06 | Client gửi kèm vai trò hoặc mã cửa hàng tự khai | Bỏ qua trường; dùng danh tính, phạm vi từ roster demo (MVP) hoặc phiên (lộ trình) | Không lỗi | BR-30, BR-33 |
+| E-N-07 | Đầu ra AI chứa số tiền, ngày hoặc mã lệch giá trị luật | Chặn nháp, thay đầu ra AI bằng mẫu theo luật, hiển thị giá trị luật, ghi nhật ký | Nháp có `rule_check = mismatch`, `fallback_used = true` | BR-18 |
 | E-N-08 | AI lỗi hoặc quá thời gian | Màn hình hiện số liệu luật; API nghiệp vụ vẫn trả 200 | API AI trả 503, `AI_UNAVAILABLE` | BR-18 |
 | E-N-09 | AI nhận yêu cầu ngoài L1, L2, L3 | Từ chối | 422, `BUSINESS_RULE_VIOLATION`, `details.reason = "AI_FLOW_NOT_ALLOWED"` | BR-18 |
 | E-N-10 | Prompt hoặc log còn trường người mua chưa che | Chặn yêu cầu, ghi nhật ký lỗi che | 422, `BUSINESS_RULE_VIOLATION`, `details.reason = "MASKING_FAILED"` | BR-30 |
-| E-N-11 | Chia sẻ bản tóm tắt (MĐ1) hoặc dùng doanh thu đã xác minh cho tín dụng hoặc mục đích khác (MĐ2) khi đồng ý của mục đích đó đang tắt | Chặn, ghi nhật ký kèm `purpose_code` | 403, `CONSENT_REQUIRED`, `details.purpose_code` | BR-29 |
-| E-N-12 | Cửa hàng thu hồi đồng ý MĐ1 trong khi RM đang xem | Cửa hàng rời danh sách chọn; yêu cầu dữ liệu kế tiếp của RM bị từ chối; bản đệm AI cho RM bị vô hiệu hóa | 403, `CONSENT_REQUIRED`, `details.purpose_code = "share_with_vpbank"` | BR-29 |
+| E-N-11 | Gọi tính năng AI khi đồng ý mục đích AI đang tắt; chia sẻ bản tóm tắt (MĐ1) hoặc dùng doanh thu đã xác minh cho tín dụng (MĐ2) khi đồng ý của mục đích đó đang tắt | Chặn, ghi nhật ký kèm `purpose_code`; số liệu của luật vẫn hiển thị đầy đủ | 403, `CONSENT_REQUIRED`, `details.purpose_code` là `ai_explanation`, `vpbank_sharing` hoặc `verified_revenue_other_purpose` | BR-29 |
+| E-N-12 | Cửa hàng thu hồi đồng ý MĐ1 (`vpbank_sharing`) trong khi RM đang xem | Cửa hàng rời danh sách chọn; RM không thấy cửa hàng và không gửi được bản tóm tắt; yêu cầu dữ liệu kế tiếp của RM bị từ chối; bản đệm AI cho RM bị vô hiệu hóa | 403, `CONSENT_REQUIRED`, `details.purpose_code = "vpbank_sharing"` | BR-29 |
 | E-N-13 | Lưu ma trận nới lỏng hơn mức sàn: nâng ngưỡng hai cấp lên 2.000.000đ hoặc giảm số cấp dòng thay đổi sổ sách xuống 1 | Từ chối kèm lý do "nới lỏng hơn mức sàn" | 422, `BUSINESS_RULE_VIOLATION`, `details.reason = "MATRIX_LOOSER_THAN_FLOOR"` | BR-21, BR-34 |
 | E-N-14 | Ma trận chỉ định vai trò không có Q3 cho một cấp | Từ chối kèm lý do | 422, `BUSINESS_RULE_VIOLATION`, `details.reason = "ROLE_WITHOUT_Q3"` | BR-21 |
-| E-N-15 | Người có Q5 sửa vai trò RM hoặc Tuân thủ, hoặc sửa C1 | Từ chối | 403, `PERMISSION_DENIED`, `details.reason = "BANK_ROLE_IMMUTABLE"` | BR-33, BR-34 |
-| E-N-16 | Người có Q5 sửa `P-05` hoặc tham số lấy từ đề bài | Từ chối | 403, `PERMISSION_DENIED`, `details.reason = "PARAMETER_READ_ONLY"` | BR-31 |
+| E-N-15 | Người có Q5 sửa vai trò RM hoặc Tuân thủ, hoặc sửa C1 | Từ chối | 403, `ROLE_FORBIDDEN`, `details.reason = "BANK_ROLE_IMMUTABLE"` | BR-33, BR-34 |
+| E-N-16 | Người có Q5 sửa `P-05` hoặc tham số lấy từ đề bài | Từ chối | 403, `ROLE_FORBIDDEN`, `details.reason = "PARAMETER_READ_ONLY"` | BR-31 |
 | E-N-17 | Hồ sơ 600.000đ mở sau khi hạ ngưỡng cửa hàng xuống 500.000đ | Áp dụng ngưỡng mới, hồ sơ cần 2 cấp | Không lỗi | BR-31 |
 | E-N-18 | Hồ sơ đang "Chờ duyệt" khi ma trận đổi phiên bản | Hồ sơ giữ phiên bản C3 tại thời điểm vào "Chờ duyệt" (GA-22) | Không lỗi | BR-34 |
-| E-N-19 | Người có Q5 đổi tên vai trò trùng tên đã có trong cửa hàng | Từ chối | 409, `INVALID_STATE`, `details.reason = "ROLE_NAME_EXISTS"` | BR-33 |
+| E-N-19 | Người có Q5 đổi tên vai trò trùng tên đã có trong cửa hàng | Từ chối | 409, `STATE_CONFLICT`, `details.reason = "ROLE_NAME_EXISTS"` | BR-33 |
 | E-N-20 | Gán vai trò của cửa hàng khác cho tài khoản | Từ chối | 422, `BUSINESS_RULE_VIOLATION`, `details.reason = "ROLE_OUT_OF_MERCHANT"` | BR-33 |
 | E-N-21 | Tên người mua viết hoa không dấu | Che như tên có dấu | Không lỗi | BR-30 |
 | E-N-22 | Đóng hồ sơ khi thiếu chứng từ theo C4 | Chặn đóng | 422, `BUSINESS_RULE_VIOLATION`, `details.reason = "EVIDENCE_REQUIRED"` | BR-16 |
 | E-N-23 | Yêu cầu sửa hoặc xóa bản ghi nhật ký | Không tồn tại endpoint; từ chối | 403 hoặc 405 | BR-22 |
-| E-N-24 | Hai yêu cầu cùng đổi trạng thái đồng ý | Kiểm phiên bản; yêu cầu sau nhận xung đột | 409, `INVALID_STATE`, `details.reason = "CONSENT_VERSION_CONFLICT"` | BR-29 |
+| E-N-24 | Hai yêu cầu cùng đổi trạng thái đồng ý | Kiểm phiên bản; yêu cầu sau nhận xung đột | 409, `STATE_CONFLICT`, `details.reason = "CONSENT_VERSION_CONFLICT"` | BR-29 |
 | E-N-25 | Bản đệm AI trùng khóa cửa hàng, kỳ, phiên bản dữ liệu, phiên bản luật | Trả kết quả đã lưu, không gọi lại AI | Không lỗi | BR-18 |
-| E-N-26 | Thao tác ghi của nhóm N trong chế độ mô phỏng (F-12) | Vô hiệu thao tác ghi; giữ số liệu luật | 409, `INVALID_STATE`, `details.reason = "SIMULATION_READ_ONLY"` | BR-18 |
+| E-N-26 | Thao tác ghi của nhóm N trong chế độ mô phỏng (F-12) | Vô hiệu thao tác ghi; giữ số liệu luật | 409, `STATE_CONFLICT`, `details.reason = "SIMULATION_READ_ONLY"` | BR-18 |
+| E-N-27 | Đồng ý mục đích AI (`ai_explanation`) bị thu hồi trước hoặc giữa lúc gọi AI | Trước khi gọi: không gọi AI; giữa lúc gọi: hủy kết quả, không lưu `ai_analyses`; AI dừng; số liệu của luật vẫn hiển thị đầy đủ; ghi nhật ký | 403, `CONSENT_REQUIRED` khi đang tắt; 403, `CONSENT_REVOKED` khi bị thu hồi giữa lúc gọi | BR-29, BR-18 |
 
 ## 8. Giới hạn MVP
 
 1. P0 chạy bằng bộ mẫu C1–C6 và vai trò mẫu; màn hình quản trị SC-12, SC-13 chỉ làm ở P1.
 2. C1 cố định, không có màn hình sửa; vai trò ngân hàng RM và Tuân thủ định sẵn.
-3. P0 không có đăng nhập liên kết bên ngoài; phiên do Backend tự quản lý.
+3. MVP xác định danh tính bằng tài khoản demo qua header `X-Demo-Actor-Id`, `X-Demo-Role` và `GET /api/demo-actors`; đăng nhập thật (`POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`) và tài khoản RM, Tuân thủ thuộc lộ trình.
 4. P0 chưa có tự tính lại "còn thiếu" khi nạp sao kê mới (P1 của M3); N chỉ cung cấp kiểm quyền và nhật ký cho bước này.
 5. Chưa có kênh thông báo cho RM; RM chỉ thấy thay đổi khi tải lại danh sách.
 6. Hủy bản tóm tắt đã gửi phía VPBank không thực hiện được từ DOSANA; Cần xác nhận (GA-14; bên xác nhận: VPBank).
 7. Bộ quy tắc AI chung không bao gồm huấn luyện mô hình; mô hình và tham số ghi theo cấu hình Backend; Cần đối chiếu với mã nguồn trước khi nộp.
 8. Tầng P2 (F-25 tín hiệu gian lận, F-17 đo hiệu quả thu hồi, BR-27, BR-32) không thuộc phạm vi module N trong Vòng 2; Tuân thủ chỉ xem cờ tín hiệu khi có dữ liệu từ M2.
-9. Trong MVP, MĐ2 chỉ là điểm ghi nhận đồng ý trong luồng; chưa có tính năng tín dụng (F-18 là P2).
+9. Trong MVP, MĐ2 `verified_revenue_other_purpose` chưa có trong mã nguồn (lộ trình); chỉ là điểm ghi nhận đồng ý; chưa có tính năng tín dụng (F-18 là P2).
+10. MVP có ba mục đích đồng ý; API đồng ý chỉ lưu `ai_explanation` và `vpbank_sharing` qua `GET` và `PUT /api/merchants/{merchant_id}/consent`; chưa có bản ghi thì cả hai mục đích `false`.
+11. Trang đầu sau đăng nhập là SC-2 "Việc cần xử lý" (không còn SC-1).
+
+## 9. Thay đổi ngày 19/12/2026
+
+| Nội dung | Trước | Sau | Lý do |
+|---|---|---|---|
+| Danh tính | Lấy từ phiên đăng nhập; thiếu phiên trả 401 `ACTOR_REQUIRED` | MVP dùng tài khoản demo qua header `X-Demo-Actor-Id`, `X-Demo-Role` và `GET /api/demo-actors`; thiếu actor trả 401 `ACTOR_REQUIRED`; đăng nhập thật là lộ trình | Quyết định 19/12/2026; `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13 |
+| Vai trò triển khai MVP | Chỉ có bộ mẫu Q1–Q5 và vai trò nghiệp vụ | Thêm bảng ánh xạ: `SUBMITTER` = Kế toán (Q2), `APPROVER_L1` = Quản lý (Q3), `APPROVER_L2` = Chủ cửa hàng (Q3, Q5); RM, Tuân thủ chưa có tài khoản demo (P1) | F-26; quyết định 19/12/2026 |
+| Mục đích đồng ý | Hai mục đích MĐ1, MĐ2; một mục đích ghi nhận tại hộp thoại P1 | Ba mục đích: mục đích AI `ai_explanation`, MĐ1 `vpbank_sharing` (đặc tả `share_with_vpbank`), MĐ2 `verified_revenue_other_purpose` (lộ trình); một màn hình ở lần dùng đầu; nút [Đồng ý tất cả]; lưu riêng từng mục đích | F-10, SC-6, UC-11; quyết định 19/12/2026 |
+| Đồng ý cho AI | Không có mục đích riêng cho AI | Cần bật `ai_explanation` để dùng tính năng AI; thiếu → 403 `CONSENT_REQUIRED`; thu hồi → AI dừng, 403 `CONSENT_REVOKED`, hủy kết quả; số liệu của luật vẫn hiển thị đầy đủ | Quyết định 19/12/2026; hợp đồng v0.2 |
+| Người thực hiện đồng ý | Người có Q5 | Chủ cửa hàng (Q5; vai trò triển khai `APPROVER_L2`) | Quyết định 19/12/2026 |
+| API đồng ý | `GET` và `PUT` đường dẫn cũ `/consents`, `/consents/{purpose_code}` | `GET /api/merchants/{merchant_id}/consent`; `PUT /api/merchants/{merchant_id}/consent` với thân `{"vpbank_sharing"?: bool, "ai_explanation"?: bool}`; chưa có bản ghi → cả hai `false` | `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13; hợp đồng v0.2 |
+| Mã lỗi xác thực và phân quyền | 401 `UNAUTHENTICATED`; 403 `PERMISSION_DENIED`; 403 `CROSS_TENANT_DENIED` | 401 `ACTOR_REQUIRED`; 403 `ROLE_FORBIDDEN`; 404 `NOT_FOUND` | Mục "Ánh xạ mã lỗi", `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13 |
+| Mã lỗi xung đột và dữ liệu | 409 `INVALID_STATE`; 400 `VALIDATION_ERROR` | 409 `STATE_CONFLICT`; 422 `VALIDATION_ERROR` | Mục "Ánh xạ mã lỗi", `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13 |
+| Luật cứng 2, 3 | Ghi bằng lời trong R-N-25 | Bổ sung mã 403 `DUPLICATE_APPROVER` và 403 `SELF_APPROVAL_FORBIDDEN` | Mục "Ánh xạ mã lỗi", `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13 |
+| Đầu ra AI lệch số | Ẩn nháp, hiển thị giá trị luật | Thay đầu ra AI bằng mẫu theo luật, cờ `fallback_used = true`, hiển thị giá trị luật | Mục "Ánh xạ mã lỗi", `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13 |
+| Khung lỗi | `error.code`, `error.message`, `error.details` | `{"detail": {"code", "message"}}` | Hợp đồng v0.2, mục 14.7 |
+| Phạm vi RM | Xem SC-1, SC-5, SC-10 | Xem SC-2, SC-5, SC-10 | Trang đầu sau đăng nhập là SC-2; không còn SC-1 |

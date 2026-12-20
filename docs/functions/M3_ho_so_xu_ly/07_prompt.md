@@ -1,5 +1,7 @@
 # M3. Hồ sơ xử lý – 07. Prompt luồng AI L1: giải thích và soạn nháp theo đơn
 
+> Đối chiếu mã nguồn ngày 19/12/2026: tài liệu Prompt Engineering nộp bài là `docs/specs/PROMPT_DOC.md` (nhánh `develop`), khớp mã nguồn `ai/app/` (khung JSON `what_happened`, `why`, `next_step`; `draft_type`: `claim`, `refund`, `journal`). File này là đặc tả nghiệp vụ; chênh lệch và việc cần sửa tại `docs/review/doi_chieu_nhanh_2026-12-19.md` (DC-08, DC-09, DC-12).
+
 Tài liệu đặc tả prompt cho luồng AI L1 dùng tại SC-3 (module M3): AI giải thích nguyên nhân bằng tiếng Việt dễ hiểu và soạn nháp khiếu nại, đòi tiền, hoàn tiền hoặc chỉnh sổ kèm bằng chứng từ dữ kiện do luật tính. Nguồn: BR-17, BR-18, BR-20; BRD 9.5, 9.6; `docs/shared/00_quy_uoc_va_danh_muc.md` mục 12.
 
 ## 1. Mục đích
@@ -402,4 +404,4 @@ Ghi chú: đây là ví dụ minh họa theo D-18, không lấy từ dữ liệu
 | Dữ liệu cá nhân | Toàn bộ `nhap` | F-11 | 422 `BUSINESS_RULE_VIOLATION` (`details.ly_do = "DU_LIEU_CA_NHAN"`) |
 | Trường thiếu dữ kiện | `nhap.truong_bat_buoc` | Tập dữ kiện đầu vào | 422, chặn nháp |
 
-Cần đối chiếu với Backend trước khi nộp.
+Đã đối chiếu mã nguồn ngày 19/12/2026: bản Prompt Engineering nộp bài là `docs/specs/PROMPT_DOC.md` (nhánh `develop`); chênh lệch xem `docs/review/doi_chieu_nhanh_2026-12-19.md` (DC-08, DC-09, DC-12).

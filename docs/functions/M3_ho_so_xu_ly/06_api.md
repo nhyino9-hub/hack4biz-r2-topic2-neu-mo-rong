@@ -1,414 +1,298 @@
-# M3. Hồ sơ xử lý – 06. Đặc tả API
+# M3. Hồ sơ xử lý – 06. API
 
-Tài liệu đặc tả các endpoint module M3 theo quy ước mục 13 của `docs/shared/00_quy_uoc_va_danh_muc.md`: REST, JSON, tiền là số nguyên VND, ngày theo ISO 8601 giờ Việt Nam, tiền tố `/api/v1`. Phạm vi cửa hàng lấy từ phiên đăng nhập; API ghi không nhận `merchant_id` từ client; mọi API ghi kiểm quyền và ghi nhật ký kiểm toán.
+Tài liệu đặc tả API của module Hồ sơ xử lý do BA biên soạn, đối chiếu mã nguồn Backend nhánh `develop` và hợp đồng API v0.2 (`backend/CONTRACT.md`) ngày 19/12/2026. Bản một trang: `docs/overview/05_api_mot_trang.md`. Trạng thái endpoint: **Đã có code**; **Hợp đồng v0.2**; **Đề xuất v0.3**; **Lộ trình**.
 
 ## 1. Quy ước chung
 
 | Hạng mục | Quy định |
 |---|---|
-| Định dạng lỗi | `{"error": {"code": "...", "message": "...", "details": {}}}` |
-| Xác thực | Phiên đăng nhập; thiếu phiên trả 401 `UNAUTHENTICATED` |
-| Phân quyền | Kiểm Q1–Q5 và vai trò theo C2; thiếu quyền trả 403 `PERMISSION_DENIED`; lần bị chặn ghi nhật ký |
-| Phạm vi | Hồ sơ thuộc cửa hàng trong phiên; khác cửa hàng trả 403 `CROSS_TENANT_DENIED`; không tồn tại trả 404 `NOT_FOUND` |
-| Tài khoản dịch vụ AI | Chỉ gọi được API đọc dữ liệu đã che; gọi API ghi trả 403 `HARD_RULE_VIOLATION` với `details.rule = 1` |
-| Mã trạng thái | `PHAT_HIEN`, `CHO_DUYET`, `DA_DUYET`, `DA_GUI`, `DANG_THEO_DOI`, `CHO_XAC_NHAN_DONG`, `DA_DONG` |
-| `case_id` | Cần xác nhận: định dạng mã hồ sơ do Backend sinh; ví dụ trong tài liệu dùng `CASE-ORD-00047` gắn với ORD-00047 (nhóm Backend) |
+| Tiền tố | `/api/*`; đường dẫn theo bảng ánh xạ `docs/shared/00_quy_uoc_va_danh_muc.md` mục 13, không dùng tiền tố cũ |
+| Danh tính demo | Header `X-Demo-Actor-Id`, `X-Demo-Role`; roster `GET /api/demo-actors`; actor và tài nguyên phải cùng `merchant_id`; thiếu/sai actor trả `401 ACTOR_REQUIRED`; sai vai trò trả `403 ROLE_FORBIDDEN` |
+| Vai trò | `SUBMITTER` = Kế toán (Q2); `APPROVER_L1` = Quản lý (Q3); `APPROVER_L2` = Chủ cửa hàng (Q3, Q5); Q1 đọc dùng cho cả ba vai trò; Q4 thuộc vai trò đóng hồ sơ |
+| API ghi | `Idempotency-Key` bắt buộc với `submit`, `approve`, `reject`, `wait-confirmations`; `expected_version` dùng cho API ghi theo hợp đồng v0.2; lệch phiên bản trả `409 PROPOSAL_STALE` |
+| Tiền | Số nguyên VND, không dùng số thực |
+| Thời gian | ISO 8601 múi giờ `+07:00`; ngày dạng `YYYY-MM-DD` |
+| Khung lỗi | API ghi trả `{"detail": {"code", "message"}}`; API đọc giữ `{"detail": "..."}` theo hợp đồng v0.2 mục 14.7 |
+| Phạm vi cửa hàng | Tài nguyên thuộc `merchant_id` khác trả `404 NOT_FOUND`, không tiết lộ tài nguyên có tồn tại |
+| AI | Chỉ tư vấn (`advisory_only`), không duyệt, không gửi, không ghi sổ; không nhận dữ liệu cá nhân người mua |
 
 ## 2. Danh sách endpoint
 
-| # | Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|---|
-| 1 | GET | `/api/v1/cases/{case_id}` | Q1 | Chi tiết hồ sơ cho SC-3 (phần hồ sơ; đơn và khối tiền đọc từ GET /api/v1/orders/{order_id}, M2) |
-| 2 | GET | `/api/v1/cases/{case_id}/documents` | Q1 | Danh sách chứng từ khi đóng theo C4 và trạng thái |
-| 3 | POST | `/api/v1/ai/explain-draft` | Q1 (giải thích), Q2 (soạn nháp) | Gọi AI luồng L1: giải thích và soạn nháp từ kết quả luật |
-| 4 | PUT | `/api/v1/cases/{case_id}/draft` | Q2 | Lưu nháp; luật kiểm lại; hệ thống tra ma trận và chuyển "Chờ duyệt" nếu hợp lệ |
-| 5 | POST | `/api/v1/cases/{case_id}/carrier-response` | Q2 | Ghi nhận "Hãng đã phản hồi" |
-| 6 | POST | `/api/v1/cases/{case_id}/close` | Q4 | Xác nhận đóng hồ sơ |
+| Mã | Phương thức | Đường dẫn | Vai trò | Mục đích | Trạng thái | Quy tắc nghiệp vụ (BR/R) | UC/US/SC |
+|---|---|---|---|---|---|---|---|
+| API-M3-01 | GET | `/api/orders/{order_id}` | Mọi actor cùng cửa hàng (Q1) | Chi tiết hồ sơ SC-3: đơn, khối tiền, nguyên nhân, bằng chứng, đề xuất hiện hành `action_id`, `next_actions` | Đã có code (v0.2 bổ sung `proposal`, `next_actions`) | BR-05, BR-15, BR-16; R-M3-01–R-M3-06, R-M3-15 | SC-3; US-06, US-09 |
+| API-M3-02 | POST | `/api/orders/{order_id}/explain` | Mọi actor cùng cửa hàng (Q1) | Gọi AI luồng L1 giải thích nguyên nhân; AI service nội bộ `POST /v1/explain` | Hợp đồng v0.2 (AI service đã có code) | BR-17, BR-18; R-M3-10, R-M3-19 | SC-3; US-06 |
+| API-M3-03 | POST | `/api/orders/{order_id}/draft` | Mọi actor cùng cửa hàng (Q1/Q2) | Gọi AI luồng L1 soạn nháp khiếu nại, hoàn tiền hoặc chỉnh sổ; AI service nội bộ `POST /v1/draft` | Hợp đồng v0.2 (AI service đã có code) | BR-17, BR-18; R-M3-10, R-M3-19 | SC-3; US-06 |
+| API-M3-04 | PUT | `/api/proposals/{action_id}/draft` | `SUBMITTER` (Q2) | Sửa nháp đề xuất tùy chọn trước khi duyệt; mỗi lần sửa qua kiểm lại của luật | Lộ trình | BR-17; R-M3-11, R-M3-20 | SC-3; US-06, US-09 |
+| API-M3-05 | POST | `/api/proposals/{action_id}/carrier-response` | `SUBMITTER` (Q2) | Ghi nhận "Hãng đã phản hồi": ngày, nội dung; không đổi trạng thái, không đổi số theo dõi | Lộ trình | BR-16; R-M3-07 | SC-3; US-09 |
+| API-M3-06 | POST | `/api/proposals/{action_id}/close` | Người có Q4 (Quản lý, Chủ cửa hàng) | Xác nhận đóng hồ sơ tại "Chờ xác nhận đóng" khi đủ chứng từ C4 | Lộ trình | BR-16; R-M3-08, R-M3-09 | SC-3; US-09 |
+| API-M3-07 | GET | `/api/proposals/{action_id}/documents` | Mọi actor cùng cửa hàng (Q1) | Danh sách chứng từ bắt buộc theo C4, trạng thái đã có hoặc thiếu, chứng từ còn thiếu | Lộ trình | BR-16; R-M3-08, R-M3-09 | SC-3; US-09 |
 
-Duyệt, từ chối và gửi thuộc module M4 (`/api/v1/approvals`), không thuộc danh sách endpoint M3. Xác nhận "chờ" với khoản IN_TRANSIT thuộc module M2: `POST /api/v1/orders/{order_id}/hold-confirmation` (UC-06); thao tác trên SC-3, không mở hồ sơ, không thuộc danh sách endpoint M3.
+Ghi chú: duyệt, từ chối và gửi thuộc module M4 (`/api/proposals/{action_id}/approve|reject|send`). Xác nhận "chờ" với khoản `IN_TRANSIT` thuộc module M2: `POST /api/orders/{order_id}/wait-confirmations` (Hợp đồng v0.2); thao tác trên SC-3, không mở hồ sơ, không thuộc danh sách endpoint M3.
 
-## 3. GET /api/v1/cases/{case_id}
+## 3. Chi tiết endpoint MVP
 
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/cases/{case_id}` | Q1 | Đọc phần hồ sơ của SC-3: trạng thái, cấp duyệt, nhóm việc, vai trò phụ trách, hành động, nháp, phản hồi hãng, chứng từ. Đơn, khối tiền, nguyên nhân, dòng gốc, công thức, bằng chứng đọc từ GET /api/v1/orders/{order_id} (M2); SC-3 ghép hai nguồn theo `order_id` |
-
-**Tham số vào**
+### 3.1 API-M3-01 `GET /api/orders/{order_id}` — Đã có code
 
 | Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
 |---|---|---|---|---|
-| Path | `case_id` | chuỗi | Có | Mã hồ sơ; phạm vi cửa hàng lấy từ phiên |
-| Query | `ngay_danh_gia` | ngày ISO | Không | Mặc định P-01: 02/12/2026; mốc mô phỏng T3: 04/12/2026 (F-12, P1) |
+| Path | `order_id` | chuỗi | Có | Mã đơn, ví dụ `ORD-00047` |
+| Header | `X-Demo-Actor-Id` | chuỗi | Có | Actor trong roster demo, cùng cửa hàng với đơn |
+| Header | `X-Demo-Role` | chuỗi | Có | `SUBMITTER`, `APPROVER_L1` hoặc `APPROVER_L2` |
 
-**Ví dụ trả về — ORD-00047 / MCH-018, kịch bản sao kê 300.000đ**
+**Trường phản hồi chính**
 
-```json
-{
-  "case_id": "CASE-ORD-00047",
-  "order_id": "ORD-00047",
-  "merchant_id": "MCH-018",
-  "trang_thai": "DANG_THEO_DOI",
-  "cap_cho_duyet": null,
-  "so_cap": 1,
-  "duong_duyet": [
-    {"cap": 1, "vai_tro": "Quản lý"}
-  ],
-  "nhom_viec": "carrier_ops",
-  "vai_tro_phu_trach": "Kế toán",
-  "hanh_dong": "Đối soát vận đơn, yêu cầu bảng kê nộp tiền; gửi J&T",
-  "ngay_danh_gia": "2026-12-02",
-  "hang_da_phan_hoi": null,
-  "co_quyet_dinh_xu_ly": false,
-  "nhap": {
-    "loai_nhap": "DOI_SOAT_VAN_DON",
-    "trang_thai": "NHAP",
-    "nguon_tao": "AI_L1",
-    "nguoi_sua_cuoi": null
-  },
-  "chung_tu": {
-    "cach_xu_ly": null,
-    "du_dieu_kien_dong": false
-  }
-}
-```
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `order_id`, `merchant_id`, `channel_code` | chuỗi | Mã đơn, cửa hàng, kênh |
+| `order_time` | chuỗi ISO 8601 | Thời điểm đặt đơn |
+| `gmv_vnd`, `seller_basis_vnd`, `customer_payable_vnd` | số nguyên VND | Giá trị đơn, cơ sở người bán, khách phải trả |
+| `fees` | đối tượng | `processing_fee_vnd`, `commission_vnd`, `withholding_vnd`, `shipping_merchant_vnd` |
+| `contractual_net_vnd` | số nguyên VND hoặc `null` | Số thực nhận theo hợp đồng; rỗng khi chưa chứng minh capture hoặc chưa nhận diện rail thẻ |
+| `expected_payout_date` | ngày `YYYY-MM-DD` hoặc `null` | Ngày tiền về dự kiến |
+| `root_cause_code` | chuỗi | Mã nguyên nhân, ví dụ `COD_NOT_REMITTED` |
+| `open_exposure_vnd` | số nguyên VND | Chênh lệch còn mở; dương là còn thiếu, âm là giữ thừa của khách |
+| `approval_level` | số nguyên `0`, `1`, `2` | Số cấp phê duyệt do engine/server suy ra |
+| `changes_books` | đúng/sai | Hành động có thay đổi sổ sách |
+| `owner_team` | chuỗi | Nhóm việc, ví dụ `carrier_ops` |
+| `evidence` | mảng | `source`, `record_id`, `summary`, `amount_vnd` (tùy chọn), `mismatch` (tùy chọn); `summary` đã che dữ liệu cá nhân |
+| `proposal` | đối tượng hoặc `null` | `ProposalView` của đề xuất mở hiện tại; bổ sung theo hợp đồng v0.2 mục 14.2 |
+| `next_actions` | mảng chuỗi | Hành động hợp lệ do server tính cho actor: `submit`, `approve`, `reject`, `wait_confirmation`, `explain`, `draft` |
 
-Ghi chú: đơn, khối tiền (số tiền ròng, ngày tiền về dự kiến 14/09/2026, hạn 15/09/2026, số đã về theo sao kê 300.000đ, còn thiếu 118.460đ), nguyên nhân COD_NOT_REMITTED, dòng gốc, công thức, bằng chứng và độ tin cậy do `GET /api/v1/orders/{order_id}` (M2) trả về; SC-3 hiển thị ghép hai nguồn (D-06). Số tiền, ngày, mã lấy từ BRD 8.4 và mục 10.8.3; `case_id`, `loai_nhap` là ví dụ minh họa — Cần xác nhận: định dạng `case_id` (nhóm Backend). Trường `con_thieu` = 118.460đ theo kịch bản 300.000đ về; số 300.000đ là dữ liệu kịch bản kiểm thử, không có trong bộ dữ liệu Ban tổ chức.
+**Quy tắc nghiệp vụ backend phải kiểm**
+
+- Kiểm actor cùng `merchant_id` với đơn; khác cửa hàng trả `404 NOT_FOUND`.
+- Trả số liệu theo bộ luật và ngày đánh giá P-01 (02/12/2026); `open_exposure_vnd` và `approval_level` lấy từ kết quả engine, không nhận từ client.
+- `next_actions` do server tính theo `(actor, role, order, proposal)`; client không tự suy diễn.
+- `execution` trong `proposal` luôn là `advisory_only`; duyệt không kích hoạt thực thi tự động.
+- `evidence[].summary` và mọi chuỗi trả về không chứa tên, số điện thoại, số tài khoản người mua.
 
 **Mã lỗi**
 
 | HTTP | Mã | Khi nào |
 |---|---|---|
-| 401 | `UNAUTHENTICATED` | Không có phiên đăng nhập |
-| 403 | `PERMISSION_DENIED` | Tài khoản thiếu Q1; RM không được xem SC-3 (BR-26) |
-| 403 | `CROSS_TENANT_DENIED` | Hồ sơ thuộc cửa hàng khác |
-| 404 | `NOT_FOUND` | Hồ sơ không tồn tại |
-| 400 | `VALIDATION_ERROR` | `ngay_danh_gia` sai định dạng |
-| 503 | `AI_UNAVAILABLE` | Không áp dụng cho API đọc; số liệu luật luôn trả được |
+| 401 | `ACTOR_REQUIRED` | Thiếu `X-Demo-Actor-Id` hoặc actor không có trong roster |
+| 403 | `ROLE_FORBIDDEN` | Thiếu `X-Demo-Role` hoặc vai trò không khớp roster |
+| 404 | `NOT_FOUND` | Không có đơn hoặc đơn thuộc cửa hàng khác |
 
-## 4. GET /api/v1/cases/{case_id}/documents
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/v1/cases/{case_id}/documents` | Q1 | Danh sách chứng từ bắt buộc theo C4, trạng thái đã có hoặc thiếu, chứng từ còn thiếu |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Path | `case_id` | chuỗi | Có | Mã hồ sơ |
-
-**Ví dụ trả về — ORD-00047, nhánh xóa nợ 118.460đ đã duyệt 2 cấp, thiếu phản hồi bên giữ tiền**
+**Ví dụ phản hồi — ORD-00047 / MCH-018**
 
 ```json
 {
-  "case_id": "CASE-ORD-00047",
   "order_id": "ORD-00047",
   "merchant_id": "MCH-018",
-  "trang_thai": "CHO_XAC_NHAN_DONG",
-  "cach_xu_ly": "XOA_NO",
-  "chung_tu": [
+  "channel_code": "WEB",
+  "order_time": "2026-09-02T11:05:28+07:00",
+  "gmv_vnd": 411000,
+  "seller_basis_vnd": 411000,
+  "customer_payable_vnd": 436000,
+  "fees": {
+    "processing_fee_vnd": 17540,
+    "commission_vnd": 0,
+    "withholding_vnd": 0,
+    "shipping_merchant_vnd": 0
+  },
+  "contractual_net_vnd": 418460,
+  "expected_payout_date": "2026-09-14",
+  "root_cause_code": "COD_NOT_REMITTED",
+  "open_exposure_vnd": 418460,
+  "approval_level": 1,
+  "changes_books": false,
+  "owner_team": "carrier_ops",
+  "evidence": [
     {
-      "loai": "QUYET_DINH_DA_DUYET",
-      "bat_buoc": true,
-      "trang_thai": "DA_CO",
-      "nguon": "M4",
-      "tham_chieu": "Cần xác nhận"
+      "source": "OMS",
+      "record_id": "ORD-00047",
+      "summary": "Đơn WEB đặt ngày lễ 2026-09-02, giao ngày 2026-09-03; khách phải trả 436.000 ₫ (hàng 411.000 ₫, phí giao 25.000 ₫)."
     },
     {
-      "loai": "PHAN_HOI_BEN_GIU_TIEN",
-      "bat_buoc": true,
-      "trang_thai": "THIEU",
-      "nguon": "SC-3",
-      "tham_chieu": null
+      "source": "COD",
+      "record_id": "SHP-000003",
+      "summary": "Vận đơn JNT00000002, phí hãng 17.540 ₫, hạn nộp 2026-09-14, vẫn pending.",
+      "amount_vnd": 418460,
+      "mismatch": true
     }
   ],
-  "du_dieu_kien_dong": false,
-  "chung_tu_con_thieu": ["PHAN_HOI_BEN_GIU_TIEN"]
-}
-```
-
-Ghi chú: bộ mẫu C4 gồm ba trường hợp — tiền về đủ (dòng sao kê khớp, hệ thống tự gắn); xóa nợ (quyết định đã duyệt + phản hồi của bên giữ tiền); hoàn tiền cho khách (chứng từ hoàn tiền + quyết định đã duyệt). Cần xác nhận: mã tham chiếu chứng từ và quy tắc người có Q5 chỉ thêm yêu cầu C4 (nhóm sản phẩm, VPBank).
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 401 | `UNAUTHENTICATED` | Không có phiên đăng nhập |
-| 403 | `PERMISSION_DENIED` | Thiếu Q1 |
-| 403 | `CROSS_TENANT_DENIED` | Hồ sơ thuộc cửa hàng khác |
-| 404 | `NOT_FOUND` | Hồ sơ không tồn tại |
-
-## 5. POST /api/v1/ai/explain-draft
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| POST | `/api/v1/ai/explain-draft` | Q1 (chế độ `explain`), Q2 (chế độ `draft`) | Gọi AI luồng L1 với kết quả luật đã che dữ liệu người mua; trả giải thích, giả thuyết xếp hạng, nháp, bằng chứng, độ tin cậy; luật kiểm lại đầu ra |
-
-**Tham số vào**
-
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Body | `order_id` | chuỗi | Có | Mã đơn; phạm vi cửa hàng từ phiên |
-| Body | `case_id` | chuỗi | Không | Mã hồ sơ nếu có; bắt buộc với chế độ `draft` |
-| Body | `che_do` | chuỗi | Có | `explain` hoặc `draft` |
-| Body | `ngay_danh_gia` | ngày ISO | Không | Mặc định 02/12/2026 (P-01) |
-
-**Ví dụ đầu vào — ORD-00047**
-
-```json
-{
-  "order_id": "ORD-00047",
-  "case_id": "CASE-ORD-00047",
-  "che_do": "draft",
-  "ngay_danh_gia": "2026-12-02"
-}
-```
-
-**Ví dụ trả về — ORD-00047**
-
-```json
-{
-  "order_id": "ORD-00047",
-  "merchant_id": "MCH-018",
-  "che_do": "draft",
-  "do_tin_cay": "CAO",
-  "giai_thich": "J&T đang giữ 418.460đ tiền COD sau khi trừ phí hãng 17.540đ. Ngày tiền về dự kiến 14/09/2026, quá hạn từ 16/09/2026. Sao kê ghi nhận 300.000đ, còn thiếu 118.460đ.",
-  "gia_thuyet": [
-    {
-      "hang": 1,
-      "ma_nguyen_nhan": "COD_NOT_REMITTED",
-      "do_tin_cay": "CAO",
-      "bang_chung": ["Vận đơn J&T COD 436.000đ", "Phí hãng 17.540đ", "Sao kê 300.000đ"]
-    }
-  ],
-  "nhap": {
-    "loai_nhap": "YEU_CAU_DOI_SOAT",
-    "tieu_de": "Yêu cầu đối soát và bảng kê nộp tiền đơn ORD-00047",
-    "noi_dung": "Đề nghị J&T đối soát vận đơn, cung cấp bảng kê nộp tiền cho đơn ORD-00047: COD đã thu 436.000đ, phí hãng 17.540đ, số cần đòi 418.460đ, đã về theo sao kê 300.000đ, còn thiếu 118.460đ. Mã vận đơn: Cần xác nhận. Ngày giao: Cần xác nhận.",
-    "so_tien": 418460,
-    "gui_cho": "J&T",
-    "bang_chung": ["van_don_JT", "sao_ke_300000"],
-    "trang_thai": "NHAP"
+  "proposal": {
+    "action_id": "ACT-00047-01",
+    "order_id": "ORD-00047",
+    "amount_vnd": 418460,
+    "approval_level": 1,
+    "changes_books": false,
+    "status": "PENDING_APPROVAL",
+    "stale": false,
+    "version": 1,
+    "execution": "advisory_only",
+    "submitted_by": {
+      "actor_id": "acc_staff_01",
+      "display_name": "Kế toán viên demo"
+    },
+    "approvals": [],
+    "next_actions": ["approve", "reject", "explain", "draft"]
   },
-  "kiem_lai": {
-    "hop_le": true,
-    "gia_tri_luat": {
-      "so_can_doi": 418460,
-      "con_thieu": 118460,
-      "ngay_tien_ve_du_kien": "2026-09-14",
-      "qua_han_tu": "2026-09-16"
-    }
-  },
-  "phien_ban_luat": "Cần xác nhận",
-  "phien_ban_du_lieu": "Cần xác nhận"
+  "next_actions": ["approve", "reject", "explain", "draft"]
 }
 ```
 
-Ghi chú: đầu ra AI không chứa tên, số điện thoại người mua; nháp chỉ được lưu, không được gửi. Mã vận đơn và ngày giao không có trong nguồn trích — Cần xác nhận: giá trị thật trong bộ dữ liệu Ban tổ chức (nhóm dữ liệu); trường `phien_ban_luat`, `phien_ban_du_lieu` do Backend sinh (nhóm Backend).
+Ghi chú: số 300.000đ theo sao kê và còn thiếu 118.460đ thuộc kịch bản kiểm thử của thiết kế cũ; code hiện trả `open_exposure_vnd` = 418.460đ cho ORD-00047. `proposal` và `next_actions` là phần mở rộng hợp đồng v0.2; phần đã có code là các trường `OrderDetail` mục 12 của `backend/CONTRACT.md` v0.2.
 
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | Thiếu `order_id`, `che_do` sai, thiếu `case_id` với chế độ `draft` |
-| 401 | `UNAUTHENTICATED` | Không có phiên đăng nhập |
-| 403 | `PERMISSION_DENIED` | Chế độ `explain` thiếu Q1; chế độ `draft` thiếu Q2 (`details.required`) |
-| 403 | `HARD_RULE_VIOLATION` | Tài khoản dịch vụ AI gọi endpoint hoặc gọi API ghi (BR-20, luật cứng 1); `details.rule = 1` |
-| 403 | `CROSS_TENANT_DENIED` | Đơn hoặc hồ sơ thuộc cửa hàng khác |
-| 404 | `NOT_FOUND` | Đơn hoặc hồ sơ không tồn tại |
-| 422 | `BUSINESS_RULE_VIOLATION` | Luật kiểm lại thấy số tiền, ngày hoặc mã trong đầu ra AI lệch giá trị luật; `details` chứa `gia_tri_luat` và `gia_tri_ai`; nháp bị chặn |
-| 409 | `INVALID_STATE` | Chế độ `draft` trên hồ sơ không ở "Phát hiện" |
-| 503 | `AI_UNAVAILABLE` | AI không phản hồi; `details.so_lieu_luat` vẫn kèm số liệu luật để màn hình hiển thị |
-
-## 6. PUT /api/v1/cases/{case_id}/draft
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| PUT | `/api/v1/cases/{case_id}/draft` | Q2 | Lưu nội dung nháp do AI soạn hoặc tạo nháp thủ công; luật kiểm lại số tiền, ngày, mã; khớp thì hệ thống tra ma trận C3 và chuyển "Chờ duyệt" |
-
-**Tham số vào**
+### 3.2 API-M3-02 `POST /api/orders/{order_id}/explain` — Hợp đồng v0.2
 
 | Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
 |---|---|---|---|---|
-| Path | `case_id` | chuỗi | Có | Mã hồ sơ |
-| Body | `loai_nhap` | chuỗi | Có | `khieu_nai`, `doi_tien`, `hoan_tien`, `chinh_so` |
-| Body | `tieu_de` | chuỗi | Có | Tiêu đề nháp |
-| Body | `noi_dung` | chuỗi | Có | Nội dung nháp; không chứa tên, số điện thoại người mua |
-| Body | `so_tien` | số nguyên VND | Có | Phải khớp giá trị luật của đơn |
-| Body | `bang_chung` | mảng chuỗi | Có | Tham chiếu dòng gốc, sao kê, chứng từ |
+| Path | `order_id` | chuỗi | Có | Mã đơn, ví dụ `ORD-00047` |
+| Header | `X-Demo-Actor-Id`, `X-Demo-Role` | chuỗi | Có | Danh tính và vai trò demo |
+| Body | `{}` | đối tượng | Có | Body rỗng theo hợp đồng v0.2 |
 
-**Ví dụ đầu vào — ORD-00047**
+**Trường phản hồi chính**
 
-```json
-{
-  "loai_nhap": "doi_tien",
-  "tieu_de": "Yêu cầu đối soát và bảng kê nộp tiền đơn ORD-00047",
-  "noi_dung": "Đề nghị J&T đối soát vận đơn, cung cấp bảng kê nộp tiền cho đơn ORD-00047: COD đã thu 436.000đ, phí hãng 17.540đ, số cần đòi 418.460đ, đã về theo sao kê 300.000đ, còn thiếu 118.460đ. Mã vận đơn: Cần xác nhận. Ngày giao: Cần xác nhận.",
-  "so_tien": 418460,
-  "bang_chung": ["van_don_JT", "sao_ke_300000"]
-}
-```
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `orderId` | chuỗi | Mã đơn |
+| `whatHappened` | chuỗi | Diễn giải điều đã xảy ra |
+| `why` | chuỗi | Nguyên nhân theo luật và bằng chứng |
+| `nextStep` | chuỗi | Bước đề xuất tiếp theo |
+| `advisoryOnly` | đúng/sai | Luôn `true` |
+| `disclaimer` | chuỗi | Miễn trừ tư vấn |
+| `generatedAt` | chuỗi ISO 8601 | Thời điểm sinh kết quả, do Backend sinh |
 
-**Ví dụ trả về — ORD-00047 chuyển "Chờ duyệt cấp 1"**
+**Quy tắc nghiệp vụ backend phải kiểm**
 
-```json
-{
-  "case_id": "CASE-ORD-00047",
-  "trang_thai": "CHO_DUYET",
-  "cap_cho_duyet": 1,
-  "so_cap": 1,
-  "duong_duyet": [
-    {"cap": 1, "vai_tro": "Quản lý"}
-  ],
-  "phien_ban_ma_tran": "Cần xác nhận",
-  "kiem_lai": {
-    "hop_le": true,
-    "so_tien_khop": true
-  }
-}
-```
-
-Ghi chú: ORD-00047 dưới 1.000.000đ, không thay đổi sổ sách → 1 cấp, vai trò cấp 1 Quản lý; ORD-00373 (DUPLICATE_CAPTURE, có thay đổi sổ sách) và ORD-01646 (2.483.020đ) cần 2 cấp, lần lượt Quản lý và Chủ cửa hàng. Nếu cửa hàng chỉ có một tài khoản có Q3, hồ sơ ORD-01646 dừng ở "Chờ duyệt cấp 2".
+- Kiểm actor cùng cửa hàng với đơn; kiểm consent `ai_explanation = true` trước khi gọi AI và kiểm lại sau khi AI trả về.
+- Đơn `IN_TRANSIT` vẫn được giải thích; payload gửi AI chỉ gồm whitelist trường đã che, không có dữ liệu cá nhân.
+- Kết quả thành công lưu vào `ai_analyses`; nếu consent bị thu hồi giữa lúc gọi thì hủy kết quả, không lưu và trả `403 CONSENT_REVOKED`.
+- AI là bên soạn, không duyệt, không gửi; kết quả luôn kèm `advisoryOnly = true` và `disclaimer`.
+- Đầu ra AI lệch số liệu luật thì thay bằng mẫu theo luật, cờ `fallback_used` (DEV-05, DEV-06); hợp đồng v0.2 chưa trả cờ này trong response camelCase.
 
 **Mã lỗi**
 
 | HTTP | Mã | Khi nào |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Thiếu trường bắt buộc; `loai_nhap` không hợp lệ; `so_tien` không phải số nguyên |
-| 401 | `UNAUTHENTICATED` | Không có phiên đăng nhập |
-| 403 | `PERMISSION_DENIED` | Thiếu Q2 (`details.required = Q2`) |
-| 403 | `CROSS_TENANT_DENIED` | Gọi kèm `merchant_id` khác cửa hàng trong phiên |
-| 404 | `NOT_FOUND` | Hồ sơ không tồn tại |
-| 409 | `INVALID_STATE` | Hồ sơ không ở "Phát hiện" hoặc nháp đã chuyển duyệt |
-| 422 | `BUSINESS_RULE_VIOLATION` | Số tiền, ngày hoặc mã trong nháp lệch giá trị luật; hồ sơ không chuyển "Chờ duyệt"; `details.gia_tri_luat` |
-| 422 | `BUSINESS_RULE_VIOLATION` | Nội dung nháp chứa tên hoặc số điện thoại người mua; `details.ly_do = "DU_LIEU_CA_NHAN"` |
+| 401 | `ACTOR_REQUIRED` | Thiếu hoặc sai `X-Demo-Actor-Id` |
+| 403 | `ROLE_FORBIDDEN` | Thiếu hoặc sai `X-Demo-Role` so với roster |
+| 403 | `CONSENT_REQUIRED` | `ai_explanation = false` hoặc không đọc được consent (fail-closed) |
+| 403 | `CONSENT_REVOKED` | Consent bị thu hồi trước hoặc trong lúc gọi AI |
+| 404 | `NOT_FOUND` | Không có đơn hoặc đơn thuộc cửa hàng khác |
+| 503 | `AI_UNAVAILABLE` | AI timeout, lỗi mạng, 5xx hoặc response AI không hợp lệ |
 
-## 7. POST /api/v1/cases/{case_id}/carrier-response
+**Ví dụ phản hồi — ORD-00047 / MCH-018**
 
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| POST | `/api/v1/cases/{case_id}/carrier-response` | Q2 | Ghi nhận "Hãng đã phản hồi": ngày, nội dung; không đổi trạng thái, không đổi "còn thiếu" |
+```json
+{
+  "orderId": "ORD-00047",
+  "whatHappened": "Đơn ORD-00047 (kênh WEB) đang thiếu 418.460 ₫ chưa về so với số thực nhận theo hợp đồng 418.460 ₫ (khách trả 436.000 ₫, trừ phí hãng JNT 17.540 ₫).",
+  "why": "Nguyên nhân đối soát là COD_NOT_REMITTED: JNT đã thu hộ COD 436.000 ₫ (PAY-000045), vận đơn SHP-000003 có hạn nộp 2026-09-14 (qua ân hạn 1 ngày làm việc) nhưng trạng thái vẫn pending và sổ công nợ JNL-00047 chưa ghi nhận tiền về.",
+  "nextStep": "Soạn bản nháp khiếu nại đòi 418.460 ₫ gửi hãng vận chuyển JNT (đội phụ trách: carrier_ops), đính kèm chứng từ PAY-000045, SHP-000003, JNL-00047 và trình duyệt cấp 1 (giá trị ≤ 1.000.000 ₫ và không sửa sổ).",
+  "advisoryOnly": true,
+  "disclaimer": "Nội dung AI chỉ mang tính đề xuất tham khảo — cần con người kiểm tra và phê duyệt trước khi thực hiện.",
+  "generatedAt": "2026-12-02T09:15:00+07:00"
+}
+```
 
-**Tham số vào**
+### 3.3 API-M3-03 `POST /api/orders/{order_id}/draft` — Hợp đồng v0.2
 
 | Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
 |---|---|---|---|---|
-| Path | `case_id` | chuỗi | Có | Mã hồ sơ |
-| Body | `ngay_phan_hoi` | ngày ISO 8601 | Có | Ngày bên giữ tiền phản hồi |
-| Body | `noi_dung_phan_hoi` | chuỗi | Có | Nội dung phản hồi |
+| Path | `order_id` | chuỗi | Có | Mã đơn |
+| Header | `X-Demo-Actor-Id`, `X-Demo-Role` | chuỗi | Có | Danh tính và vai trò demo |
+| Body | `draft_type` | chuỗi | Không | `claim` (khiếu nại), `refund` (hoàn tiền), `journal` (chỉnh sổ); mặc định `claim` |
 
-**Ví dụ đầu vào — ORD-00047**
+**Trường phản hồi chính**
 
-```json
-{
-  "ngay_phan_hoi": "YYYY-MM-DD",
-  "noi_dung_phan_hoi": "J&T phản hồi về khoản COD đơn ORD-00047"
-}
-```
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `orderId` | chuỗi | Mã đơn |
+| `draftType` | chuỗi | `claim`, `refund` hoặc `journal` |
+| `text` | chuỗi | Nội dung nháp do AI soạn, đã che dữ liệu cá nhân |
+| `advisoryOnly` | đúng/sai | Luôn `true` |
+| `disclaimer` | chuỗi | Miễn trừ tư vấn |
+| `generatedAt` | chuỗi ISO 8601 | Thời điểm sinh kết quả |
 
-**Ví dụ trả về**
+**Quy tắc nghiệp vụ backend phải kiểm**
 
-```json
-{
-  "case_id": "CASE-ORD-00047",
-  "hang_da_phan_hoi": {
-    "ngay_phan_hoi": "YYYY-MM-DD",
-    "noi_dung_phan_hoi": "J&T phản hồi về khoản COD đơn ORD-00047",
-    "nguoi_ghi_nhan": "từ phiên"
-  },
-  "trang_thai": "DANG_THEO_DOI",
-  "con_thieu": 418460,
-  "thay_doi_trang_thai": false
-}
-```
-
-Ghi chú: nguồn chỉ nêu "J&T phản hồi", không nêu ngày và nội dung cụ thể — Cần xác nhận: ngày, nội dung phản hồi dùng cho demo (nhóm dữ liệu). Trường `nguoi_ghi_nhan` lấy từ phiên đăng nhập. "Hãng đã phản hồi" là chứng từ bắt buộc khi đóng theo nhánh xóa nợ (C4).
+- Kiểm actor cùng cửa hàng; kiểm consent `ai_explanation = true` trước và sau lời gọi AI.
+- Đơn `IN_TRANSIT` bị khóa: trả `409 ORDER_IN_TRANSIT_LOCKED`, không gọi AI. Ví dụ `ORD-02186`.
+- `draft_type` ngoài enum trả `422 VALIDATION_ERROR`; giá trị rỗng mặc định `claim`.
+- Nháp chỉ được lưu và trả về, không được gửi; không chứa tên, số điện thoại người mua.
+- Kết quả thành công lưu vào `ai_analyses`; thu hồi consent giữa lúc gọi thì hủy kết quả và trả `403 CONSENT_REVOKED`.
 
 **Mã lỗi**
 
 | HTTP | Mã | Khi nào |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Thiếu ngày hoặc nội dung; ngày sai định dạng |
-| 401 | `UNAUTHENTICATED` | Không có phiên đăng nhập |
-| 403 | `PERMISSION_DENIED` | Thiếu Q2 (`details.required = Q2`) |
-| 403 | `CROSS_TENANT_DENIED` | Hồ sơ thuộc cửa hàng khác |
-| 404 | `NOT_FOUND` | Hồ sơ không tồn tại |
-| 409 | `INVALID_STATE` | Hồ sơ "Đã đóng" hoặc chưa gửi (chưa ở "Đang theo dõi", "Chờ xác nhận đóng") |
+| 401 | `ACTOR_REQUIRED` | Thiếu hoặc sai `X-Demo-Actor-Id` |
+| 403 | `ROLE_FORBIDDEN` | Thiếu hoặc sai `X-Demo-Role` so với roster |
+| 403 | `CONSENT_REQUIRED` | `ai_explanation = false` hoặc không đọc được consent |
+| 403 | `CONSENT_REVOKED` | Consent bị thu hồi trong lúc gọi AI |
+| 404 | `NOT_FOUND` | Không có đơn hoặc đơn thuộc cửa hàng khác |
+| 409 | `ORDER_IN_TRANSIT_LOCKED` | Đơn `root_cause_code = IN_TRANSIT` |
+| 422 | `VALIDATION_ERROR` | `draft_type` ngoài enum hoặc body sai kiểu |
+| 503 | `AI_UNAVAILABLE` | AI timeout, lỗi mạng, 5xx hoặc response không hợp lệ |
 
-## 8. Xác nhận "chờ" với khoản IN_TRANSIT (thuộc module M2)
+**Ví dụ — ORD-00047 / MCH-018**
 
-Không có endpoint xác nhận "chờ" trong module M3. Thao tác trên SC-3 do người có Q3 thực hiện, gọi `POST /api/v1/orders/{order_id}/hold-confirmation` của module M2 (UC-06); không mở hồ sơ, không đi qua SC-4. Yêu cầu, ví dụ và mã lỗi theo đặc tả API của M2. ORD-02186: dự kiến 02/12/2026, hạn 03/12/2026, trong hạn tại 02/12/2026, quá hạn tại T3 04/12/2026 (chế độ mô phỏng).
+Request:
 
-## 9. POST /api/v1/cases/{case_id}/close
+```json
+{
+  "draft_type": "claim"
+}
+```
 
-| Phương thức | Đường dẫn | Quyền | Mô tả |
+Phản hồi:
+
+```json
+{
+  "orderId": "ORD-00047",
+  "draftType": "claim",
+  "text": "Tiêu đề: [Khiếu nại đối soát] Đơn ORD-00047 — ĐVVC chưa chuyển tiền COD (WEB)\n\nCửa hàng MCH-018 đề nghị J&T kiểm tra và chuyển bổ sung khoản COD quá hạn của đơn ORD-00047: khách đã trả 436.000 ₫, phí hãng 17.540 ₫, thực nhận theo hợp đồng 418.460 ₫, hạn nộp 2026-09-14. Chứng từ: [OMS] ORD-00047, [Payment] PAY-000045, [COD] SHP-000003, [GL] JNL-00047.",
+  "advisoryOnly": true,
+  "disclaimer": "Bản nháp chỉ mang tính tư vấn, cần người có thẩm quyền xem xét trước khi gửi.",
+  "generatedAt": "2026-12-02T09:15:00+07:00"
+}
+```
+
+Ghi chú: với ORD-00373 dùng `draft_type = "refund"`; với hồ sơ chỉnh sổ dùng `draft_type = "journal"`. AI service nội bộ đã có code `POST /v1/explain`, `POST /v1/draft`; Backend chưa triển khai hai endpoint bridge này.
+
+## 4. Endpoint lộ trình
+
+| Đường dẫn mới | Mục đích | Quy tắc nghiệp vụ giữ từ thiết kế cũ | Lý do chưa có trong MVP |
 |---|---|---|---|
-| POST | `/api/v1/cases/{case_id}/close` | Q4 | Người có Q4 xác nhận đóng hồ sơ ở "Chờ xác nhận đóng" khi đủ chứng từ C4; không có đường tự đóng |
+| `PUT /api/proposals/{action_id}/draft` | Sửa nháp đề xuất tùy chọn trước khi duyệt | Người có Q2 sửa `tieu_de`, `noi_dung`, `so_tien`; mỗi lần sửa qua kiểm lại số tiền, ngày, mã; lệch giá trị luật thì chặn, hồ sơ không chuyển duyệt; nháp AI khớp kiểm lại thì vào thẳng "Chờ duyệt cấp 1" (R-M3-11, R-M3-20) | Hợp đồng v0.2 mới có AI soạn nháp theo đơn, chưa có lưu/sửa nháp theo đề xuất và chưa chốt luồng ghi P1 |
+| `POST /api/proposals/{action_id}/carrier-response` | Ghi nhận "Hãng đã phản hồi" | Người có Q2 ghi `ngay_phan_hoi`, `noi_dung_phan_hoi`; không đổi trạng thái, không đổi số theo dõi; không ghi khi hồ sơ "Đã đóng"; là chứng từ bắt buộc khi đóng theo nhánh xóa nợ (R-M3-07, C4) | Chưa có trường phản hồi hãng và vòng đời sau gửi trong hợp đồng v0.2 |
+| `POST /api/proposals/{action_id}/close` | Xác nhận đóng hồ sơ | Người có Q4 xác nhận tại "Chờ xác nhận đóng" khi đủ chứng từ C4; thiếu chứng từ trả 422 kèm danh sách còn thiếu; không có đường tự đóng; hồ sơ giữ "Chờ xác nhận đóng" vô thời hạn nếu chưa có người xác nhận (R-M3-08, R-M3-09) | Hợp đồng v0.2 dừng ở trạng thái `APPROVED` (tư vấn), chưa có vòng đời đang theo dõi, chờ xác nhận đóng và chứng từ C4 |
+| `GET /api/proposals/{action_id}/documents` | Danh sách chứng từ C4 và chứng từ còn thiếu | Trả loại chứng từ, bắt buộc, trạng thái đã có hoặc thiếu, nguồn, tham chiếu; bộ mẫu C4 gồm tiền về đủ, xóa nợ, hoàn tiền cho khách, chỉnh sổ (R-M3-08, R-M3-09) | Bảng chứng từ C4 và vòng đời sau gửi chưa có trong hợp đồng v0.2 |
 
-**Tham số vào**
+## 5. Luật nghiệp vụ theo quyết định 19/12/2026
 
-| Vị trí | Tên | Kiểu | Bắt buộc | Mô tả |
-|---|---|---|---|---|
-| Path | `case_id` | chuỗi | Có | Mã hồ sơ |
-| Body | `ghi_chu` | chuỗi | Không | Ghi chú xác nhận |
-
-**Ví dụ đầu vào — ORD-00047, nhánh tiền về đủ**
-
-```json
-{
-  "ghi_chu": "Đủ chứng từ theo C4, xác nhận đóng"
-}
-```
-
-**Ví dụ trả về**
-
-```json
-{
-  "case_id": "CASE-ORD-00047",
-  "trang_thai": "DA_DONG",
-  "con_thieu": 0,
-  "chung_tu_da_du": true,
-  "chung_tu": [
-    {
-      "loai": "DONG_SAO_KE_KHOP",
-      "bat_buoc": true,
-      "trang_thai": "DA_CO",
-      "nguon": "hệ thống tự gắn"
-    }
-  ],
-  "roi_danh_sach_viec": true
-}
-```
-
-Ghi chú: nhánh xóa nợ cần đủ "quyết định đã duyệt + phản hồi của bên giữ tiền"; nhánh hoàn tiền cho khách cần "chứng từ hoàn tiền + quyết định đã duyệt". Thiếu chứng từ trả 422 kèm danh sách còn thiếu, hồ sơ giữ "Chờ xác nhận đóng".
-
-**Mã lỗi**
-
-| HTTP | Mã | Khi nào |
+| Luật | Nội dung áp dụng cho M3 | Chỗ hợp đồng v0.2 còn khác và việc cần cập nhật |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Body sai định dạng |
-| 401 | `UNAUTHENTICATED` | Không có phiên đăng nhập |
-| 403 | `PERMISSION_DENIED` | Tài khoản không có Q4 (`details.required = Q4`) |
-| 403 | `CROSS_TENANT_DENIED` | Hồ sơ thuộc cửa hàng khác |
-| 404 | `NOT_FOUND` | Hồ sơ không tồn tại |
-| 409 | `INVALID_STATE` | Hồ sơ không ở "Chờ xác nhận đóng" (ví dụ "Đang theo dõi") |
-| 422 | `BUSINESS_RULE_VIOLATION` | Thiếu chứng từ theo C4; `details.chung_tu_con_thieu` nêu danh sách loại chứng từ còn thiếu |
+| Đề xuất do engine tạo | Đề xuất do engine tạo và qua kiểm lại của luật thì vào thẳng "Chờ duyệt" (`PENDING_APPROVAL`); `submit` chỉ dùng khi người có Q2 đã sửa nháp | Hợp đồng v0.2 mục 14.5 bắt buộc mọi đề xuất bắt đầu ở `PROPOSED` và phải gọi `submit`; cần cập nhật theo DEV-03, DEV-04 |
+| Mức phê duyệt | Hồ sơ không đổi sổ sách ≤ 1.000.000đ: một cấp, một `APPROVER_L1` duyệt; hoàn tiền cho khách, chỉnh sổ, xóa nợ, ghép khoản báo có chưa gắn đơn, chargeback: 2 cấp, hai người khác nhau; ngưỡng 1.000.000đ áp trên tổng hành động cùng hồ sơ và tổng hành động gửi cùng bên giữ tiền của cùng cửa hàng trong cùng ngày đánh giá; CHARGEBACK giữ 2 cấp (R-M4-19, R-M4-20) | Hợp đồng v0.2 mục 9 chỉ tính `approval_level = 2` khi `abs(open_exposure_vnd) > 1.000.000` hoặc `changes_books = true`, chưa có bảng hành động, tổng theo bên giữ tiền và quy tắc chargeback; cần cập nhật theo DEV-01, DEV-02 |
+| Người duyệt | Người đã sửa nháp không duyệt cấp cuối của hồ sơ từ 2 cấp; một tài khoản không duyệt hai cấp; hồ sơ 1 cấp do một người có Q3 theo C3 duyệt (mặc định Quản lý; cửa hàng một chủ là chủ cửa hàng); AI không phải người duyệt, không tính cấp, `advisory_only` | Hợp đồng v0.2 đã có `SELF_APPROVAL_FORBIDDEN` cho người nộp và `DUPLICATE_APPROVER` cho cấp 2, nhưng chưa có kiểm người đã sửa nháp; cần cập nhật theo DEV-01 |
+| AI tự chạy khi mở chi tiết đơn | AI L1 tự chạy khi hồ sơ mở và khi dữ liệu nguồn của đơn đổi; không cần bấm `explain`/`draft`; đầu ra AI lệch số liệu luật thì thay bằng mẫu theo luật, cờ `fallback_used`; kiểm lại số tiền, ngày, mã; che dữ liệu cá nhân người mua | Hợp đồng v0.2 chỉ có `POST /api/orders/{order_id}/explain` và `/draft` gọi thủ công, chưa có tự chạy, chưa trả `fallback_used` trong response camelCase; cần cập nhật theo DEV-04 (tự chạy), DEV-05 (kiểm ngày), DEV-06 (che dữ liệu) |
+| Xác nhận "chờ" với khoản `IN_TRANSIT` | Chỉ vai trò duyệt (Q3) xác nhận "chờ"; ngoài ma trận, không mở hồ sơ; một người được xác nhận nhiều đơn một lần, nhật ký ghi tên từng đơn | Hợp đồng v0.2 mục 14.3 cho cả `SUBMITTER`, `APPROVER_L1`, `APPROVER_L2` gọi `wait-confirmations`; cần siết còn vai trò duyệt theo DEV-08 |
+| Hạng mục F-28 | Ràng buộc F-28 theo quyết định 19/12/2026 chưa có trong hợp đồng v0.2 | Cần đội dev bổ sung theo DEV-09 |
 
-## 10. Bảng mã lỗi dùng chung
+## 6. Ánh xạ mã lỗi
 
-| Mã | HTTP | Ý nghĩa |
+| Mã đặc tả cũ | Mã triển khai | Ghi chú |
 |---|---|---|
-| `UNAUTHENTICATED` | 401 | Chưa đăng nhập hoặc phiên hết hạn |
-| `PERMISSION_DENIED` | 403 | Thiếu quyền Q1–Q5 theo vai trò; `details.required` ghi quyền cần |
-| `HARD_RULE_VIOLATION` | 403 | Vi phạm luật cứng 1–5; `details.rule` ghi số luật |
-| `CROSS_TENANT_DENIED` | 403 | Hồ sơ hoặc đơn thuộc cửa hàng khác |
-| `CONSENT_REQUIRED` | 403 | Chưa bật đồng ý |
-| `VALIDATION_ERROR` | 400 | Dữ liệu vào sai định dạng hoặc thiếu trường bắt buộc |
-| `NOT_FOUND` | 404 | Hồ sơ hoặc đơn không tồn tại |
-| `INVALID_STATE` | 409 | Trạng thái hồ sơ không cho phép thao tác hoặc ghi trong chế độ mô phỏng |
-| `BUSINESS_RULE_VIOLATION` | 422 | Vi phạm quy tắc nghiệp vụ, ví dụ nháp lệch giá trị luật, đầu ra AI lệch số liệu, nháp chứa dữ liệu cá nhân người mua, thiếu chứng từ C4 khi đóng hồ sơ; chi tiết ở `details` |
-| `AI_UNAVAILABLE` | 503 | AI không phản hồi; số liệu luật vẫn trả kèm |
+| `UNAUTHENTICATED` (401) | `ACTOR_REQUIRED` (401) | Thiếu hoặc sai `X-Demo-Actor-Id` |
+| `PERMISSION_DENIED` (403) | `ROLE_FORBIDDEN` (403) | Thiếu hoặc sai `X-Demo-Role` |
+| `HARD_RULE_VIOLATION` luật cứng 1 (403) | `ROLE_FORBIDDEN` (403) | AI service không có actor trong roster |
+| `CROSS_TENANT_DENIED` (403) | `NOT_FOUND` (404) | Không tiết lộ tài nguyên khác cửa hàng |
+| `CONSENT_REQUIRED` (403) | `CONSENT_REQUIRED` (403) | Consent AI chưa bật hoặc không đọc được |
+| – | `CONSENT_REVOKED` (403) | Consent bị thu hồi trước hoặc giữa lúc gọi AI |
+| `VALIDATION_ERROR` (400) | `VALIDATION_ERROR` (422) | Sai schema, enum hoặc giá trị rỗng |
+| `NOT_FOUND` (404) | `NOT_FOUND` (404) | Không có đơn hoặc hồ sơ |
+| `INVALID_STATE` (409) | `STATE_CONFLICT`, `PROPOSAL_STALE`, `ORDER_IN_TRANSIT_LOCKED` (409) | Sai trạng thái, lệch `expected_version`/stale, đơn `IN_TRANSIT` |
+| `BUSINESS_RULE_VIOLATION` (422) | Không còn mã riêng | Đầu ra AI lệch số liệu luật được thay bằng mẫu theo luật, cờ `fallback_used`; dữ liệu vào sai trả `VALIDATION_ERROR` |
+| `AI_UNAVAILABLE` (503) | `AI_UNAVAILABLE` (503) | AI timeout, lỗi mạng, 5xx |
+| – | `IDEMPOTENCY_CONFLICT` (409) | Cùng `Idempotency-Key` nhưng request khác |
 
-Bộ mã lỗi theo mục 13 quy ước; cấu trúc `details` từng endpoint ghi tại bảng mã lỗi của endpoint. Mọi API ghi ghi nhật ký kiểm toán kèm tài khoản từ phiên, mã hồ sơ, trạng thái trước – sau (BR-22, F-09).
+## Lịch sử thay đổi
 
-Cần đối chiếu với Backend trước khi nộp.
+| Ngày | Nội dung |
+|---|---|
+| 19/12/2026 | Viết lại theo mã nguồn Backend và hợp đồng v0.2; đổi đường dẫn theo bảng ánh xạ; thêm trạng thái triển khai |

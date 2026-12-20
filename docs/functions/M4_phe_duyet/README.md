@@ -44,6 +44,6 @@ Tham chiếu liên quan: BR-31 (bảng cấu hình C1–C6), BR-33 (phân quyề
 | `03_luong_nghiep_vu.md` | Sơ đồ luồng nghiệp vụ tra ma trận, duyệt, gửi, dừng và xác nhận "chờ" |
 | `04_wireframe.md` | Wireframe SC-4 Hàng chờ duyệt |
 | `05_so_do_tuan_tu.md` | Sơ đồ tuần tự cho các luồng chính |
-| `06_api.md` | Endpoint nhóm `/api/v1/approvals` |
+| `06_api.md` | Endpoint nhóm `/api/merchants/{merchant_id}/proposals` |
 
 Không có file `07_prompt.md`: M4 không có luồng AI riêng. Bộ quy tắc AI chung F-07 thuộc module N; luồng L1 thuộc M3.

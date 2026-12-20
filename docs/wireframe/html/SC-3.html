@@ -74,6 +74,24 @@
       </div>
 
       <div class="topbar-right">
+        <button class="selector selector-bell" type="button" aria-label="Cảnh báo chưa xem: 1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+          </svg>
+          <span class="bell-count">1</span>
+        </button>
+
+        <button class="btn btn-primary topbar-run" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.3-5.6"/>
+            <path d="M20 4v4h-4"/>
+          </svg>
+          <span>Chạy hằng ngày</span>
+        </button>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
         <button class="selector" type="button" aria-label="Chọn ngày đánh giá">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
@@ -136,7 +154,7 @@
           <path d="M12 10v4"/>
           <path d="M12 17h.01"/>
         </svg>
-        <span>Đơn lệch</span>
+        <span>Việc cần xử lý</span>
       </a>
 
       <a class="nav-item" href="SC-4.html">
@@ -248,7 +266,7 @@
               <path d="M19 12H5"/>
               <path d="m11 6-6 6 6 6"/>
             </svg>
-            <span>Danh sách đơn lệch</span>
+            <span>Việc cần xử lý</span>
           </a>
         </div>
       </div>
@@ -267,6 +285,58 @@
           <strong>02/12/2026</strong>
         </span>
       </div>
+
+      <!-- Khối 1 – AI "Kết luận và đề xuất" -->
+      <section class="ai-panel" aria-label="Khối 1 – AI Kết luận và đề xuất">
+        <div class="ai-panel-head">
+          <span class="ai-panel-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/>
+              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>
+            </svg>
+          </span>
+          <span class="ai-panel-title">Kết luận và đề xuất</span>
+          <span class="ai-tag">Do AI soạn, cần người duyệt</span>
+          <span class="pill pill-red">Mức ưu tiên: Cao</span>
+        </div>
+
+        <div class="ai-panel-body">
+          <p><strong>Kết luận:</strong> Đơn COD quá hạn từ 16/09/2026, cần gửi yêu cầu J&amp;T.</p>
+          <p class="mt-8"><strong>Nguyên nhân dễ hiểu:</strong> J&amp;T đang giữ 418.460đ tiền COD sau phí 17.540đ; quá hạn từ 16/09/2026; sao kê mới ghi 300.000đ, còn thiếu 118.460đ. <span class="code">COD_NOT_REMITTED</span> · Độ tin cậy: <strong>Cao</strong></p>
+          <p class="mt-8"><strong>Hành động đề xuất:</strong> Đối soát vận đơn, yêu cầu J&amp;T nộp bảng kê nộp tiền (QT-03); gửi J&amp;T.</p>
+          <p class="mt-8"><strong>Người phụ trách:</strong> Kế toán viên demo — tài khoản Kế toán mặc định của MCH-018 (nhóm việc <span class="code">carrier_ops</span> · vai trò Kế toán).</p>
+          <p class="mt-8"><strong>Mức ưu tiên:</strong> Cao</p>
+          <p class="mt-8"><strong>Nháp gửi J&amp;T:</strong> yêu cầu đối soát vận đơn, mã vận đơn (Cần xác nhận), ngày giao (Cần xác nhận), số tiền đã thu 436.000đ, đề nghị bảng kê nộp tiền.</p>
+          <p class="mt-8"><strong>Bằng chứng:</strong> vận đơn, COD 436.000đ, phí 17.540đ.</p>
+        </div>
+
+        <div class="ai-panel-foot">
+          <span class="pill pill-purple">Trạng thái nháp: Nháp (chỉ lưu, không gửi)</span>
+          <button class="btn btn-secondary btn-sm" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 12a8 8 0 1 1-2.3-5.6"/>
+              <path d="M20 4v4h-4"/>
+            </svg>
+            <span>Tạo lại giải thích</span>
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 20h4l10-10-4-4L4 16v4Z"/>
+              <path d="m13 7 4 4"/>
+            </svg>
+            <span>Sửa nháp</span>
+          </button>
+        </div>
+        <p class="ai-panel-note">AI L1 tự chạy khi hồ sơ mở hoặc khi dữ liệu nguồn đơn đổi; "Tạo lại giải thích" chỉ sinh lại nội dung AI, không đổi mã nguyên nhân, không đổi số liệu luật, không tự gửi. Sửa nháp là tùy chọn của người có Q2 trước khi duyệt; nháp khớp kiểm lại chuyển thẳng "Chờ duyệt cấp 1".</p>
+
+        <div class="ai-panel-foot">
+          <button class="btn btn-primary btn-sm btn-disabled" type="button" title="Cần quyền Q3 đúng vai trò cấp theo C3 (hồ sơ 1 cấp: Quản lý)" aria-disabled="true">Duyệt</button>
+          <button class="btn btn-danger btn-sm btn-disabled" type="button" title="Cần quyền Q3 đúng vai trò cấp theo C3 (hồ sơ 1 cấp: Quản lý)" aria-disabled="true">Từ chối</button>
+          <span class="topbar-divider" aria-hidden="true"></span>
+          <button class="btn btn-primary btn-sm btn-disabled" type="button" title="Chỉ người duyệt cấp cuối khi hồ sơ Đã duyệt" aria-disabled="true">Gửi</button>
+          <span class="xsmall muted">Gửi là thao tác riêng của người duyệt cấp cuối, chỉ hiện khi hồ sơ "Đã duyệt"; hệ thống chuẩn bị gói gửi, không tự gửi.</span>
+        </div>
+      </section>
 
       <!-- Khối tiền -->
       <section class="card" aria-label="Khối tiền">
@@ -373,45 +443,6 @@
           <dt>Đường duyệt</dt>
           <dd>1 cấp · cấp 1 Quản lý (dưới 1.000.000đ, không sửa sổ)</dd>
         </dl>
-      </section>
-
-      <!-- Khung AI L1 -->
-      <section class="ai-panel" aria-label="Khung AI L1">
-        <div class="ai-panel-head">
-          <span class="ai-panel-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/>
-              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>
-            </svg>
-          </span>
-          <span class="ai-panel-title">Khung AI (L1) — Giải thích và soạn nháp</span>
-          <span class="ai-tag">Do AI soạn, cần người duyệt</span>
-        </div>
-
-        <div class="ai-panel-body">
-          <p><strong>Giải thích:</strong> J&amp;T đang giữ 418.460đ tiền COD sau phí 17.540đ; quá hạn từ 16/09/2026; sao kê mới ghi 300.000đ, còn thiếu 118.460đ.</p>
-          <p class="mt-8"><strong>Nháp gửi J&amp;T:</strong> yêu cầu đối soát vận đơn, mã vận đơn (Cần xác nhận), ngày giao (Cần xác nhận), số tiền đã thu 436.000đ, đề nghị bảng kê nộp tiền.</p>
-          <p class="mt-8"><strong>Bằng chứng:</strong> vận đơn, COD 436.000đ, phí 17.540đ · <strong>Độ tin cậy:</strong> Cao</p>
-        </div>
-
-        <div class="ai-panel-foot">
-          <span class="pill pill-purple">Trạng thái nháp: Nháp (chỉ lưu, không gửi)</span>
-          <button class="btn btn-secondary btn-sm" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"/>
-              <path d="M12 16v-4"/>
-              <path d="M12 8h.01"/>
-            </svg>
-            <span>Giải thích</span>
-          </button>
-          <button class="btn btn-primary btn-sm" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 20h4l10-10-4-4L4 16v4Z"/>
-              <path d="m13 7 4 4"/>
-            </svg>
-            <span>Soạn nháp</span>
-          </button>
-        </div>
       </section>
 
       <!-- Hãng đã phản hồi -->
@@ -542,6 +573,66 @@
         <div class="row mt-12">
           <button class="btn btn-primary btn-disabled" type="button" title="Cần quyền Q4" aria-disabled="true">Xác nhận đóng</button>
         </div>
+      </section>
+
+      <!-- Khối 5 – Lịch sử và nhật ký -->
+      <section class="card" aria-label="Lịch sử và nhật ký">
+        <div class="card-head">
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7.5V12l3 2"/>
+            </svg>
+            <span>Lịch sử và nhật ký</span>
+          </h2>
+          <span class="pill pill-blue">Đang theo dõi</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Thời điểm</th>
+                <th>Người thao tác</th>
+                <th>Trạng thái / sự kiện</th>
+                <th>Lý do / ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="nowrap">02/12/2026</td>
+                <td>Hệ thống (AI L1)</td>
+                <td>Phát hiện · AI L1 tự chạy khi hồ sơ mở</td>
+                <td class="muted">Sinh kết luận, nguyên nhân dễ hiểu, hành động đề xuất và nháp; không đổi mã nguyên nhân, không đổi số liệu luật</td>
+              </tr>
+              <tr>
+                <td class="nowrap">02/12/2026</td>
+                <td>Hệ thống (C5)</td>
+                <td>Gán người phụ trách: Kế toán viên demo</td>
+                <td class="muted">Tài khoản Kế toán mặc định của MCH-018 theo C5</td>
+              </tr>
+              <tr>
+                <td class="nowrap">02/12/2026</td>
+                <td>Quản lý</td>
+                <td>Chờ duyệt cấp 1 → Đã duyệt</td>
+                <td class="muted">Hồ sơ 1 cấp: người có Q3 theo C3 duyệt (ORD-00047: Quản lý)</td>
+              </tr>
+              <tr>
+                <td class="nowrap">02/12/2026</td>
+                <td>Quản lý</td>
+                <td>Đã duyệt → Đã gửi → Đang theo dõi</td>
+                <td class="muted">Người duyệt cấp cuối gửi yêu cầu J&amp;T; hệ thống chuẩn bị gói gửi, không tự gửi; nhật ký ghi tên người gửi</td>
+              </tr>
+              <tr>
+                <td class="nowrap">—</td>
+                <td>—</td>
+                <td>Chưa có lần sửa nháp</td>
+                <td class="muted">Sửa nháp là tùy chọn của người có Q2 trước khi duyệt; mỗi lần sửa qua kiểm lại</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note mt-8">Lịch sử trạng thái: Phát hiện → Chờ duyệt cấp 1 → Đã duyệt → Đã gửi → Đang theo dõi. Giờ cụ thể: — (cần xác nhận bộ dữ liệu demo)</p>
       </section>
 
     </main>

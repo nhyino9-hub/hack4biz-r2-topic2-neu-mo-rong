@@ -193,14 +193,14 @@ Ký hiệu: "dòng" là một bản ghi dữ liệu trong tệp, không tính d�
 
 ### R-M1-14 — Nhãn mốc dữ liệu và ngày đánh giá
 
-- Nội dung: Mỗi lần nạp lưu `evaluated_date` là ngày đánh giá của dữ liệu: dùng P-01 (02/12/2026) cho chế độ chuẩn. Dữ liệu và kết quả của chế độ mô phỏng (F-12, M2) lưu tách biệt, không ghi đè dữ liệu chế độ chuẩn. Trong chế độ mô phỏng, thao tác nạp dữ liệu bị vô hiệu; API trả 409 `INVALID_STATE`. M1 không tự đổi ngày đánh giá và không chạy đối soát.
+- Nội dung: Mỗi lần nạp lưu `evaluated_date` là ngày đánh giá của dữ liệu: dùng P-01 (02/12/2026) cho chế độ chuẩn. Dữ liệu và kết quả của chế độ mô phỏng (F-12, M2) lưu tách biệt, không ghi đè dữ liệu chế độ chuẩn. Trong chế độ mô phỏng, thao tác nạp dữ liệu bị vô hiệu; API trả 409 `STATE_CONFLICT`. M1 không tự đổi ngày đánh giá và không chạy đối soát.
 - Công thức/điều kiện: `evaluated_date(lần nạp) = P-01` ở chế độ chuẩn. Nạp bổ sung cho cùng ngày đánh giá không tạo phiên bản dữ liệu mới nếu chỉ thêm bản ghi chưa có.
 - Tham số/bảng: P-01, bảng C6.
 - BR: BR-28; BR-10 (phạm vi mốc T2, T3).
 
 ### R-M1-15 — Quyền nạp và phạm vi cửa hàng
 
-- Nội dung: Chỉ tài khoản có quyền Q2 được nạp dữ liệu (UC-01). Q1 xem lịch sử nạp ở chế độ chỉ đọc (D-07). Backend kiểm quyền ở mọi API ghi; thiếu Q2 trả lỗi 403 `PERMISSION_DENIED` (`details.required = "Q2"`) và ghi nhật ký lần bị chặn. Vai trò RM và Tuân thủ không nạp dữ liệu. Phạm vi cửa hàng lấy từ phiên đăng nhập; API không nhận `merchant_id` từ client; dòng mang mã cửa hàng khác mã cửa hàng của phiên là lỗi `E_SCOPE`.
+- Nội dung: Chỉ tài khoản có quyền Q2 được nạp dữ liệu (UC-01). Q1 xem lịch sử nạp ở chế độ chỉ đọc (D-07). Backend kiểm quyền ở mọi API ghi; thiếu Q2 trả lỗi 403 `ROLE_FORBIDDEN` (`details.required = "Q2"`) và ghi nhật ký lần bị chặn. Vai trò RM và Tuân thủ không nạp dữ liệu. Phạm vi cửa hàng lấy từ phiên đăng nhập; API không nhận `merchant_id` từ client; dòng mang mã cửa hàng khác mã cửa hàng của phiên là lỗi `E_SCOPE`.
 - Công thức/điều kiện: `Q2 ∈ quyền(tài khoản)`; `merchant_id(dòng) = merchant_id(phiên)`.
 - Tham số/bảng: C1, C2.
 - BR: BR-28, BR-33.
@@ -230,14 +230,14 @@ Ký hiệu: "dòng" là một bản ghi dữ liệu trong tệp, không tính d�
 ### R-M1-19 — Tệp mẫu CSV
 
 - Nội dung: Hệ thống cung cấp một tệp mẫu cho mỗi bảng trong 18 bảng tại R-M1-07. Tệp mẫu gồm đúng dòng tiêu đề theo `docs/data-dictionary.md`, không có dòng dữ liệu. Tệp mẫu là hợp đồng định dạng duy nhất của M1 trong Vòng 2.
-- Công thức/điều kiện: Tải theo `table_code`; `table_code` không thuộc danh mục trả 400 `VALIDATION_ERROR` (`details.reason = "TABLE_UNSUPPORTED"`).
+- Công thức/điều kiện: Tải theo `table_code`; `table_code` không thuộc danh mục trả 422 `VALIDATION_ERROR` (`details.reason = "TABLE_UNSUPPORTED"`).
 - Tham số/bảng: Không.
 - BR: BR-28.
 
 ### R-M1-20 — Không sửa, không xóa dữ liệu đã nạp
 
 - Nội dung: Không có API sửa hoặc xóa bản ghi trong bảng đích. Sửa dữ liệu sai bằng cách nạp tệp mới có khóa tự nhiên mới, sau khi đã đối soát; bản ghi cũ giữ làm bằng chứng. Không có dữ liệu nào bị ghi đè, kể cả bảng tham chiếu.
-- Công thức/điều kiện: Mọi thao tác ghi là thêm bản ghi; không có phương thức PUT, PATCH, DELETE trên `/api/v1/imports`.
+- Công thức/điều kiện: Mọi thao tác ghi là thêm bản ghi; không có phương thức PUT, PATCH, DELETE trên `/api/merchants/{merchant_id}/imports`.
 - Tham số/bảng: Không.
 - BR: BR-28; BRD 9.1.
 
@@ -326,12 +326,12 @@ Cần xác nhận: tên và tập mã trạng thái lần nạp — Backend.
 | 20 | Ô chứa dấu phẩy trong ngoặc kép | Theo RFC 4180 | Hợp lệ | – |
 | 21 | BOM UTF-8 đầu tệp | Byte BOM trước tiêu đề | Bỏ qua BOM, đọc tiêu đề bình thường | Hợp lệ |
 | 22 | Trùng khóa bảng tổ hợp | Hai dòng `gl_journal` cùng `journal_id`, `line_no` | Theo R-M1-08 | `E_DUP_FILE` |
-| 23 | Không có quyền Q2 | Tài khoản chỉ có Q1 | HTTP 403, ghi nhật ký | `PERMISSION_DENIED` (`details.required = "Q2"`) |
+| 23 | Không có quyền Q2 | Tài khoản chỉ có Q1 | HTTP 403, ghi nhật ký | `ROLE_FORBIDDEN` (`details.required = "Q2"`) |
 | 24 | Tệp nạp cho bảng không thuộc danh mục | `table_code = invoices` | HTTP 400 | `VALIDATION_ERROR` (`details.reason = "TABLE_UNSUPPORTED"`) |
 | 25 | Lệch tổng dòng hàng | Tổng `line_amount_vnd` khác `gmv_vnd` | Cảnh báo, dữ liệu vẫn nạp | `W_ORDER_TOTAL_MISMATCH` |
 | 26 | Sổ cái không cân đối | Tổng Nợ khác tổng Có theo `journal_id` | Cảnh báo, dữ liệu vẫn nạp | `W_GL_UNBALANCED` |
 | 27 | Lệch tổng quyết toán | Tổng dòng khác `gross_credit_vnd`/`gross_debit_vnd`/`net_vnd` | Cảnh báo, dữ liệu vẫn nạp | `W_SETTLEMENT_TOTAL_MISMATCH` |
-| 28 | Nạp trong chế độ mô phỏng | Thanh trên chung chọn mốc mô phỏng T3 04/12/2026 (F-12, M2) | Vô hiệu thao tác nạp, không tạo lần nạp, HTTP 409 | `INVALID_STATE` |
+| 28 | Nạp trong chế độ mô phỏng | Thanh trên chung chọn mốc mô phỏng T3 04/12/2026 (F-12, M2) | Vô hiệu thao tác nạp, không tạo lần nạp, HTTP 409 | `STATE_CONFLICT` |
 
 Cần xác nhận: nội dung cụ thể của 3 dòng lỗi cố ý trong tệp kiểm thử (đề bài mục 6.1) — Ban tổ chức và BA.
 

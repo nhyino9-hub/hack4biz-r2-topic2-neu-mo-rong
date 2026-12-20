@@ -20,7 +20,7 @@ Chép nguyên văn từ BRD v1.1.
 
 | Mục | Nội dung |
 |---|---|
-| Nội dung | Mọi số liệu chấm kênh lọc theo cửa hàng của phiên. API đọc lấy phạm vi cửa hàng từ phiên; API ghi không nhận `merchant_id` từ client. Số tiền là số nguyên VND; ngày theo ISO 8601 giờ Việt Nam. Ngày đánh giá mặc định là P-01, hiển thị dạng ngày 02/12/2026. Bộ chọn ngày đánh giá và nhãn "Mô phỏng" nằm ở thanh trên chung (F-12, M2), áp dụng cho mọi màn hình đọc kết quả đối soát; SC-5 không có ô chọn mô phỏng riêng. Chế độ mô phỏng dùng mốc khác và không ghi đè chế độ chuẩn; trong chế độ mô phỏng mọi thao tác ghi bị vô hiệu, API trả `INVALID_STATE`. |
+| Nội dung | Mọi số liệu chấm kênh lọc theo cửa hàng của phiên. API đọc lấy phạm vi cửa hàng từ phiên; API ghi không nhận `merchant_id` từ client. Số tiền là số nguyên VND; ngày theo ISO 8601 giờ Việt Nam. Ngày đánh giá mặc định là P-01, hiển thị dạng ngày 02/12/2026. Bộ chọn ngày đánh giá và nhãn "Mô phỏng" nằm ở thanh trên chung (F-12, M2), áp dụng cho mọi màn hình đọc kết quả đối soát; SC-5 không có ô chọn mô phỏng riêng. Chế độ mô phỏng dùng mốc khác và không ghi đè chế độ chuẩn; trong chế độ mô phỏng mọi thao tác ghi bị vô hiệu, API trả `STATE_CONFLICT`. |
 | Công thức / Điều kiện | `merchant_id = phạm vi phiên`; `ngày đánh giá = P-01` khi không truyền tham số; nhãn "Mô phỏng" trên thanh trên chung khi ngày đánh giá khác P-01 hoặc khi chạy F-12. |
 | Tham số / Bảng | P-01; C2 |
 | BR | BR-23, BR-33 |
@@ -179,7 +179,7 @@ Biểu phí P-11 (hiệu lực 01/08/2026, chưa VAT):
 | Mục | Nội dung |
 |---|---|
 | Nội dung | Bản tóm tắt có xem trước. Chỉ gửi khi cửa hàng đang bật đồng ý đúng mục đích "chia sẻ với VPBank". Gửi mô phỏng và ghi nhật ký. Người có Q5 thực hiện gửi theo UC-12; người có Q1 xem trước. Thao tác nằm tại SC-6 (module N); SC-5 và SC-10 chỉ có liên kết sang SC-6. |
-| Công thức / Điều kiện | Nội dung có: mã cửa hàng, kỳ, số tiền, CS1–CS5, xếp hạng kèm lý do, tóm tắt AI (L2, M5). Nội dung không có: dữ liệu cá nhân người mua, giao dịch chi tiết, điểm tín dụng, đề xuất số tiền vay. Điều kiện gửi: `đồng ý mục đích "chia sẻ với VPBank" = bật` AND `người gọi có Q5` AND `đã xem trước`; thiếu điều kiện thì chặn: thiếu Q5 trả 403 `PERMISSION_DENIED` (`details.required = "Q5"`); đồng ý đang tắt trả 403 `CONSENT_REQUIRED`. Cần xác nhận: tập trường "số tiền" cụ thể trong bản tóm tắt (BA). |
+| Công thức / Điều kiện | Nội dung có: mã cửa hàng, kỳ, số tiền, CS1–CS5, xếp hạng kèm lý do, tóm tắt AI (L2, M5). Nội dung không có: dữ liệu cá nhân người mua, giao dịch chi tiết, điểm tín dụng, đề xuất số tiền vay. Điều kiện gửi: `đồng ý mục đích "chia sẻ với VPBank" = bật` AND `người gọi có Q5` AND `đã xem trước`; thiếu điều kiện thì chặn: thiếu Q5 trả 403 `ROLE_FORBIDDEN` (`details.required = "Q5"`); đồng ý đang tắt trả 403 `CONSENT_REQUIRED`. Cần xác nhận: tập trường "số tiền" cụ thể trong bản tóm tắt (BA). |
 | Tham số / Bảng | C2; C6; C5 |
 | BR | BR-13, BR-12 |
 
@@ -188,7 +188,7 @@ Biểu phí P-11 (hiệu lực 01/08/2026, chưa VAT):
 | Mục | Nội dung |
 |---|---|
 | Nội dung | RM chỉ thấy cửa hàng được phân công và đang bật đồng ý mục đích "chia sẻ với VPBank". RM xem SC-1, SC-5, SC-10 ở chế độ chỉ xem; không thấy dữ liệu người mua, giao dịch chi tiết; không có nút thao tác ghi. Không có màn hình riêng cho RM. |
-| Công thức / Điều kiện | `RM thấy cửa hàng` ⇔ `cửa hàng được phân công` AND `đồng ý "chia sẻ với VPBank" = bật`. Thu hồi đồng ý thì cửa hàng rời phạm vi ngay; Backend từ chối mọi yêu cầu dữ liệu của cửa hàng đó với RM. Tài khoản RM gọi API ghi nhận lỗi 403 `PERMISSION_DENIED`. |
+| Công thức / Điều kiện | `RM thấy cửa hàng` ⇔ `cửa hàng được phân công` AND `đồng ý "chia sẻ với VPBank" = bật`. Thu hồi đồng ý thì cửa hàng rời phạm vi ngay; Backend từ chối mọi yêu cầu dữ liệu của cửa hàng đó với RM. Tài khoản RM gọi API ghi nhận lỗi 403 `ROLE_FORBIDDEN`. |
 | Tham số / Bảng | C2; C1 |
 | BR | BR-26, BR-33 |
 
@@ -279,16 +279,16 @@ Biểu phí P-11 (hiệu lực 01/08/2026, chưa VAT):
 | `MARKETPLACE_NO_REPLACEMENT` | Dòng tiền sàn, khuyến nghị giữ kênh sàn | Vẫn hiện EcomPay là dịch vụ VPBank gần nhất (thanh toán trực tuyến cho kênh web hoặc mạng xã hội của chính cửa hàng), so với lựa chọn hàng đầu là sàn; nêu điều kiện EcomPay tốt hơn (cửa hàng có lượng đơn tự bán ngoài sàn; phí EcomPay thấp hơn tổng hoa hồng và phí sàn trên đơn đó); ghi giới hạn EcomPay không thay vai trò kéo khách của sàn; phí và thời gian tiền về chưa công bố ghi "Cần VPBank xác nhận" | BR-24 |
 | `ORDER_ACTION_NOT_ELIGIBLE` | Hành động cấp đơn (khiếu nại, hoàn tiền, chỉnh sổ) | Không hiện phương án VPBank | BR-24 |
 | `CONSENT_REQUIRED` | Gửi bản tóm tắt F-14 khi đồng ý mục đích "chia sẻ với VPBank" đang tắt | Chặn gửi, trả lỗi 403 `CONSENT_REQUIRED`, ghi nhật ký | BR-13 |
-| `SENDER_NOT_Q5` | Tài khoản không có Q5 gọi gửi bản tóm tắt | Trả lỗi 403 `PERMISSION_DENIED`, `details.required = "Q5"` | BR-13, BR-33 |
-| `RM_NOT_ASSIGNED` | RM mở cửa hàng không được phân công hoặc đã thu hồi đồng ý | Trả lỗi 403 `CROSS_TENANT_DENIED` khi chưa phân công hoặc 403 `CONSENT_REQUIRED` khi đồng ý đã tắt; cửa hàng rời danh sách chọn ngay | BR-26 |
-| `RM_WRITE_ATTEMPT` | Tài khoản RM gọi API ghi | Trả lỗi 403 `PERMISSION_DENIED`; ghi nhật ký | BR-26, BR-33 |
+| `SENDER_NOT_Q5` | Tài khoản không có Q5 gọi gửi bản tóm tắt | Trả lỗi 403 `ROLE_FORBIDDEN`, `details.required = "Q5"` | BR-13, BR-33 |
+| `RM_NOT_ASSIGNED` | RM mở cửa hàng không được phân công hoặc đã thu hồi đồng ý | Trả lỗi 404 `NOT_FOUND` khi chưa phân công hoặc 403 `CONSENT_REQUIRED` khi đồng ý đã tắt; cửa hàng rời danh sách chọn ngay | BR-26 |
+| `RM_WRITE_ATTEMPT` | Tài khoản RM gọi API ghi | Trả lỗi 403 `ROLE_FORBIDDEN`; ghi nhật ký | BR-26, BR-33 |
 | `AI_UNAVAILABLE` | AI L3 không phản hồi hoặc quá thời gian | Trả 503 `AI_UNAVAILABLE` ở API AI; màn hình vẫn hiện số liệu và kết luận của bộ luật | BR-25 |
 | `AI_OUTPUT_MISMATCH` | Số tiền, ngày, mã trong đầu ra AI lệch kết quả bộ luật | Chặn nội dung AI, hiện số liệu luật, ghi nhật ký; API trả 422 `BUSINESS_RULE_VIOLATION` | BR-25 |
 | `AI_NO_SOURCE` | Câu hỏi hoặc tiêu chí không có tài liệu VPBank còn hiệu lực | Trả lời "chưa có thông tin", không suy đoán | BR-25 |
 | `AI_FEE_INVENTED` | Đầu ra AI chứa mức phí không có trong P-11 hoặc tài liệu | Chặn câu trả lời; chỉ dùng phí Backend | BR-25 |
 | `NO_DATA_PERIOD` | Kỳ chọn không có dữ liệu kênh | Trả danh sách rỗng, hiển thị trạng thái rỗng; không bịa số | BR-23 |
 | `CONFIG_BELOW_FLOOR` | Cấu hình C3–C6 nới lỏng hơn mức sàn | Bị từ chối khi lưu tại SC-13 (module N), trả 422 `BUSINESS_RULE_VIOLATION` kèm lý do | BR-31, BR-34 |
-| `CLIENT_MERCHANT_ID` | Client gửi `merchant_id` khác phạm vi phiên cho API ghi | Bỏ qua giá trị client; từ chối 403 `CROSS_TENANT_DENIED` nếu cố truy cập cửa hàng khác | BR-33 |
+| `CLIENT_MERCHANT_ID` | Client gửi `merchant_id` khác phạm vi phiên cho API ghi | Bỏ qua giá trị client; từ chối 404 `NOT_FOUND` nếu cố truy cập cửa hàng khác | BR-33 |
 
 ## 6. Giới hạn MVP
 

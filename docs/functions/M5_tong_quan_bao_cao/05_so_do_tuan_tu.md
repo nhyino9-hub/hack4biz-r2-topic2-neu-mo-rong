@@ -14,7 +14,7 @@ sequenceDiagram
     participant Rules as Bộ luật
     participant DB as Dữ liệu
     U->>UI: Mở SC-1
-    UI->>BE: GET /api/v1/dashboard?as_of=02/12/2026
+    UI->>BE: GET /api/merchants/{merchant_id}/dashboard?as_of=02/12/2026
     BE->>Rules: Kiểm Q1 và phạm vi cửa hàng từ phiên
     alt Thiếu Q1 hoặc ngoài phạm vi
         BE-->>UI: 403 error.insufficient_permission
@@ -44,7 +44,7 @@ sequenceDiagram
     participant DB as Dữ liệu
     participant AI as AI
     U->>UI: Chọn kỳ, mở SC-9
-    UI->>BE: GET /api/v1/reports?from=01/12/2026&to=02/12/2026
+    UI->>BE: GET /api/merchants/{merchant_id}/reports?from=01/12/2026&to=02/12/2026
     BE->>Rules: Kiểm Q1, kiểm kỳ
     alt Thiếu Q1 hoặc kỳ sai
         BE-->>UI: 403 hoặc 400
@@ -55,7 +55,7 @@ sequenceDiagram
         Rules->>Rules: Kiểm tổng báo cáo khớp màn tổng quan cùng kỳ
         BE-->>UI: 200 report
         UI-->>U: Hiển thị ba khối số liệu
-        UI->>BE: POST /api/v1/ai/summarize (type=report, period)
+        UI->>BE: POST /api/merchants/{merchant_id}/summaries (type=report, period)
         BE->>Rules: Gửi chỉ số đã tính và dữ liệu đã che
         Rules->>AI: Yêu cầu tóm tắt 3 ý
         alt AI không phản hồi
@@ -89,7 +89,7 @@ sequenceDiagram
     participant AI as AI
     actor RM as Người Q5 hoặc RM
     U->>UI: Mở SC-10
-    UI->>BE: GET /api/v1/cashflow-health
+    UI->>BE: GET /api/merchants/{merchant_id}/cashflow-health
     BE->>Rules: Kiểm Q1 hoặc RM đang bật đồng ý
     alt Không đủ quyền hoặc RM chưa đồng ý
         BE-->>UI: 403
@@ -100,7 +100,7 @@ sequenceDiagram
         Rules->>Rules: Tính CS1 đến CS5, xếp hạng theo P-10 kèm lý do
         BE-->>UI: 200 health
         UI-->>U: Hiển thị CS1 đến CS5, nhóm thiếu dữ liệu ghi Chưa đủ dữ liệu
-        UI->>BE: POST /api/v1/ai/summarize (type=cashflow_health)
+        UI->>BE: POST /api/merchants/{merchant_id}/summaries (type=cashflow_health)
         BE->>Rules: Chỉ số đã tính, dữ liệu đã che
         Rules->>AI: Yêu cầu tóm tắt 3 ý
         alt AI không phản hồi
@@ -127,7 +127,7 @@ sequenceDiagram
     participant DB as Dữ liệu
     actor HS as Hệ thống giả lập
     U->>UI: Mở SC-11, chọn ngày hoặc tuần
-    UI->>BE: GET /api/v1/payout-calendar?from=01/12/2026&to=07/12/2026
+    UI->>BE: GET /api/merchants/{merchant_id}/payout-calendar?from=01/12/2026&to=07/12/2026
     BE->>Rules: Kiểm Q1, phạm vi cửa hàng, dải ngày
     alt Thiếu Q1 hoặc dải ngày sai
         BE-->>UI: 403 hoặc 400

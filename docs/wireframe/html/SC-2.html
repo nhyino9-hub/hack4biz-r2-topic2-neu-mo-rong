@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Danh sách đơn lệch · DOSANA</title>
+  <title>Việc cần xử lý · DOSANA</title>
   <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
@@ -31,6 +31,24 @@
       </div>
 
       <div class="topbar-right">
+        <button class="selector selector-bell" type="button" aria-label="Cảnh báo chưa xem: 1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+          </svg>
+          <span class="bell-count">1</span>
+        </button>
+
+        <button class="btn btn-primary topbar-run" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.3-5.6"/>
+            <path d="M20 4v4h-4"/>
+          </svg>
+          <span>Chạy hằng ngày</span>
+        </button>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
         <button class="selector" type="button" aria-label="Chọn ngày đánh giá">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
@@ -93,7 +111,7 @@
           <path d="M12 10v4"/>
           <path d="M12 17h.01"/>
         </svg>
-        <span>Đơn lệch</span>
+        <span>Việc cần xử lý</span>
       </a>
 
       <a class="nav-item" href="SC-4.html">
@@ -196,7 +214,7 @@
 
       <div class="page-head">
         <div>
-          <h1 class="page-title">Danh sách đơn lệch</h1>
+          <h1 class="page-title">Việc cần xử lý</h1>
           <p class="page-sub">Cửa hàng <strong>MCH-018</strong> · Ngày đánh giá <strong>02/12/2026</strong> · Chế độ <strong>Chuẩn</strong></p>
         </div>
         <div class="page-actions">
@@ -204,7 +222,43 @@
         </div>
       </div>
 
-      <section class="card" aria-label="Danh sách đơn lệch">
+      <!-- Khối cảnh báo (F-28) -->
+      <section class="card" aria-label="Khối cảnh báo">
+        <div class="card-head">
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+            </svg>
+            <span>Cảnh báo</span>
+          </h2>
+          <span class="badge">1 chưa xem</span>
+        </div>
+
+        <div class="stack">
+          <div class="alert alert-warn" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3.5 21.5 20h-19L12 3.5Z"/>
+              <path d="M12 10v4"/>
+              <path d="M12 17h.01"/>
+            </svg>
+            <div>
+              <span class="alert-title">AL-02 · Mức Trung bình · <a class="link link-mono" href="SC-3.html">ORD-00047</a> quá hạn từ 16/09/2026, chậm về 418.460đ</span>
+              <span class="small">J&amp;T chưa nộp đủ tiền COD; ngày dự kiến 14/09/2026, hạn 15/09/2026; đã về theo sao kê 300.000đ, còn thiếu 118.460đ. Hồ sơ đã mở, AI đề xuất yêu cầu J&amp;T nộp bảng kê.</span>
+              <span class="row mt-8">
+                <span class="pill pill-gray">Mới</span>
+                <span class="xsmall muted">Chưa xem</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <p class="note mt-12"><a class="link link-mono" href="SC-3b.html">ORD-02186</a> (<span class="code">IN_TRANSIT</span>, 120.990đ, hạn 03/12/2026) còn trong hạn tại ngày đánh giá 02/12/2026 nên không có cảnh báo; tại ngày mô phỏng 04/12/2026 đơn này chuyển quá hạn và sinh AL-02 (AC-28-02, AC-28-03).</p>
+
+        <p class="note mt-12">Cảnh báo của F-28 (AL-00 đến AL-04), mới nhất trước; cảnh báo mới hiển thị trên chuông cảnh báo ở thanh trên chung.</p>
+      </section>
+
+      <section class="card" aria-label="Danh sách ngoại lệ cần xử lý">
         <div class="card-head">
           <h2 class="card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -212,12 +266,12 @@
               <path d="M12 10v4"/>
               <path d="M12 17h.01"/>
             </svg>
-            <span>Đơn lệch</span>
+            <span>Ngoại lệ cần xử lý</span>
           </h2>
           <span class="badge">2 đơn</span>
         </div>
 
-        <div class="toolbar mb-12" aria-label="Lọc danh sách đơn lệch">
+        <div class="toolbar mb-12" aria-label="Lọc danh sách ngoại lệ">
           <span class="toolbar-label">Lọc:</span>
 
           <span class="select-wrap">
@@ -293,6 +347,8 @@
                 <th>QT</th>
                 <th>Mã đơn</th>
                 <th>Nguyên nhân</th>
+                <th>Kết luận AI</th>
+                <th>Người phụ trách</th>
                 <th class="money">Số tiền</th>
                 <th>Hạn</th>
                 <th>Trạng thái đối soát</th>
@@ -304,6 +360,14 @@
                 <td><span class="code">QT-03</span></td>
                 <td><a class="link link-mono" href="SC-3.html">ORD-00047</a></td>
                 <td><span class="code">COD_NOT_REMITTED</span></td>
+                <td>
+                  <span>Đơn COD quá hạn từ 16/09/2026, cần gửi yêu cầu J&amp;T</span>
+                  <span class="sub-line">Do AI soạn, cần người duyệt</span>
+                </td>
+                <td>
+                  <span>Kế toán viên demo</span>
+                  <span class="sub-line">Nhóm việc <span class="code">carrier_ops</span> · Vai trò Kế toán</span>
+                </td>
                 <td class="money"><strong>418.460đ</strong></td>
                 <td class="nowrap">15/09/2026</td>
                 <td><span class="pill pill-red">Quá hạn</span></td>
@@ -313,6 +377,14 @@
                 <td><span class="code">QT-05</span></td>
                 <td><a class="link link-mono" href="SC-3b.html">ORD-02186</a></td>
                 <td><span class="code">IN_TRANSIT</span></td>
+                <td>
+                  <span>Khoản IN_TRANSIT còn trong hạn tại 02/12/2026, chưa tới hạn, không đòi</span>
+                  <span class="sub-line">Do AI soạn, cần người duyệt · không có thao tác khiếu nại</span>
+                </td>
+                <td>
+                  <span>Kế toán viên demo</span>
+                  <span class="sub-line">Nhóm việc <span class="code">carrier_ops</span> · Vai trò Kế toán</span>
+                </td>
                 <td class="money"><strong>120.990đ</strong></td>
                 <td class="nowrap">03/12/2026</td>
                 <td><span class="pill pill-green">Trong hạn – Chưa tới hạn, không đòi</span></td>
@@ -343,13 +415,6 @@
             </svg>
             <span>Xem chi tiết đơn</span>
           </a>
-          <button class="btn btn-secondary" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20 12a8 8 0 1 1-2.3-5.6"/>
-              <path d="M20 4v4h-4"/>
-            </svg>
-            <span>Chạy lại đối soát</span>
-          </button>
         </div>
       </section>
 
