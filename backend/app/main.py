@@ -10,6 +10,8 @@ from app.application.errors import (
     AiDraftLockedError,
     AiServiceTimeoutError,
     AiServiceUnavailableError,
+    AuthenticationError,
+    AuthorizationError,
     ResourceNotFoundError,
     StorageUnavailableError,
 )
@@ -23,6 +25,18 @@ VERSION = "0.2"
 def create_app(container: AppContainer | None = None) -> FastAPI:
     app = FastAPI(title=TITLE, version=VERSION)
     app.state.container = container
+
+    @app.exception_handler(AuthenticationError)
+    def _handle_authentication_error(
+        _request: Request, exc: AuthenticationError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+    @app.exception_handler(AuthorizationError)
+    def _handle_authorization_error(
+        _request: Request, exc: AuthorizationError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": str(exc)})
 
     @app.exception_handler(ResourceNotFoundError)
     def _handle_not_found(_request: Request, exc: ResourceNotFoundError) -> JSONResponse:

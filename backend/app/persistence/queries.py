@@ -7,6 +7,10 @@ from pathlib import Path
 
 from app.application.errors import StorageUnavailableError
 from app.domain.kpi import AGEING_BUCKETS, API_NON_REVENUE_KINDS
+from app.persistence.consent_store import (
+    VALID_CONSENT_PURPOSES,
+    summarize_consent_rows,
+)
 from app.pii import mask_text
 
 EVIDENCE_SOURCE = {
@@ -293,17 +297,40 @@ class ReadQueries:
         with closing(self._connect()) as connection:
             if not self._merchant_exists(connection, merchant_id):
                 return None
-            row = connection.execute(
+            rows = connection.execute(
                 "SELECT representative_name, purpose, status, at "
                 "FROM merchant_consents WHERE merchant_id = ? "
-                "ORDER BY at DESC LIMIT 1",
+                "ORDER BY rowid ASC",
                 (merchant_id,),
-            ).fetchone()
-        if row is None:
+            ).fetchall()
+        if not rows:
             return dict(PENDING_CONSENT)
+        latest = rows[-1]
+        summary = summarize_consent_rows(rows)
+        if summary["system_revoked"]:
+            return {
+                "representative_name": latest["representative_name"],
+                "purpose": latest["purpose"],
+                "status": "REVOKED",
+                "at": latest["at"],
+            }
+        active = [
+            p for p in VALID_CONSENT_PURPOSES if summary["purposes"].get(p, False)
+        ]
+        if active:
+            return {
+                "representative_name": latest["representative_name"],
+                "purpose": ", ".join(active),
+                "status": "GRANTED",
+                "at": latest["at"],
+            }
         return {
-            "representative_name": row["representative_name"],
-            "purpose": row["purpose"],
-            "status": row["status"],
-            "at": row["at"],
+            "representative_name": latest["representative_name"],
+            "purpose": (
+                latest["purpose"]
+                if str(latest["status"] or "").upper() == "PENDING"
+                else "Chưa bật mục đích đồng ý"
+            ),
+            "status": "PENDING",
+            "at": latest["at"],
         }

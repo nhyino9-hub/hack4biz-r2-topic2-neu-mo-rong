@@ -116,3 +116,52 @@ class MerchantConsent(BaseModel):
     purpose: str
     status: ConsentStatus
     at: str
+
+
+ActorRole = Literal["merchant_owner", "accountant", "rm_vpbank"]
+ConsentPurpose = Literal["data_processing", "ai_explanation", "vpbank_sharing"]
+
+
+class DemoLoginRequest(BaseModel):
+    profile: str = "merchant_owner"
+    display_name: str | None = None
+    merchant_ids: list[str] | None = None
+
+
+class GoogleLoginRequest(BaseModel):
+    id_token: str
+    profile: str = "merchant_owner"
+    merchant_ids: list[str] | None = None
+
+
+class SessionMeResponse(BaseModel):
+    sub: str
+    profile: str
+    actor_role: ActorRole
+    display_name: str
+    business_segment: str
+    auth_provider: Literal["demo", "google"]
+    authorized_merchant_ids: list[str]
+    issued_at: int
+    expires_at: int
+
+
+class SessionResponse(SessionMeResponse):
+    session_token: str
+
+
+class ConsentWriteRequest(BaseModel):
+    purpose: ConsentPurpose
+    granted: bool
+    representative_name: str = ""
+
+
+class ConsentWriteResponse(BaseModel):
+    merchant_id: str
+    consent_id: str
+    audit_id: str
+    purpose: ConsentPurpose
+    status: ConsentStatus
+    representative_name: str
+    at: str
+    purposes: dict[str, bool]

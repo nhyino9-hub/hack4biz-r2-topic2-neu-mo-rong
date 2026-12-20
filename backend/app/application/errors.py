@@ -19,6 +19,14 @@ class DatasetError(ApplicationError):
     """Raised when a source dataset cannot be loaded or fails blocking validation."""
 
 
+class AuthenticationError(ApplicationError):
+    """Raised when a session token or Google ID token is missing, forged, or expired (HTTP 401)."""
+
+
+class AuthorizationError(ApplicationError):
+    """Raised when an authenticated actor lacks permission for a role, action, or merchant (HTTP 403)."""
+
+
 class AiConsentDeniedError(ApplicationError):
     """Raised when AI consent gate denies access (HTTP 403)."""
 

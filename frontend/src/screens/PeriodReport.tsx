@@ -14,6 +14,7 @@ import {
 import { ApiError } from '@/application/errors'
 import { useConsentStorage, useRevenueRepository } from '@/di/context'
 import type {
+  ActorRole,
   Merchant,
   MerchantConsent,
   MerchantDashboard,
@@ -82,9 +83,11 @@ const PERIOD_OPTIONS: readonly {
 
 export function PeriodReport({
   merchant,
+  actorRole = 'merchant_owner',
   onOpenConsent,
 }: {
   merchant: Merchant
+  actorRole?: ActorRole
   onOpenConsent?: () => void
 }) {
   const revenueRepo = useRevenueRepository()
@@ -100,16 +103,27 @@ export function PeriodReport({
   const [retryCount, setRetryCount] = useState<number>(0)
   const [period, setPeriod] = useState<PeriodKey>('all')
 
-  const aiConsentOn =
-    !consentLoadFailed &&
-    consentStorage.resolve(merchant.merchant_id, apiConsent).ai_explanation
+  const isRm = actorRole === 'rm_vpbank'
+  const [rmConsentDenied, setRmConsentDenied] = useState<boolean>(false)
+  const resolvedConsent = consentLoadFailed
+    ? { data_processing: false, vpbank_sharing: false, ai_explanation: false }
+    : consentStorage.resolve(
+        merchant.merchant_id,
+        apiConsent,
+        revenueRepo.isLiveMode(),
+      )
+  const aiConsentOn = isRm
+    ? resolvedConsent.ai_explanation && resolvedConsent.vpbank_sharing
+    : resolvedConsent.ai_explanation
 
   useEffect(() => {
     const controller = new AbortController()
 
     Promise.allSettled([
       revenueRepo.getDashboard(merchant.merchant_id, controller.signal),
-      revenueRepo.getOrders(merchant.merchant_id, controller.signal),
+      isRm
+        ? Promise.resolve<OrderSummary[]>([])
+        : revenueRepo.getOrders(merchant.merchant_id, controller.signal),
       revenueRepo.getConsent(merchant.merchant_id, controller.signal),
     ])
       .then(([dashResult, ordersResult, consentResult]) => {
@@ -124,12 +138,33 @@ export function PeriodReport({
           setConsentLoadFailed(!(err instanceof ApiError && err.status === 404))
         }
 
+        const dashForbidden =
+          dashResult.status === 'rejected' &&
+          dashResult.reason instanceof ApiError &&
+          dashResult.reason.status === 403
+        if (isRm && dashForbidden) {
+          setDashboard(null)
+          setOrders([])
+          setRmConsentDenied(true)
+          setNotFound(false)
+          setError(null)
+          return
+        }
+        setRmConsentDenied(false)
+
+        const ordersForbidden =
+          ordersResult.status === 'rejected' &&
+          ordersResult.reason instanceof ApiError &&
+          ordersResult.reason.status === 403
+
         if (
           dashResult.status === 'fulfilled' &&
-          ordersResult.status === 'fulfilled'
+          (ordersResult.status === 'fulfilled' || ordersForbidden)
         ) {
           setDashboard(dashResult.value)
-          setOrders(ordersResult.value)
+          setOrders(
+            ordersResult.status === 'fulfilled' ? ordersResult.value : [],
+          )
           setNotFound(false)
           setError(null)
         } else {
@@ -162,7 +197,7 @@ export function PeriodReport({
       })
 
     return () => controller.abort()
-  }, [revenueRepo, merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, isRm, retryCount])
 
   useEffect(() => {
     return consentStorage.subscribe(merchant.merchant_id, () =>
@@ -179,6 +214,10 @@ export function PeriodReport({
   const totalOrders = channels.reduce((sum, ch) => sum + ch.orders, 0)
   const totalChannelOpenDiscrepancies = channels.reduce(
     (sum, ch) => sum + ch.open_discrepancies,
+    0,
+  )
+  const totalChannelOpenExposureVnd = channels.reduce(
+    (sum, ch) => sum + ch.open_exposure_vnd,
     0,
   )
   const matchedVnd = Math.round(
@@ -226,17 +265,25 @@ export function PeriodReport({
     : 0
 
   // Template-driven 3-point simulated AI summary built strictly from computed numbers
-  const summaryPoints: string[] = [
-    `Tổng quan kỳ (${periodLabel}): ghi nhận ${intFormatter.format(totalOrders)} đơn hàng với tổng phải nhận ${formatVnd(totalRevenueVnd)}; đã khớp ${formatVnd(matchedVnd)} (${percentFormatter.format(matchedRate)}), ${intFormatter.format(inTransitOrders.length)} đơn đang về trong hạn (${formatVnd(inTransitVnd)}, không phải tiền mất) và ${intFormatter.format(resolvedOrders.length)} đơn sai lệch đã xử lý (${intFormatter.format(approvedOrders.length)} đã duyệt, ${intFormatter.format(rejectedOrders.length)} từ chối).`,
-    openOrders.length === 0
-      ? 'Vấn đề còn tồn: không còn đơn sai lệch nào đang mở trong danh sách theo dõi.'
-      : `Vấn đề còn tồn: còn ${intFormatter.format(openOrders.length)} đơn sai lệch đang mở (tổng giá trị tuyệt đối ${formatVnd(totalOpenAbsVnd)}), trong đó có ${intFormatter.format(overpaidOpenOrders.length)} đơn thu thừa của khách (${formatVnd(overpaidOpenVnd)}) và ${intFormatter.format(underpaidOpenOrders.length)} đơn chưa nhận đủ (${formatVnd(underpaidOpenVnd)}). Nhóm nổi bật nhất: "${topOpenCause?.name ?? ''}" (${formatVnd(topOpenCause?.absExposureVnd ?? 0)}).`,
-    overpaidOpenOrders.length > 0
-      ? `Ưu tiên xử lý: ưu tiên #1 là hoàn trả ${formatVnd(overpaidOpenVnd)} tiền thu thừa cho khách (${intFormatter.format(overpaidOpenOrders.length)} đơn) theo quy trình phê duyệt; sau đó xử lý các khoản chưa nhận đủ và giữ nguyên theo dõi với ${intFormatter.format(inTransitOrders.length)} đơn đang về.`
-      : underpaidOpenOrders.length > 0
-        ? `Ưu tiên xử lý: tập trung rà soát bằng chứng nhóm "${topOpenCause?.name ?? ''}" (${formatVnd(topOpenCause?.absExposureVnd ?? 0)}) để trình duyệt theo cấp; không mở khiếu nại với các đơn đang trong hạn quyết toán (IN_TRANSIT).`
-        : 'Ưu tiên xử lý: tiếp tục theo dõi lịch tiền về cho các đơn đang trong hạn quyết toán (IN_TRANSIT) và lưu trữ báo cáo kỳ này.',
-  ]
+  const summaryPoints: string[] = isRm
+    ? [
+        `Tổng quan kỳ (${periodLabel}, góc nhìn tổng hợp RM): ghi nhận ${intFormatter.format(totalOrders)} đơn hàng với tổng phải nhận ${formatVnd(totalRevenueVnd)}; đã khớp ${formatVnd(matchedVnd)} (${percentFormatter.format(matchedRate)}).`,
+        totalChannelOpenDiscrepancies === 0
+          ? 'Vấn đề còn tồn (tổng hợp kênh): hiện ghi nhận 0 đơn sai lệch mở trên các kênh.'
+          : `Vấn đề còn tồn (tổng hợp kênh): hiện có ${intFormatter.format(totalChannelOpenDiscrepancies)} đơn sai lệch mở với sai lệch ròng ${formatVnd(totalChannelOpenExposureVnd)} (chi tiết từng đơn được ẩn theo quyền hạn RM).`,
+        'Phạm vi RM: chỉ xem báo cáo tổng hợp đã đối soát khi cửa hàng bật vpbank_sharing; mọi xử lý hoàn tiền/khiếu nại do chủ cửa hàng phê duyệt.',
+      ]
+    : [
+        `Tổng quan kỳ (${periodLabel}): ghi nhận ${intFormatter.format(totalOrders)} đơn hàng với tổng phải nhận ${formatVnd(totalRevenueVnd)}; đã khớp ${formatVnd(matchedVnd)} (${percentFormatter.format(matchedRate)}), ${intFormatter.format(inTransitOrders.length)} đơn đang về trong hạn (${formatVnd(inTransitVnd)}, không phải tiền mất) và ${intFormatter.format(resolvedOrders.length)} đơn sai lệch đã xử lý (${intFormatter.format(approvedOrders.length)} đã duyệt, ${intFormatter.format(rejectedOrders.length)} từ chối).`,
+        openOrders.length === 0
+          ? 'Vấn đề còn tồn: không còn đơn sai lệch nào đang mở trong danh sách theo dõi.'
+          : `Vấn đề còn tồn: còn ${intFormatter.format(openOrders.length)} đơn sai lệch đang mở (tổng giá trị tuyệt đối ${formatVnd(totalOpenAbsVnd)}), trong đó có ${intFormatter.format(overpaidOpenOrders.length)} đơn thu thừa của khách (${formatVnd(overpaidOpenVnd)}) và ${intFormatter.format(underpaidOpenOrders.length)} đơn chưa nhận đủ (${formatVnd(underpaidOpenVnd)}). Nhóm nổi bật nhất: "${topOpenCause?.name ?? ''}" (${formatVnd(topOpenCause?.absExposureVnd ?? 0)}).`,
+        overpaidOpenOrders.length > 0
+          ? `Ưu tiên xử lý: ưu tiên #1 là hoàn trả ${formatVnd(overpaidOpenVnd)} tiền thu thừa cho khách (${intFormatter.format(overpaidOpenOrders.length)} đơn) theo quy trình phê duyệt; sau đó xử lý các khoản chưa nhận đủ và giữ nguyên theo dõi với ${intFormatter.format(inTransitOrders.length)} đơn đang về.`
+          : underpaidOpenOrders.length > 0
+            ? `Ưu tiên xử lý: tập trung rà soát bằng chứng nhóm "${topOpenCause?.name ?? ''}" (${formatVnd(topOpenCause?.absExposureVnd ?? 0)}) để trình duyệt theo cấp; không mở khiếu nại với các đơn đang trong hạn quyết toán (IN_TRANSIT).`
+            : 'Ưu tiên xử lý: tiếp tục theo dõi lịch tiền về cho các đơn đang trong hạn quyết toán (IN_TRANSIT) và lưu trữ báo cáo kỳ này.',
+      ]
 
   const handleRetry = () => {
     setLoading(true)
@@ -354,7 +401,16 @@ export function PeriodReport({
         </Alert>
       )}
 
-      {!loading && !notFound && !error && (!dashboard || totalOrders === 0) && (
+      {!loading && !notFound && !error && isRm && (rmConsentDenied || !resolvedConsent.vpbank_sharing) && (
+        <Alert className="border-status-warning-fg/30 bg-status-warning-bg text-status-warning-fg">
+          <Lock className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="text-sm font-medium">
+            Chặn truy cập (Fail-closed): Cửa hàng {merchant.trade_name} chưa bật quyền chia sẻ dòng tiền VPBank (vpbank_sharing).
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {!loading && !notFound && !error && !(isRm && (rmConsentDenied || !resolvedConsent.vpbank_sharing)) && (!dashboard || totalOrders === 0) && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
             Cửa hàng này chưa có đơn hàng nào để lập báo cáo đối soát.
@@ -362,7 +418,7 @@ export function PeriodReport({
         </Card>
       )}
 
-      {!loading && !notFound && !error && dashboard && totalOrders > 0 && (
+      {!loading && !notFound && !error && !(isRm && (rmConsentDenied || !resolvedConsent.vpbank_sharing)) && dashboard && totalOrders > 0 && (
         <>
           {/* KPI Summary Grid */}
           <section
@@ -398,40 +454,80 @@ export function PeriodReport({
               </p>
             </article>
 
-            <article className={`${CARD_SURFACE} bg-[#fff8ef] p-4`}>
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#9a4a0c]">
-                <Clock className="size-4 text-[#c2620a]" aria-hidden="true" />
-                Đang về (trong hạn)
-              </div>
-              <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
-                {formatVnd(inTransitVnd)}
-              </p>
-              <p className="mt-1 text-xs text-[#6b7a74] tabular-nums">
-                {intFormatter.format(inTransitOrders.length)} đơn IN_TRANSIT ·
-                không phải tiền mất
-              </p>
-            </article>
+            {isRm ? (
+              <>
+                <article className={`${CARD_SURFACE} p-4`}>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink-secondary">
+                    <TriangleAlert
+                      className="size-4 text-status-warning-fg"
+                      aria-hidden="true"
+                    />
+                    Sai lệch mở (tổng hợp kênh)
+                  </div>
+                  <p className="mt-1.5 text-xl font-bold text-ink tabular-nums">
+                    {formatVnd(totalChannelOpenExposureVnd)}
+                  </p>
+                  <p className="mt-1 text-xs text-ink-muted tabular-nums">
+                    {intFormatter.format(totalChannelOpenDiscrepancies)} đơn lệch mở theo kênh
+                  </p>
+                </article>
 
-            <article className={`${CARD_SURFACE} p-4`}>
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#52635c]">
-                <CheckCircle2
-                  className="size-4 text-[#0e7a5a]"
-                  aria-hidden="true"
-                />
-                Đã xử lý (Duyệt / Từ chối)
-              </div>
-              <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
-                {intFormatter.format(resolvedOrders.length)} đơn
-              </p>
-              <p className="mt-1 text-xs text-[#6b7a74] tabular-nums">
-                {intFormatter.format(approvedOrders.length)} đã duyệt ·{' '}
-                {intFormatter.format(rejectedOrders.length)} từ chối (
-                {formatVnd(resolvedExposureVnd)})
-              </p>
-            </article>
+                <article className={`${CARD_SURFACE} p-4`}>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink-secondary">
+                    <FileText
+                      className="size-4 text-brand"
+                      aria-hidden="true"
+                    />
+                    Phạm vi RM
+                  </div>
+                  <p className="mt-1.5 text-base font-bold text-ink">
+                    Chỉ số tổng hợp
+                  </p>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Chi tiết cấp đơn &amp; phân tách thu thừa/đang về dành cho cửa hàng
+                  </p>
+                </article>
+              </>
+            ) : (
+              <>
+                <article className={`${CARD_SURFACE} bg-[#fff8ef] p-4`}>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#9a4a0c]">
+                    <Clock className="size-4 text-[#c2620a]" aria-hidden="true" />
+                    Đang về (trong hạn)
+                  </div>
+                  <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
+                    {formatVnd(inTransitVnd)}
+                  </p>
+                  <p className="mt-1 text-xs text-[#6b7a74] tabular-nums">
+                    {intFormatter.format(inTransitOrders.length)} đơn IN_TRANSIT ·
+                    không phải tiền mất
+                  </p>
+                </article>
+
+                <article className={`${CARD_SURFACE} p-4`}>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#52635c]">
+                    <CheckCircle2
+                      className="size-4 text-[#0e7a5a]"
+                      aria-hidden="true"
+                    />
+                    Đã xử lý (Duyệt / Từ chối)
+                  </div>
+                  <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
+                    {intFormatter.format(resolvedOrders.length)} đơn
+                  </p>
+                  <p className="mt-1 text-xs text-[#6b7a74] tabular-nums">
+                    {intFormatter.format(approvedOrders.length)} đã duyệt ·{' '}
+                    {intFormatter.format(rejectedOrders.length)} từ chối (
+                    {formatVnd(resolvedExposureVnd)})
+                  </p>
+                </article>
+              </>
+            )}
           </section>
 
-          {/* Open Exposure Split: Thu thừa vs Chưa nhận đủ */}
+          {/* Open Exposure Split: Thu thừa vs Chưa nhận đủ (non-RM order-level) */}
+          {!isRm && (
+            <>
           <section
             aria-label="Phân tách sai lệch còn tồn"
             className={`${CARD_SURFACE} space-y-3 p-4 sm:p-5`}
@@ -623,6 +719,8 @@ export function PeriodReport({
               </Table>
             )}
           </section>
+            </>
+          )}
 
           {/* Simulated AI 3-Point Summary + AiBanner */}
           <section

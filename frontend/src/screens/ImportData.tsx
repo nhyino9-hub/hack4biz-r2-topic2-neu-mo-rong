@@ -5,13 +5,16 @@ import {
   Copy,
   FileSpreadsheet,
   Info,
+  Lock,
+  ShieldCheck,
   Trash2,
   TriangleAlert,
   Upload,
 } from 'lucide-react'
 import { ApiError } from '@/application/errors'
-import { useRevenueRepository } from '@/di/context'
-import type { Merchant } from '@/domain/types'
+import { useConsentStorage, useRevenueRepository } from '@/di/context'
+import { t } from '@/domain/i18n'
+import type { Locale, Merchant, MerchantConsent } from '@/domain/types'
 import { parseCsvContent, type CsvCheckResult } from '@/domain/csvCheck'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -72,13 +75,31 @@ function formatFileSize(bytes: number): string {
   return `${bytes} B`
 }
 
-export function ImportData({ merchant }: { merchant: Merchant }) {
+export interface ImportDataProps {
+  merchant: Merchant
+  locale?: Locale
+  consentVersion?: number
+  onRequestDataConsent?: (onGranted?: () => void) => void
+}
+
+export function ImportData({
+  merchant,
+  locale = 'vi',
+  consentVersion = 0,
+  onRequestDataConsent,
+}: ImportDataProps) {
   const revenueRepo = useRevenueRepository()
+  const consentStorage = useConsentStorage()
   const [existingOrderCount, setExistingOrderCount] = useState<number | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState<number>(0)
+
+  const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
+  const [consentLoaded, setConsentLoaded] = useState<boolean>(false)
+  const [consentLoadFailed, setConsentLoadFailed] = useState<boolean>(false)
+  const [, setConsentTick] = useState<number>(0)
 
   const [fileKind, setFileKind] = useState<FileKind>('oms_orders')
   const [isDragging, setIsDragging] = useState<boolean>(false)
@@ -90,6 +111,43 @@ export function ImportData({ merchant }: { merchant: Merchant }) {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const fileReadSeqRef = useRef<number>(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    revenueRepo
+      .getConsent(merchant.merchant_id, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setApiConsent(data)
+        setConsentLoadFailed(false)
+        setConsentLoaded(true)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setApiConsent(null)
+        const isMissing = err instanceof ApiError && err.status === 404
+        setConsentLoadFailed(!isMissing)
+        setConsentLoaded(true)
+      })
+    return () => controller.abort()
+  }, [revenueRepo, merchant.merchant_id, consentVersion, retryCount])
+
+  useEffect(() => {
+    return consentStorage.subscribe(merchant.merchant_id, () =>
+      setConsentTick((n) => n + 1),
+    )
+  }, [consentStorage, merchant.merchant_id])
+
+  const resolvedConsent = consentStorage.resolve(
+    merchant.merchant_id,
+    apiConsent,
+    revenueRepo.isLiveMode(),
+  )
+  const dataConsentAllowed =
+    consentLoaded &&
+    !consentLoadFailed &&
+    apiConsent?.status !== 'REVOKED' &&
+    resolvedConsent.data_processing
 
   useEffect(() => {
     return () => {
@@ -199,6 +257,10 @@ export function ImportData({ merchant }: { merchant: Merchant }) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    if (!dataConsentAllowed) {
+      onRequestDataConsent?.(() => processFile(file))
+      return
+    }
     processFile(file)
   }
 
@@ -221,13 +283,27 @@ export function ImportData({ merchant }: { merchant: Merchant }) {
     setIsDragging(false)
     const file = e.dataTransfer.files?.[0]
     if (!file) return
+    if (!dataConsentAllowed) {
+      onRequestDataConsent?.(() => processFile(file))
+      return
+    }
     processFile(file)
+  }
+
+  const handleDropzoneActivate = () => {
+    if (!dataConsentAllowed) {
+      onRequestDataConsent?.(() => {
+        fileInputRef.current?.click()
+      })
+      return
+    }
+    fileInputRef.current?.click()
   }
 
   const handleDropzoneKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      fileInputRef.current?.click()
+      handleDropzoneActivate()
     }
   }
 
@@ -307,6 +383,33 @@ export function ImportData({ merchant }: { merchant: Merchant }) {
         </div>
       )}
 
+      {/* Purpose-Separated Consent Gate Banner (data_processing) */}
+      {consentLoaded && !dataConsentAllowed && (
+        <Alert className="border-status-warning-fg/30 bg-status-warning-bg text-status-warning-fg">
+          <Lock className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
+            <span>{t(locale, 'import.consentBanner')}</span>
+            {onRequestDataConsent && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => onRequestDataConsent()}
+                className="rounded-full border-surface-border bg-card text-ink hover:bg-surface-hover"
+              >
+                {t(locale, 'import.consentGrantBtn')}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {consentLoaded && dataConsentAllowed && (
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-status-success-bg px-3 py-1 text-xs font-semibold text-status-success-fg">
+          <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{t(locale, 'import.consentGrantedBadge')}</span>
+        </div>
+      )}
+
       {/* Upload & File Kind Card */}
       <section
         aria-label="Chọn và kiểm tra file CSV"
@@ -362,7 +465,7 @@ export function ImportData({ merchant }: { merchant: Merchant }) {
           role="button"
           tabIndex={0}
           aria-label="Kéo thả file CSV vào đây hoặc nhấn Enter để chọn file từ máy tính"
-          onClick={() => fileInputRef.current?.click()}
+          onClick={handleDropzoneActivate}
           onKeyDown={handleDropzoneKeyDown}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}

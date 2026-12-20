@@ -59,7 +59,7 @@ export class BrowserConsentStorage implements ConsentStorage {
     }
   }
 
-  write(merchantId: string, state: ConsentState): void {
+  write(merchantId: string, state: StoredConsentMap): void {
     try {
       this.storageProvider()?.setItem(
         consentStorageKey(merchantId),
@@ -73,8 +73,9 @@ export class BrowserConsentStorage implements ConsentStorage {
   resolve(
     merchantId: string,
     apiConsent: MerchantConsent | null,
+    liveMode: boolean = false,
   ): ConsentState {
-    return resolveConsentState(this.read(merchantId), apiConsent)
+    return resolveConsentState(this.read(merchantId), apiConsent, liveMode)
   }
 
   subscribe(merchantId: string, onChange: () => void): () => void {

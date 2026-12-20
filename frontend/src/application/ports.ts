@@ -2,9 +2,14 @@ import type {
   AssistantQueryRequest,
   AssistantQueryResponse,
   AuditLogEntry,
+  AuthProfile,
+  AuthSession,
+  ConsentPurposeKey,
   ConsentState,
+  ConsentWriteResponse,
   DraftOption,
   DraftType,
+  Locale,
   Merchant,
   MerchantConsent,
   MerchantDashboard,
@@ -51,12 +56,45 @@ export interface AiAdvisorService {
 
 export interface ConsentStorage {
   read(merchantId: string): StoredConsentMap
-  write(merchantId: string, state: ConsentState): void
+  write(merchantId: string, state: StoredConsentMap): void
   resolve(
     merchantId: string,
     apiConsent: MerchantConsent | null,
+    liveMode?: boolean,
   ): ConsentState
   subscribe(merchantId: string, onChange: () => void): () => void
+}
+
+export interface ConsentWriter {
+  isLiveMode(): boolean
+  recordConsent(
+    merchantId: string,
+    purpose: ConsentPurposeKey,
+    granted: boolean,
+    representativeName?: string,
+    signal?: AbortSignal,
+  ): Promise<ConsentWriteResponse>
+}
+
+export interface AuthService {
+  isLiveMode(): boolean
+  loginDemo(profile: AuthProfile, signal?: AbortSignal): Promise<AuthSession>
+  loginGoogle(
+    idToken: string,
+    profile: AuthProfile,
+    signal?: AbortSignal,
+  ): Promise<AuthSession>
+  getMe(token: string, signal?: AbortSignal): Promise<AuthSession>
+}
+
+export interface SessionStorage {
+  readSession(): AuthSession | null
+  writeSession(session: AuthSession | null): void
+  getToken(): string | null
+  readLocale(): Locale
+  writeLocale(locale: Locale): void
+  hasSeenOnboarding(): boolean
+  markOnboardingSeen(): void
 }
 
 export interface AssistantService {

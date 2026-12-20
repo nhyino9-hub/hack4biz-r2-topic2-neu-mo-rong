@@ -1,12 +1,18 @@
 import type {
   AiAdvisorService,
   AssistantService,
+  AuthService,
   ConsentStorage,
+  ConsentWriter,
   RevenueRepository,
+  SessionStorage,
 } from '../application/ports.ts'
 import { BrowserConsentStorage } from '../infrastructure/browserConsentStorage.ts'
+import { BrowserSessionStorage } from '../infrastructure/browserSessionStorage.ts'
 import { HttpAiAdvisorService } from '../infrastructure/httpAiAdvisorService.ts'
 import { HttpAssistantService } from '../infrastructure/httpAssistantService.ts'
+import { HttpAuthService } from '../infrastructure/httpAuthService.ts'
+import { HttpConsentWriter } from '../infrastructure/httpConsentWriter.ts'
 import { HttpRevenueRepository } from '../infrastructure/httpRevenueRepository.ts'
 
 export interface AppServices {
@@ -14,16 +20,40 @@ export interface AppServices {
   readonly aiAdvisor: AiAdvisorService
   readonly assistantService: AssistantService
   readonly consentStorage: ConsentStorage
+  readonly consentWriter: ConsentWriter
+  readonly authService: AuthService
+  readonly sessionStorage: SessionStorage
 }
 
 export function createDefaultAppServices(
   overrides: Partial<AppServices> = {},
 ): AppServices {
+  const sessionStorage =
+    overrides.sessionStorage ?? new BrowserSessionStorage()
+  const consentStorage =
+    overrides.consentStorage ?? new BrowserConsentStorage()
+  const tokenProvider = () => sessionStorage.getToken()
+
   return {
     revenueRepository:
-      overrides.revenueRepository ?? new HttpRevenueRepository(),
-    aiAdvisor: overrides.aiAdvisor ?? new HttpAiAdvisorService(),
-    assistantService: overrides.assistantService ?? new HttpAssistantService(),
-    consentStorage: overrides.consentStorage ?? new BrowserConsentStorage(),
+      overrides.revenueRepository ??
+      new HttpRevenueRepository(undefined, undefined, tokenProvider),
+    aiAdvisor:
+      overrides.aiAdvisor ??
+      new HttpAiAdvisorService(undefined, undefined, undefined, tokenProvider),
+    assistantService:
+      overrides.assistantService ??
+      new HttpAssistantService(undefined, undefined, undefined, tokenProvider),
+    consentStorage,
+    consentWriter:
+      overrides.consentWriter ??
+      new HttpConsentWriter(
+        undefined,
+        undefined,
+        tokenProvider,
+        consentStorage,
+      ),
+    authService: overrides.authService ?? new HttpAuthService(),
+    sessionStorage,
   }
 }

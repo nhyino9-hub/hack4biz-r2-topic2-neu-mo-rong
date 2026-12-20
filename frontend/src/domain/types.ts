@@ -116,6 +116,29 @@ export interface AuditLogEntry {
   source_record_ids: string[]
 }
 
+export type Locale = 'vi' | 'en'
+
+export type ActorRole = 'merchant_owner' | 'accountant' | 'rm_vpbank'
+
+export type AuthProfile =
+  | 'merchant_owner'
+  | 'sme_owner'
+  | 'accountant'
+  | 'rm_vpbank'
+
+export interface AuthSession {
+  session_token: string
+  sub: string
+  profile: AuthProfile | string
+  actor_role: ActorRole
+  display_name: string
+  business_segment: string
+  auth_provider: 'demo' | 'google'
+  authorized_merchant_ids: string[]
+  issued_at: number
+  expires_at: number
+}
+
 export type ConsentStatus = 'GRANTED' | 'PENDING' | 'REVOKED'
 
 export interface MerchantConsent {
@@ -125,16 +148,32 @@ export interface MerchantConsent {
   at: string
 }
 
-export type ConsentPurposeKey = 'vpbank_sharing' | 'ai_explanation'
+export type ConsentPurposeKey =
+  | 'data_processing'
+  | 'vpbank_sharing'
+  | 'ai_explanation'
 
 export interface ConsentState {
+  data_processing: boolean
   vpbank_sharing: boolean
   ai_explanation: boolean
 }
 
 export interface StoredConsentMap {
+  data_processing?: boolean
   vpbank_sharing?: boolean
   ai_explanation?: boolean
+}
+
+export interface ConsentWriteResponse {
+  merchant_id: string
+  consent_id: string
+  audit_id: string
+  purpose: ConsentPurposeKey
+  status: ConsentStatus
+  representative_name: string
+  at: string
+  purposes: ConsentState
 }
 
 export interface OrderExplanationHypothesis {
@@ -228,10 +267,12 @@ export interface AssistantQueryRequest {
   question: string
   page_context: AssistantPageContext
   target_context?: AssistantTargetContext | null
-  actor_role?: 'merchant_owner' | 'accountant' | 'rm_vpbank'
+  actor_role?: ActorRole
   consent_ai_granted: boolean
   consent_vpbank_granted?: boolean
   consent_status?: ConsentStatus
+  consent_source?: 'db' | 'client'
+  locale?: Locale
   explicit_reinvestigate?: boolean
   history?: AssistantTurn[]
 }

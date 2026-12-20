@@ -62,6 +62,7 @@ def _to_assistant_query(req: schemas.AssistantQueryRequest) -> AssistantQueryCon
             consent_status=req.consent_status,
         ),
         explicit_reinvestigate=req.explicit_reinvestigate,
+        locale=req.locale,
         history=tuple(
             ConversationTurn(
                 role=t.role,

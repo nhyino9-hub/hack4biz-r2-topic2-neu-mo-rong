@@ -35,16 +35,30 @@ export class HttpAiAdvisorService implements AiAdvisorService {
   private readonly baseUrl: string
   private readonly fetchImpl: typeof fetch
   private readonly fallback: MockAiAdvisorService
+  private readonly tokenProvider?: () => string | null
 
   constructor(
     baseUrl: string = readApiBase(),
     fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
     fallback: MockAiAdvisorService = new MockAiAdvisorService(),
+    tokenProvider?: () => string | null,
   ) {
     this.baseUrl = baseUrl.trim()
     this.fetchImpl = fetchImpl
     this.fallback = fallback
     this.inTransitLockReason = fallback.inTransitLockReason
+    this.tokenProvider = tokenProvider
+  }
+
+  private buildHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+    const token = this.tokenProvider?.()
+    if (token) {
+      headers['X-Session-Token'] = token
+    }
+    return headers
   }
 
   getDraftOptions(order: OrderDetail): DraftOption[] {
@@ -65,7 +79,7 @@ export class HttpAiAdvisorService implements AiAdvisorService {
     )
     const response = await this.fetchImpl(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.buildHeaders(),
       body: JSON.stringify({
         consent_ai_granted: true,
         consent_granted: true,
@@ -106,7 +120,7 @@ export class HttpAiAdvisorService implements AiAdvisorService {
     )
     const response = await this.fetchImpl(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.buildHeaders(),
       body: JSON.stringify({
         draft_type: draftType,
         consent_ai_granted: true,

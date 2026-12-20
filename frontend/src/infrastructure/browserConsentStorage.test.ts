@@ -14,8 +14,13 @@ describe('BrowserConsentStorage', () => {
       },
     }))
 
-    storage.write('MCH-1', { vpbank_sharing: true, ai_explanation: true })
+    storage.write('MCH-1', {
+      data_processing: true,
+      vpbank_sharing: true,
+      ai_explanation: true,
+    })
     assert.deepEqual(storage.read('MCH-1'), {
+      data_processing: true,
       vpbank_sharing: true,
       ai_explanation: true,
     })
@@ -27,6 +32,7 @@ describe('BrowserConsentStorage', () => {
       at: '2026-12-01T00:00:00Z',
     }
     assert.deepEqual(storage.resolve('MCH-1', revoked), {
+      data_processing: false,
       vpbank_sharing: false,
       ai_explanation: false,
     })

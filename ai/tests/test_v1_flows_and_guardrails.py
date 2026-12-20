@@ -383,6 +383,74 @@ class V1FlowsAndGuardrailsTests(unittest.TestCase):
         )
         self.assertFalse(validate_ui_actions([bad_action]).passed)
 
+    def test_bilingual_guardrails_block_english_execution_credit_and_level_zero(self) -> None:
+        from app.domain.guardrails import (
+            detect_response_locale,
+            validate_assistant_output,
+            validate_cashflow_summary_output,
+            validate_flow1_output,
+        )
+        from app.domain.models import CashflowMetrics, CashflowSummaryContext, OrderContext
+
+        # Question language detection
+        self.assertEqual(detect_response_locale("Why is ORD-00373 discrepant?", "vi"), "en")
+        self.assertEqual(detect_response_locale("Vì sao đơn ORD-00373 lệch tiền?", "en"), "vi")
+        self.assertEqual(detect_response_locale("ORD-00373", "en"), "en")
+        self.assertEqual(detect_response_locale("ORD-00373", "vi"), "vi")
+
+        # English execution & level-0 guardrails in Flow 1 & Assistant
+        order = OrderContext(
+            order_id="ORD-00001",
+            merchant_id="MCH-011",
+            channel_code="WEB",
+            root_cause_code="NONE",
+            open_exposure_vnd=0,
+            changes_books=False,
+            approval_level=0,
+            consent_granted=True,
+        )
+        r_exec = validate_flow1_output(order, ["We have already refunded the customer."])
+        self.assertFalse(r_exec.passed)
+        self.assertTrue(any("execution_claim:already refunded" in f for f in r_exec.failures))
+
+        r_lvl0 = validate_flow1_output(order, ["This order needs level 0 approval."])
+        self.assertFalse(r_lvl0.passed)
+        self.assertIn("forbidden_zero_approval_level_phrase", r_lvl0.failures)
+
+        # English credit claims in cashflow & assistant guardrails
+        cf_ctx = CashflowSummaryContext(
+            merchant_id="MCH-011",
+            perspective="merchant",
+            as_of_date="2026-12-02",
+            overall_level="stable",
+            metrics=CashflowMetrics(
+                cs1_matched_vnd=10_000_000,
+                cs2_on_time_rate=0.95,
+                cs3a_overpaid_rate=0.0,
+                cs3b_other_open_rate=0.01,
+                cs4_top_channel_code="SHOPEE",
+                cs4_top_channel_share=0.5,
+                cs4_cod_share=0.1,
+                cs5_in_transit_vnd=1_000_000,
+            ),
+        )
+        r_credit = validate_cashflow_summary_output(
+            cf_ctx,
+            ["Your credit score is 780 and eligible loan limit is high."],
+            priority_alert=None,
+        )
+        self.assertFalse(r_credit.passed)
+        self.assertTrue(any("credit score" in f for f in r_credit.failures))
+        self.assertTrue(any("loan limit" in f for f in r_credit.failures))
+
+        r_asst = validate_assistant_output(
+            ["System refunded automatically based on credit score."],
+            approval_level=0,
+        )
+        self.assertFalse(r_asst.passed)
+        self.assertTrue(any("execution_claim" in f for f in r_asst.failures))
+        self.assertTrue(any("forbidden_credit_claim" in f for f in r_asst.failures))
+
 
 if __name__ == "__main__":
     unittest.main()

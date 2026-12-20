@@ -8,12 +8,19 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { ApiError } from '@/application/errors'
-import { useConsentStorage, useRevenueRepository } from '@/di/context'
+import {
+  useConsentStorage,
+  useConsentWriter,
+  useRevenueRepository,
+} from '@/di/context'
+import { t } from '@/domain/i18n'
 import type {
+  ActorRole,
   AuditLogEntry,
   ConsentPurposeKey,
   ConsentState,
   ConsentStatus,
+  Locale,
   Merchant,
   MerchantConsent,
 } from '@/domain/types'
@@ -49,16 +56,22 @@ interface ConsentPurposeConfig {
 
 const CONSENT_PURPOSES: readonly ConsentPurposeConfig[] = [
   {
-    key: 'vpbank_sharing',
-    label: 'Chia sẻ tóm tắt dòng tiền cho VPBank để cân nhắc hạn mức/ngân sách',
+    key: 'data_processing',
+    label: 'Xử lý & kiểm tra dữ liệu CSV đối soát (data_processing)',
     description:
-      'Chỉ chia sẻ báo cáo tổng hợp đã đối soát (không gồm thông tin cá nhân người mua hay danh sách giao dịch chi tiết).',
+      'Cho phép DOSANA đọc và kiểm tra cấu trúc file CSV (đơn hàng, sao kê, đối soát sàn, COD) cho cửa hàng — độc lập với AI và VPBank.',
   },
   {
     key: 'ai_explanation',
-    label: 'Cho AI đọc số liệu đã đối soát để giải thích',
+    label: 'Cho AI đọc số liệu đã đối soát để giải thích (ai_explanation)',
     description:
-      'AI chỉ nhận số liệu tổng hợp đã tính bằng luật để giải thích và soạn nháp — không tự thực thi hành động.',
+      'AI chỉ nhận số liệu tổng hợp đã ẩn danh PII để giải thích và soạn nháp — không tự thực thi hành động.',
+  },
+  {
+    key: 'vpbank_sharing',
+    label: 'Chia sẻ tóm tắt dòng tiền cho VPBank (vpbank_sharing)',
+    description:
+      'Chỉ chia sẻ báo cáo tổng hợp đã đối soát cho RM VPBank (SC-7), không gồm thông tin cá nhân người mua hay danh sách giao dịch chi tiết.',
   },
 ]
 
@@ -85,14 +98,27 @@ function appendLocalAudit(
 
 interface AuditConsentProps {
   merchant: Merchant
+  locale?: Locale
+  actorRole?: ActorRole
+  representativeName?: string
+  onConsentChanged?: () => void
 }
 
-export function AuditConsent({ merchant }: AuditConsentProps) {
+export function AuditConsent({
+  merchant,
+  locale = 'vi',
+  actorRole = 'merchant_owner',
+  representativeName,
+  onConsentChanged,
+}: AuditConsentProps) {
   const revenueRepo = useRevenueRepository()
   const consentStorage = useConsentStorage()
+  const consentWriter = useConsentWriter()
   const [consent, setConsent] = useState<MerchantConsent | null>(null)
   const [consentNotFound, setConsentNotFound] = useState<boolean>(false)
   const [consentError, setConsentError] = useState<string | null>(null)
+  const [writeError, setWriteError] = useState<string | null>(null)
+  const [savingKey, setSavingKey] = useState<ConsentPurposeKey | null>(null)
 
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([])
   const [logsNotFound, setLogsNotFound] = useState<boolean>(false)
@@ -102,6 +128,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   const [retryCount, setRetryCount] = useState<number>(0)
 
   const [purposeState, setPurposeState] = useState<ConsentState>({
+    data_processing: false,
     vpbank_sharing: false,
     ai_explanation: false,
   })
@@ -155,8 +182,16 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
 
         setPurposeState(
           consentLoadFailed
-            ? { vpbank_sharing: false, ai_explanation: false }
-            : consentStorage.resolve(merchant.merchant_id, fetchedConsent),
+            ? {
+                data_processing: false,
+                vpbank_sharing: false,
+                ai_explanation: false,
+              }
+            : consentStorage.resolve(
+                merchant.merchant_id,
+                fetchedConsent,
+                revenueRepo.isLiveMode(),
+              ),
         )
 
         if (logsResult.status === 'fulfilled') {
@@ -189,7 +224,9 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   }, [revenueRepo, consentStorage, merchant.merchant_id, retryCount])
 
   const isApiConsentRevoked = consent?.status === 'REVOKED'
-  const isConsentLocked = isApiConsentRevoked || Boolean(consentError)
+  const isRmReadOnly = actorRole === 'rm_vpbank'
+  const isConsentForcedOff = isApiConsentRevoked || Boolean(consentError)
+  const isToggleDisabled = isConsentForcedOff || isRmReadOnly
 
   const handleRetry = () => {
     setLoading(true)
@@ -221,7 +258,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
   }
 
   const handleToggleRequest = (purposeKey: ConsentPurposeKey) => {
-    if (isConsentLocked) return
+    if (isToggleDisabled) return
     const currentlyOn = purposeState[purposeKey]
     if (!currentlyOn) {
       if (pendingConfirmKey === purposeKey) {
@@ -231,22 +268,44 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
       }
       return
     }
-    handleRevoke(purposeKey)
+    void handleRevoke(purposeKey)
   }
 
-  const handleConfirmEnable = (purposeKey: ConsentPurposeKey) => {
-    if (isConsentLocked) return
+  const handleConfirmEnable = async (purposeKey: ConsentPurposeKey) => {
+    if (isToggleDisabled || savingKey !== null) return
     const purpose = CONSENT_PURPOSES.find((p) => p.key === purposeKey)
     if (!purpose) return
-    const nextState: ConsentState = {
-      ...purposeState,
-      [purposeKey]: true,
+    setSavingKey(purposeKey)
+    setWriteError(null)
+    try {
+      const result = await consentWriter.recordConsent(
+        merchant.merchant_id,
+        purposeKey,
+        true,
+        representativeName || consent?.representative_name || '',
+      )
+      if (consentWriter.isLiveMode()) {
+        setPurposeState(result.purposes)
+        consentStorage.write(merchant.merchant_id, result.purposes)
+        setRetryCount((n) => n + 1)
+      } else {
+        setPurposeState(
+          consentStorage.resolve(merchant.merchant_id, consent, false),
+        )
+        recordConsentAudit(`Bật đồng ý: ${purpose.label}`)
+      }
+      setPendingConfirmKey(null)
+      onConsentChanged?.()
+      focusConsentSwitch(purposeKey)
+    } catch (err: unknown) {
+      setWriteError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể lưu trạng thái đồng ý xuống máy chủ.',
+      )
+    } finally {
+      setSavingKey(null)
     }
-    setPurposeState(nextState)
-    consentStorage.write(merchant.merchant_id, nextState)
-    setPendingConfirmKey(null)
-    recordConsentAudit(`Bật đồng ý: ${purpose.label}`)
-    focusConsentSwitch(purposeKey)
   }
 
   const handleCancelConfirm = (purposeKey: ConsentPurposeKey) => {
@@ -254,18 +313,41 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
     focusConsentSwitch(purposeKey)
   }
 
-  const handleRevoke = (purposeKey: ConsentPurposeKey) => {
+  const handleRevoke = async (purposeKey: ConsentPurposeKey) => {
+    if (isToggleDisabled || savingKey !== null) return
     const purpose = CONSENT_PURPOSES.find((p) => p.key === purposeKey)
     if (!purpose) return
-    const nextState: ConsentState = {
-      ...purposeState,
-      [purposeKey]: false,
+    setSavingKey(purposeKey)
+    setWriteError(null)
+    try {
+      const result = await consentWriter.recordConsent(
+        merchant.merchant_id,
+        purposeKey,
+        false,
+        representativeName || consent?.representative_name || '',
+      )
+      if (consentWriter.isLiveMode()) {
+        setPurposeState(result.purposes)
+        consentStorage.write(merchant.merchant_id, result.purposes)
+        setRetryCount((n) => n + 1)
+      } else {
+        setPurposeState(
+          consentStorage.resolve(merchant.merchant_id, consent, false),
+        )
+        recordConsentAudit(`Thu hồi đồng ý: ${purpose.label}`)
+      }
+      setPendingConfirmKey((prev) => (prev === purposeKey ? null : prev))
+      onConsentChanged?.()
+      focusConsentSwitch(purposeKey)
+    } catch (err: unknown) {
+      setWriteError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể thu hồi đồng ý trên máy chủ.',
+      )
+    } finally {
+      setSavingKey(null)
     }
-    setPurposeState(nextState)
-    consentStorage.write(merchant.merchant_id, nextState)
-    setPendingConfirmKey((prev) => (prev === purposeKey ? null : prev))
-    recordConsentAudit(`Thu hồi đồng ý: ${purpose.label}`)
-    focusConsentSwitch(purposeKey)
   }
 
   const totalAuditCount = localAuditLogs.length + auditLogs.length
@@ -301,9 +383,18 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                   </CardTitle>
                   <Badge
                     variant="outline"
-                    className="border-amber-200 bg-amber-50 text-amber-900"
+                    className={
+                      consentWriter.isLiveMode()
+                        ? 'border-surface-border bg-status-success-bg text-status-success-fg'
+                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                    }
                   >
-                    Lưu cục bộ — chưa lưu Backend
+                    {t(
+                      locale,
+                      consentWriter.isLiveMode()
+                        ? 'consent.persistedLiveBadge'
+                        : 'consent.persistedMockBadge',
+                    )}
                   </Badge>
                 </div>
                 <CardDescription>
@@ -313,6 +404,29 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
               </CardHeader>
 
               <CardContent className="space-y-3">
+                {writeError && (
+                  <Alert
+                    variant="destructive"
+                    className="border-status-danger-fg/30 bg-status-danger-bg text-status-danger-fg"
+                  >
+                    <CircleAlert aria-hidden="true" />
+                    <AlertDescription className="text-sm font-medium">
+                      {writeError}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {isRmReadOnly && (
+                  <Alert
+                    role="note"
+                    className="border-status-warning-fg/30 bg-status-warning-bg text-status-warning-fg"
+                  >
+                    <Lock className="size-4" aria-hidden="true" />
+                    <AlertDescription className="text-sm font-medium">
+                      {t(locale, 'consentModal.rmCannotGrant')}
+                    </AlertDescription>
+                  </Alert>
+                )}
                 {isApiConsentRevoked && (
                   <Alert
                     role="note"
@@ -342,9 +456,9 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                 )}
 
                 {CONSENT_PURPOSES.map((purpose) => {
-                  const isOn = !isConsentLocked && purposeState[purpose.key]
+                  const isOn = !isConsentForcedOff && purposeState[purpose.key]
                   const isConfirming =
-                    !isConsentLocked && pendingConfirmKey === purpose.key
+                    !isToggleDisabled && pendingConfirmKey === purpose.key
                   const labelId = `consent-purpose-label-${purpose.key}`
                   const descId = `consent-purpose-desc-${purpose.key}`
 
@@ -398,15 +512,15 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                             aria-checked={isOn}
                             aria-labelledby={labelId}
                             aria-describedby={
-                              isConsentLocked
+                              isConsentForcedOff
                                 ? `${descId} consent-revoked-note`
                                 : descId
                             }
-                            disabled={isConsentLocked}
-                            aria-disabled={isConsentLocked || undefined}
+                            disabled={isToggleDisabled}
+                            aria-disabled={isToggleDisabled || undefined}
                             onClick={() => handleToggleRequest(purpose.key)}
                             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e7a5a] ${
-                              isConsentLocked
+                              isToggleDisabled
                                 ? 'cursor-not-allowed bg-[#c8d2ce] opacity-60'
                                 : isOn
                                   ? 'cursor-pointer bg-[#0e7a5a]'
@@ -421,13 +535,14 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                             />
                           </button>
 
-                          {isOn && (
+                          {isOn && !isRmReadOnly && (
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
+                              disabled={savingKey !== null}
                               className="rounded-full border-red-200 text-red-800 hover:bg-red-50 hover:text-red-900"
-                              onClick={() => handleRevoke(purpose.key)}
+                              onClick={() => void handleRevoke(purpose.key)}
                             >
                               Thu hồi
                             </Button>
@@ -451,8 +566,11 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                               <strong className="font-semibold">
                                 &ldquo;{purpose.label}&rdquo;
                               </strong>
-                              ? Thao tác này sẽ được ghi nhận vào nhật ký kiểm
-                              toán (chưa lưu Backend) và bạn có thể bấm{' '}
+                              ? Thao tác này{' '}
+                              {consentWriter.isLiveMode()
+                                ? 'sẽ được lưu vào Backend (merchant_consents) và ghi nhận vào nhật ký kiểm toán'
+                                : 'sẽ được ghi nhận vào nhật ký kiểm toán (chế độ ngoại tuyến — chưa lưu Backend)'}{' '}
+                              và bạn có thể bấm{' '}
                               <strong className="font-semibold">Thu hồi</strong>{' '}
                               bất cứ lúc nào.
                             </p>
@@ -462,8 +580,9 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                               ref={confirmButtonRef}
                               type="button"
                               size="sm"
+                              disabled={savingKey !== null}
                               className="rounded-full bg-[#0e7a5a] px-4 text-white hover:bg-[#0a5a43]"
-                              onClick={() => handleConfirmEnable(purpose.key)}
+                              onClick={() => void handleConfirmEnable(purpose.key)}
                             >
                               Xác nhận bật đồng ý
                             </Button>

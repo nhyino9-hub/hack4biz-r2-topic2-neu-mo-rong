@@ -6,23 +6,48 @@ import {
   ChartColumn,
   CircleAlert,
   CircleDollarSign,
+  Compass,
   FileText,
   House,
+  Languages,
+  LogOut,
   Settings,
   Sparkles,
   SquareCheck,
   SquareCheckBig,
   type LucideIcon,
 } from 'lucide-react'
-import { useRevenueRepository } from '@/di/context'
+import { ApiError } from '@/application/errors'
+import {
+  useAuthService,
+  useConsentStorage,
+  useRevenueRepository,
+  useSessionStorage,
+} from '@/di/context'
 import {
   isSafeUiAction,
   navIdToScreenId,
   parseOrderFilterAction,
   screenIdToNavId,
+  type AppNavId,
   type OrderFilterPatch,
 } from '@/domain/assistantActions'
-import type { Merchant, OrderSummary, UiAction } from '@/domain/types'
+import {
+  canAccessNav,
+  canOpenOrderDetail,
+  defaultNavForRole,
+  hasRequiredAiConsent,
+} from '@/domain/auth'
+import { t, type MessageKey } from '@/domain/i18n'
+import type {
+  AuthSession,
+  ConsentPurposeKey,
+  Locale,
+  Merchant,
+  MerchantConsent,
+  OrderSummary,
+  UiAction,
+} from '@/domain/types'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import {
   channelDisplayName,
@@ -41,8 +66,12 @@ import { CashflowHealth } from './screens/CashflowHealth.tsx'
 import { ImportData } from './screens/ImportData.tsx'
 import { PeriodReport } from './screens/PeriodReport.tsx'
 import { AssistantPanel } from '@/components/AssistantPanel'
+import { ConsentGateModal } from '@/components/ConsentGateModal'
+import { LoginGate } from '@/components/LoginGate'
 import { MockNotice } from '@/components/MockNotice'
+import { OnboardingTour } from '@/components/OnboardingTour'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -56,29 +85,20 @@ import {
 
 const PINNED_MERCHANT_IDS = ['MCH-018', 'MCH-011'] as const
 
-type NavId =
-  | 'overview'
-  | 'orders'
-  | 'cashflow'
-  | 'reports'
-  | 'tasks'
-  | 'documents'
-  | 'channels'
-
 interface NavItem {
-  id: NavId
-  label: string
+  id: AppNavId
+  labelKey: MessageKey
   icon: LucideIcon
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { id: 'overview', label: 'Tổng quan', icon: House },
-  { id: 'orders', label: 'Đối soát giao dịch', icon: SquareCheck },
-  { id: 'cashflow', label: 'Dòng tiền', icon: CircleDollarSign },
-  { id: 'reports', label: 'Báo cáo & phân tích', icon: ChartColumn },
-  { id: 'tasks', label: 'Yêu cầu xử lý', icon: SquareCheckBig },
-  { id: 'documents', label: 'Hồ sơ & chứng từ', icon: FileText },
-  { id: 'channels', label: 'Nạp dữ liệu', icon: Settings },
+  { id: 'overview', labelKey: 'nav.overview', icon: House },
+  { id: 'orders', labelKey: 'nav.orders', icon: SquareCheck },
+  { id: 'cashflow', labelKey: 'nav.cashflow', icon: CircleDollarSign },
+  { id: 'reports', labelKey: 'nav.reports', icon: ChartColumn },
+  { id: 'tasks', labelKey: 'nav.tasks', icon: SquareCheckBig },
+  { id: 'documents', labelKey: 'nav.documents', icon: FileText },
+  { id: 'channels', labelKey: 'nav.channels', icon: Settings },
 ]
 
 const isPinned = (m: Merchant) =>
@@ -95,16 +115,44 @@ function getMerchantInitials(tradeName: string): string {
   return `${first}${second}`.toLocaleUpperCase('vi-VN')
 }
 
+function roleBadgeKey(session: AuthSession): MessageKey {
+  if (session.profile === 'sme_owner') return 'role.sme_owner'
+  if (session.actor_role === 'accountant') return 'role.accountant'
+  if (session.actor_role === 'rm_vpbank') return 'role.rm_vpbank'
+  return 'role.merchant_owner'
+}
+
+interface ConsentModalRequest {
+  purpose: ConsentPurposeKey
+  onGranted?: () => void
+}
+
 function App() {
   const revenueRepo = useRevenueRepository()
+  const authService = useAuthService()
+  const sessionStorage = useSessionStorage()
+  const consentStorage = useConsentStorage()
+
+  const [locale, setLocale] = useState<Locale>(() => sessionStorage.readLocale())
+  const [session, setSession] = useState<AuthSession | null>(() =>
+    sessionStorage.readSession(),
+  )
   const [merchants, setMerchants] = useState<Merchant[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
-  const [activeNav, setActiveNav] = useState<NavId>('overview')
-  const [loading, setLoading] = useState<boolean>(true)
+  const [activeNav, setActiveNav] = useState<AppNavId>(() =>
+    session ? defaultNavForRole(session.actor_role) : 'overview',
+  )
+  const [loading, setLoading] = useState<boolean>(Boolean(session))
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState<number>(0)
 
   const [shellOrders, setShellOrders] = useState<OrderSummary[]>([])
+  const [merchantApiConsent, setMerchantApiConsent] =
+    useState<MerchantConsent | null>(null)
+  const [consentLoadedFor, setConsentLoadedFor] = useState<string | null>(null)
+  const [consentLoadFailed, setConsentLoadFailed] = useState<boolean>(false)
+  const [consentVersion, setConsentVersion] = useState<number>(0)
+
   const [bellOpen, setBellOpen] = useState<boolean>(false)
   const [orderOpenRequest, setOrderOpenRequest] = useState<{
     orderId: string
@@ -120,11 +168,23 @@ function App() {
     string | null
   >(null)
 
+  // Sequential single-overlay gate state (never stack Login, Consent, and Onboarding)
+  const [tourMode, setTourMode] = useState<'auto' | 'manual' | 'closed'>(() =>
+    session && !sessionStorage.hasSeenOnboarding() ? 'auto' : 'closed',
+  )
+  const [consentModal, setConsentModal] =
+    useState<ConsentModalRequest | null>(null)
+
   const bellButtonRef = useRef<HTMLButtonElement>(null)
   const bellPopoverRef = useRef<HTMLDivElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const orderOpenSeqRef = useRef<number>(0)
   const orderFilterSeqRef = useRef<number>(0)
+
+  const handleLocaleChange = (nextLocale: Locale) => {
+    setLocale(nextLocale)
+    sessionStorage.writeLocale(nextLocale)
+  }
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
@@ -133,16 +193,67 @@ function App() {
     }
   }, [activeNav, activeOrderId, selectedId])
 
+  const clearExpiredSession = () => {
+    sessionStorage.writeSession(null)
+    setSession(null)
+    setMerchants([])
+    setSelectedId('')
+    setShellOrders([])
+    setMerchantApiConsent(null)
+    setConsentLoadedFor(null)
+    setConsentLoadFailed(false)
+    setActiveNav('overview')
+    setActiveOrderId(null)
+    setOrderOpenRequest(null)
+    setOrderFilterRequest(null)
+    setAssistantOpen(false)
+    setAssistantActionNotice(null)
+    setBellOpen(false)
+    setConsentModal(null)
+    setTourMode('closed')
+    setLoading(false)
+    setError(null)
+  }
+
+  // Validate cached session via /api/auth/me in live mode; clear back to LoginGate on 401
   useEffect(() => {
+    if (!session || !authService.isLiveMode()) return
     const controller = new AbortController()
+    authService
+      .getMe(session.session_token, controller.signal)
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        if (err instanceof ApiError && err.status === 401) {
+          clearExpiredSession()
+        }
+      })
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authService, session?.session_token])
+
+  // Fetch merchants ONLY when authenticated (never before session exists)
+  useEffect(() => {
+    if (!session) return
+    const controller = new AbortController()
+    const authorizedIds = session.authorized_merchant_ids
 
     revenueRepo
       .getMerchants(controller.signal)
-      .then((data) => {
+      .then((rawData) => {
+        if (controller.signal.aborted) return
+        const data =
+          authorizedIds.length > 0
+            ? rawData.filter((m) => authorizedIds.includes(m.merchant_id))
+            : rawData
         setMerchants(data)
+        setError(null)
         setSelectedId((prev) => {
           if (prev && data.some((m) => m.merchant_id === prev)) {
             return prev
+          }
+          const preferredFirst = authorizedIds[0] ?? PINNED_MERCHANT_IDS[0]
+          if (preferredFirst && data.some((m) => m.merchant_id === preferredFirst)) {
+            return preferredFirst
           }
           if (data.some((m) => m.merchant_id === PINNED_MERCHANT_IDS[0])) {
             return PINNED_MERCHANT_IDS[0]
@@ -152,6 +263,10 @@ function App() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
+        if (err instanceof ApiError && err.status === 401) {
+          clearExpiredSession()
+          return
+        }
         setError(
           err instanceof Error
             ? err.message
@@ -165,10 +280,14 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [revenueRepo, retryCount])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revenueRepo, session, retryCount])
 
+  // Fetch shell orders ONLY for non-RM roles
   useEffect(() => {
-    if (!selectedId) return
+    if (!session || !selectedId || !canOpenOrderDetail(session.actor_role)) {
+      return
+    }
     const controller = new AbortController()
 
     revenueRepo
@@ -184,7 +303,31 @@ function App() {
       })
 
     return () => controller.abort()
-  }, [revenueRepo, selectedId, retryCount])
+  }, [revenueRepo, session, selectedId, retryCount])
+
+  // Track merchant consent record for on-demand ConsentGateModal checks
+  useEffect(() => {
+    if (!session || !selectedId) return
+    const controller = new AbortController()
+    revenueRepo
+      .getConsent(selectedId, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setMerchantApiConsent(data)
+          setConsentLoadFailed(false)
+          setConsentLoadedFor(selectedId)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setMerchantApiConsent(null)
+          const isMissing = err instanceof ApiError && err.status === 404
+          setConsentLoadFailed(!isMissing)
+          setConsentLoadedFor(selectedId)
+        }
+      })
+    return () => controller.abort()
+  }, [revenueRepo, session, selectedId, consentVersion, retryCount])
 
   useEffect(() => {
     if (!bellOpen) return
@@ -221,16 +364,92 @@ function App() {
     }
   }, [bellOpen])
 
+  const handleAuthenticated = (nextSession: AuthSession) => {
+    sessionStorage.writeSession(nextSession)
+    setSession(nextSession)
+    setMerchants([])
+    setSelectedId('')
+    setShellOrders([])
+    setMerchantApiConsent(null)
+    setConsentLoadedFor(null)
+    setConsentLoadFailed(false)
+    setActiveNav(defaultNavForRole(nextSession.actor_role))
+    setActiveOrderId(null)
+    setOrderOpenRequest(null)
+    setOrderFilterRequest(null)
+    setAssistantOpen(false)
+    setAssistantActionNotice(null)
+    setBellOpen(false)
+    setConsentModal(null)
+    setLoading(true)
+    setError(null)
+    setTourMode(sessionStorage.hasSeenOnboarding() ? 'closed' : 'auto')
+  }
+
+  const handleSignOut = () => {
+    clearExpiredSession()
+  }
+
+  // Gate 1: LoginGate (blocks all data fetches & dashboard until signed in)
+  if (!session) {
+    return (
+      <LoginGate
+        locale={locale}
+        onLocaleChange={handleLocaleChange}
+        onAuthenticated={handleAuthenticated}
+      />
+    )
+  }
+
+  const actorRole = session.actor_role
+  const isRm = actorRole === 'rm_vpbank'
+  const visibleNavItems = NAV_ITEMS.filter((item) =>
+    canAccessNav(actorRole, item.id),
+  )
+  const effectiveNav: AppNavId = canAccessNav(actorRole, activeNav)
+    ? activeNav
+    : defaultNavForRole(actorRole)
+
   const selectedMerchant =
     merchants.find((m) => m.merchant_id === selectedId) ?? null
 
-  const activeShellOrders = selectedId ? shellOrders : []
+  const activeShellOrders = selectedId && !isRm ? shellOrders : []
   const actionNeededCount = activeShellOrders.filter(isActionNeededOrder).length
   const openOrders = getSortedOpenOrders(activeShellOrders)
   const urgentOrders = openOrders.slice(0, 3)
 
+  const openConsentGate = (
+    purpose: ConsentPurposeKey,
+    onGranted?: () => void,
+  ) => {
+    setTourMode('closed')
+    setConsentModal({ purpose, onGranted })
+  }
+
+  const handleReplayTour = () => {
+    setConsentModal(null)
+    setBellOpen(false)
+    setTourMode('manual')
+  }
+
+  const handleCloseTour = () => {
+    sessionStorage.markOnboardingSeen()
+    setTourMode('closed')
+  }
+
+  const isTourOpen =
+    Boolean(selectedMerchant) &&
+    !loading &&
+    consentModal === null &&
+    tourMode !== 'closed'
+
   const handleOpenOrder = (orderId: string) => {
     setBellOpen(false)
+    if (!canOpenOrderDetail(actorRole)) {
+      setActiveNav(defaultNavForRole(actorRole))
+      setAssistantActionNotice(t(locale, 'shell.rmOrderBlocked'))
+      return
+    }
     setOrderFilterRequest(null)
     setActiveOrderId(orderId)
     const nextNonce = ++orderOpenSeqRef.current
@@ -241,8 +460,13 @@ function App() {
     setActiveNav('orders')
   }
 
-  const handleNavigate = (target: NavId) => {
+  const handleNavigate = (target: AppNavId) => {
     setBellOpen(false)
+    if (!canAccessNav(actorRole, target)) {
+      setActiveNav(defaultNavForRole(actorRole))
+      setAssistantActionNotice(t(locale, 'shell.rmOrderBlocked'))
+      return
+    }
     if (target === 'orders') {
       setOrderOpenRequest(null)
       setOrderFilterRequest(null)
@@ -250,7 +474,7 @@ function App() {
       setNavResetNonce((n) => n + 1)
     } else {
       setActiveOrderId(null)
-      if (target === activeNav && target === 'tasks') {
+      if (target === effectiveNav && target === 'tasks') {
         setNavResetNonce((n) => n + 1)
       }
     }
@@ -260,11 +484,51 @@ function App() {
   const handleMerchantChange = (nextId: string) => {
     setSelectedId(nextId)
     setShellOrders([])
+    setMerchantApiConsent(null)
+    setConsentLoadedFor(null)
+    setConsentLoadFailed(false)
     setOrderOpenRequest(null)
     setActiveOrderId(null)
     setOrderFilterRequest(null)
     setAssistantActionNotice(null)
+    setConsentModal(null)
     setBellOpen(false)
+  }
+
+  const handleOpenAssistant = () => {
+    if (!selectedMerchant) return
+    const consentReady = consentLoadedFor === selectedMerchant.merchant_id
+    if (!consentReady) {
+      setAssistantActionNotice(
+        t(locale, 'ai.syncingConsent', {
+          merchant: selectedMerchant.merchant_id,
+        }),
+      )
+      return
+    }
+    if (consentLoadFailed) {
+      setAssistantActionNotice(t(locale, 'ai.consentLoadError'))
+      return
+    }
+    const resolved = consentStorage.resolve(
+      selectedMerchant.merchant_id,
+      merchantApiConsent,
+      revenueRepo.isLiveMode(),
+    )
+    const isRevoked = merchantApiConsent?.status === 'REVOKED'
+    if (isRm) {
+      if (isRevoked || !hasRequiredAiConsent('rm_vpbank', resolved)) {
+        openConsentGate('vpbank_sharing')
+        return
+      }
+      setAssistantOpen(true)
+      return
+    }
+    if (isRevoked || !resolved.ai_explanation) {
+      openConsentGate('ai_explanation', () => setAssistantOpen(true))
+      return
+    }
+    setAssistantOpen(true)
   }
 
   const handleExecuteUiAction = (action: UiAction) => {
@@ -274,9 +538,22 @@ function App() {
       const targetScreen = String(action.params.screen_id ?? '')
       const targetNav = screenIdToNavId(targetScreen)
       if (targetNav) {
+        if (!canAccessNav(actorRole, targetNav)) {
+          setAssistantActionNotice(t(locale, 'shell.rmOrderBlocked'))
+          return
+        }
         handleNavigate(targetNav)
-        setAssistantActionNotice(`Trợ lý AI đã chuyển màn hình: ${action.label}`)
+        setAssistantActionNotice(
+          locale === 'en'
+            ? `AI Assistant navigated to: ${action.label}`
+            : `Trợ lý AI đã chuyển màn hình: ${action.label}`,
+        )
       }
+      return
+    }
+
+    if (!canOpenOrderDetail(actorRole)) {
+      setAssistantActionNotice(t(locale, 'shell.rmOrderBlocked'))
       return
     }
 
@@ -284,7 +561,11 @@ function App() {
       const targetOrder = String(action.params.order_id ?? '').trim()
       if (targetOrder) {
         handleOpenOrder(targetOrder)
-        setAssistantActionNotice(`Trợ lý AI đã mở chi tiết đơn ${targetOrder}`)
+        setAssistantActionNotice(
+          locale === 'en'
+            ? `AI Assistant opened order ${targetOrder}`
+            : `Trợ lý AI đã mở chi tiết đơn ${targetOrder}`,
+        )
       }
       return
     }
@@ -295,7 +576,11 @@ function App() {
       setActiveOrderId(null)
       if (Object.keys(parsed).length === 0) {
         setActiveNav('orders')
-        setAssistantActionNotice('Trợ lý AI đã chuyển sang Danh sách đơn hàng.')
+        setAssistantActionNotice(
+          locale === 'en'
+            ? 'AI Assistant switched to Orders list.'
+            : 'Trợ lý AI đã chuyển sang Danh sách đơn hàng.',
+        )
         return
       }
       const nextNonce = ++orderFilterSeqRef.current
@@ -304,7 +589,11 @@ function App() {
         nonce: nextNonce,
       })
       setActiveNav('orders')
-      setAssistantActionNotice(`Trợ lý AI đã áp bộ lọc: ${action.label}`)
+      setAssistantActionNotice(
+        locale === 'en'
+          ? `AI Assistant applied filter: ${action.label}`
+          : `Trợ lý AI đã áp bộ lọc: ${action.label}`,
+      )
       return
     }
 
@@ -318,8 +607,12 @@ function App() {
       }
       setAssistantActionNotice(
         ids
-          ? `Chứng từ AI đánh dấu cần đối chiếu: ${ids}`
-          : `Trợ lý AI đã đánh dấu chứng từ cho ${targetOrder}`,
+          ? locale === 'en'
+            ? `AI highlighted evidence records: ${ids}`
+            : `Chứng từ AI đánh dấu cần đối chiếu: ${ids}`
+          : locale === 'en'
+            ? `AI highlighted evidence for ${targetOrder}`
+            : `Trợ lý AI đã đánh dấu chứng từ cho ${targetOrder}`,
       )
       return
     }
@@ -330,7 +623,9 @@ function App() {
         handleOpenOrder(targetOrder)
       }
       setAssistantActionNotice(
-        `Đã chuẩn bị bản nháp cho ${targetOrder || 'đơn hiện tại'} trong bảng Hỏi AI — vui lòng kiểm tra và phê duyệt thủ công.`,
+        locale === 'en'
+          ? `Prepared advisory draft for ${targetOrder || 'current order'} in AI Assistant — please review and approve manually.`
+          : `Đã chuẩn bị bản nháp cho ${targetOrder || 'đơn hiện tại'} trong bảng Hỏi AI — vui lòng kiểm tra và phê duyệt thủ công.`,
       )
     }
   }
@@ -341,9 +636,9 @@ function App() {
         {/* Left Sidebar (Desktop) / Scrollable Top Bar (Mobile & Tablet) */}
         <aside
           aria-label="Thanh điều hướng DOSANA"
-          className="dosana-sidebar relative overflow-hidden rounded-[20px] text-white print:hidden lg:flex lg:w-[188px] lg:shrink-0 lg:flex-col lg:self-stretch"
+          className="dosana-sidebar relative overflow-hidden rounded-[20px] text-white print:hidden lg:flex lg:w-[196px] lg:shrink-0 lg:flex-col lg:self-stretch"
         >
-          {/* Decorative soft lighter-green concentric arcs + radial glow in bottom ~40% */}
+          {/* Decorative soft lighter-green concentric arcs + radial glow */}
           <div
             aria-hidden="true"
             className="dosana-sidebar-glow pointer-events-none absolute inset-x-0 bottom-0 hidden h-[44%] lg:block"
@@ -378,16 +673,16 @@ function App() {
             </span>
           </div>
 
-          {/* Navigation Items */}
+          {/* Navigation Items (Role-filtered) */}
           <nav
             aria-label="Màn hình chính"
             className="no-scrollbar relative z-10 flex items-center gap-1 overflow-x-auto px-3 pt-1 pb-3 lg:min-h-0 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-1 lg:overflow-y-auto lg:px-2 lg:pt-0 lg:pb-4"
           >
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeNav === item.id
+            {visibleNavItems.map((item) => {
+              const isActive = effectiveNav === item.id
               const Icon = item.icon
               const badgeCount =
-                item.id === 'tasks' && actionNeededCount > 0
+                !isRm && item.id === 'tasks' && actionNeededCount > 0
                   ? actionNeededCount
                   : null
               return (
@@ -407,7 +702,7 @@ function App() {
                     strokeWidth={isActive ? 2 : 1.75}
                     aria-hidden="true"
                   />
-                  <span>{item.label}</span>
+                  <span>{t(locale, item.labelKey)}</span>
                   {badgeCount !== null && (
                     <span className="ml-1 inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-full bg-status-danger-solid px-1.5 text-[11px] leading-none font-semibold text-white tabular-nums lg:ml-auto">
                       {badgeCount}
@@ -436,14 +731,14 @@ function App() {
               </span>
             </div>
             <p className="mt-1.5 text-[11px] leading-snug text-white/90">
-              Một sản phẩm trong hệ sinh thái VPBank
+              {t(locale, 'shell.vpbankTagline')}
             </p>
           </div>
         </aside>
 
         {/* Main White-to-Mint Rounded Panel */}
         <div className="dosana-shell relative flex min-w-0 flex-1 flex-col self-stretch rounded-[24px] px-3.5 pt-3.5 pb-0 lg:h-full lg:min-h-0 print:h-auto print:overflow-visible print:rounded-none print:bg-white print:bg-none print:p-0 print:shadow-none xl:px-5 xl:pt-4">
-          {/* Subtle diagonal mint light accent in top-right (clipped independently so popovers are never clipped) */}
+          {/* Subtle diagonal mint light accent in top-right */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px] print:hidden"
@@ -454,56 +749,120 @@ function App() {
           {/* Persistent Header Row */}
           <header className="relative z-40 mb-3.5 flex shrink-0 flex-wrap items-start justify-between gap-3 print:hidden">
             <div className="min-w-0">
-              <h1 className="text-[22px] leading-tight font-bold tracking-tight text-ink sm:text-[24px]">
-                {selectedMerchant
-                  ? `Chào bạn, ${selectedMerchant.trade_name} 👋`
-                  : 'Chào bạn 👋'}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[22px] leading-tight font-bold tracking-tight text-ink sm:text-[24px]">
+                  {selectedMerchant
+                    ? t(locale, 'shell.greetingMerchant', {
+                        name: selectedMerchant.trade_name,
+                      })
+                    : t(locale, 'shell.greetingDefault')}
+                </h1>
+                <Badge
+                  variant="outline"
+                  className="border-surface-border bg-status-success-bg text-[11px] font-semibold text-status-success-fg"
+                >
+                  {t(locale, roleBadgeKey(session))}
+                </Badge>
+              </div>
               <p className="mt-1 text-[13px] text-ink-muted">
-                Dưới đây là bức tranh dòng tiền và đối soát của cửa hàng.
+                {isRm
+                  ? t(locale, 'shell.subtitleRm')
+                  : t(locale, 'shell.subtitleMerchant')}
               </p>
-              {activeNav === 'overview' && (
+              {effectiveNav === 'overview' && (
                 <div className="mt-0.5 [&_p]:text-[11px] [&_p]:text-ink-muted">
                   <MockNotice />
                 </div>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Static Data Cut-off Label (non-interactive) */}
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-subtle tabular-nums">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Static Data Cut-off Label */}
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-subtle tabular-nums">
                 <Calendar
                   className="size-3.5 shrink-0 text-ink-muted"
                   aria-hidden="true"
                 />
                 <span className="whitespace-nowrap">
-                  Số liệu đến 02/12/2026
+                  {t(locale, 'shell.cutoffDate')}
                 </span>
               </span>
 
-              {/* Notifications Button */}
-              <button
-                ref={bellButtonRef}
-                type="button"
-                aria-label={
-                  urgentOrders.length > 0
-                    ? `Thông báo: ${openOrders.length} giao dịch cần chú ý`
-                    : 'Thông báo'
-                }
-                aria-expanded={bellOpen}
-                aria-haspopup="dialog"
-                aria-controls={bellOpen ? 'notifications-popover' : undefined}
-                onClick={() => setBellOpen((prev) => !prev)}
-                className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.03)] transition-colors hover:bg-surface-hover"
+              {/* VI / EN Toggle */}
+              <div
+                role="group"
+                aria-label="Language"
+                className="inline-flex h-8 items-center rounded-full border border-surface-border bg-card p-0.5 shadow-xs"
               >
-                <Bell className="size-4" aria-hidden="true" />
-                {urgentOrders.length > 0 && (
-                  <span
-                    className="absolute top-2 right-2 size-2 rounded-full bg-status-danger-dot ring-2 ring-white"
-                    aria-hidden="true"
-                  />
-                )}
+                <Languages
+                  className="mx-1.5 size-3.5 text-ink-muted"
+                  aria-hidden="true"
+                />
+                {(['vi', 'en'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={locale === lang}
+                    onClick={() => handleLocaleChange(lang)}
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase transition-colors ${
+                      locale === lang
+                        ? 'bg-brand text-white'
+                        : 'text-ink-secondary hover:bg-surface-hover'
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+
+              {/* Replay 4-Step Onboarding Tour Button */}
+              <button
+                type="button"
+                onClick={handleReplayTour}
+                aria-label={t(locale, 'shell.replayTourAria')}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[12px] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
+              >
+                <Compass className="size-3.5 text-brand" aria-hidden="true" />
+                <span>{t(locale, 'shell.replayTour')}</span>
               </button>
+
+              {/* Switch Role / Sign Out Button */}
+              <button
+                type="button"
+                onClick={handleSignOut}
+                aria-label={t(locale, 'shell.switchRole')}
+                title={t(locale, 'shell.switchRole')}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[12px] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
+              >
+                <LogOut className="size-3.5 text-ink-muted" aria-hidden="true" />
+                <span>{t(locale, 'shell.switchRole')}</span>
+              </button>
+
+              {/* Notifications Button (non-RM only) */}
+              {!isRm && (
+                <button
+                  ref={bellButtonRef}
+                  type="button"
+                  aria-label={
+                    urgentOrders.length > 0
+                      ? `${t(locale, 'shell.notifications')}: ${openOrders.length}`
+                      : t(locale, 'shell.notifications')
+                  }
+                  aria-expanded={bellOpen}
+                  aria-haspopup="dialog"
+                  aria-controls={bellOpen ? 'notifications-popover' : undefined}
+                  onClick={() => setBellOpen((prev) => !prev)}
+                  className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink shadow-[0_1px_2px_rgb(0_0_0/0.03)] transition-colors hover:bg-surface-hover"
+                >
+                  <Bell className="size-4" aria-hidden="true" />
+                  {urgentOrders.length > 0 && (
+                    <span
+                      className="absolute top-2 right-2 size-2 rounded-full bg-status-danger-dot ring-2 ring-white"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              )}
 
               {/* Merchant Picker styled as Avatar + ChevronDown */}
               {selectedMerchant && (
@@ -552,18 +911,18 @@ function App() {
             </div>
 
             {/* Notifications Popover */}
-            {bellOpen && (
+            {bellOpen && !isRm && (
               <div
                 ref={bellPopoverRef}
                 id="notifications-popover"
                 role="dialog"
                 tabIndex={-1}
-                aria-label="Giao dịch cần chú ý"
+                aria-label={t(locale, 'shell.priorityAlerts')}
                 className="dosana-popover absolute top-full right-0 z-40 mt-2 max-h-[calc(100vh-5.5rem)] w-full max-w-[340px] overflow-y-auto rounded-2xl p-3 focus:outline-none"
               >
                 <div className="mb-2 flex items-center justify-between gap-2 px-1">
                   <h2 className="text-[13px] font-semibold text-ink">
-                    Giao dịch ưu tiên xử lý
+                    {t(locale, 'shell.priorityAlerts')}
                   </h2>
                   {openOrders.length > 0 && (
                     <span className="text-[11.5px] font-medium text-ink-muted tabular-nums">
@@ -574,7 +933,7 @@ function App() {
 
                 {urgentOrders.length === 0 ? (
                   <p className="rounded-xl bg-surface-subtle px-3 py-4 text-center text-[12.5px] text-ink-muted">
-                    Không có giao dịch cần chú ý.
+                    {t(locale, 'shell.noAlerts')}
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
@@ -619,7 +978,7 @@ function App() {
                       onClick={() => handleNavigate('orders')}
                       className="inline-flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[12px] font-semibold text-brand-dark transition-colors hover:bg-surface-hover"
                     >
-                      Xem tất cả giao dịch
+                      {t(locale, 'shell.viewAllOrders')}
                       <ArrowRight className="size-3.5" aria-hidden="true" />
                     </button>
                   </div>
@@ -628,7 +987,7 @@ function App() {
             )}
           </header>
 
-          {/* Main Content Area (independent scroll on desktop, full flow on print) */}
+          {/* Main Content Area */}
           <main
             ref={mainRef}
             className="relative z-10 min-w-0 flex-1 pb-20 lg:min-h-0 lg:overflow-y-auto print:h-auto print:overflow-visible print:pb-0"
@@ -636,7 +995,7 @@ function App() {
             {loading && (
               <Card className="mb-4" role="status" aria-live="polite">
                 <CardContent className="text-sm text-muted-foreground">
-                  Đang tải danh sách cửa hàng...
+                  {t(locale, 'shell.loadingMerchants')}
                 </CardContent>
               </Card>
             )}
@@ -659,7 +1018,7 @@ function App() {
                       setRetryCount((n) => n + 1)
                     }}
                   >
-                    Thử lại
+                    {t(locale, 'shell.retry')}
                   </Button>
                 </AlertDescription>
               </Alert>
@@ -668,7 +1027,7 @@ function App() {
             {!loading && !error && merchants.length === 0 && (
               <Card className="mb-4" role="status">
                 <CardContent className="text-sm text-muted-foreground">
-                  Không có cửa hàng nào trong danh sách.
+                  {t(locale, 'shell.emptyMerchants')}
                 </CardContent>
               </Card>
             )}
@@ -692,12 +1051,12 @@ function App() {
                         size="xs"
                         onClick={() => setAssistantActionNotice(null)}
                       >
-                        Ẩn
+                        {t(locale, 'shell.hide')}
                       </Button>
                     </AlertDescription>
                   </Alert>
                 )}
-                {activeNav === 'overview' && (
+                {effectiveNav === 'overview' && !isRm && (
                   <Overview
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
@@ -705,7 +1064,7 @@ function App() {
                     onOpenOrder={handleOpenOrder}
                   />
                 )}
-                {activeNav === 'orders' && (
+                {effectiveNav === 'orders' && !isRm && (
                   <Orders
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
@@ -717,56 +1076,79 @@ function App() {
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
-                {activeNav === 'cashflow' && (
+                {effectiveNav === 'cashflow' && (
                   <CashflowHealth
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
+                    actorRole={actorRole}
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
-                {activeNav === 'reports' && (
+                {effectiveNav === 'reports' && (
                   <div className="space-y-4">
                     <PeriodReport
                       key={`${selectedMerchant.merchant_id}-report`}
                       merchant={selectedMerchant}
+                      actorRole={actorRole}
                       onOpenConsent={() => handleNavigate('documents')}
                     />
                     <div className="print:hidden">
-                      <Dashboard key={selectedMerchant.merchant_id} merchant={selectedMerchant} />
+                      <Dashboard
+                        key={selectedMerchant.merchant_id}
+                        merchant={selectedMerchant}
+                      />
                     </div>
                   </div>
                 )}
-                {activeNav === 'tasks' && (
+                {effectiveNav === 'tasks' && !isRm && (
                   <Home
                     key={`${selectedMerchant.merchant_id}-${navResetNonce}`}
                     merchant={selectedMerchant}
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
-                {activeNav === 'documents' && (
+                {effectiveNav === 'documents' && (
                   <AuditConsent
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
+                    locale={locale}
+                    actorRole={actorRole}
+                    representativeName={session.display_name}
+                    onConsentChanged={() => setConsentVersion((v) => v + 1)}
                   />
                 )}
-                {activeNav === 'channels' && (
-                  <ImportData key={selectedMerchant.merchant_id} merchant={selectedMerchant} />
+                {effectiveNav === 'channels' && !isRm && (
+                  <ImportData
+                    key={selectedMerchant.merchant_id}
+                    merchant={selectedMerchant}
+                    locale={locale}
+                    consentVersion={consentVersion}
+                    onRequestDataConsent={(onUnlocked) =>
+                      openConsentGate('data_processing', onUnlocked)
+                    }
+                  />
                 )}
               </>
             )}
           </main>
         </div>
 
-        {/* Docked Contextual AI Assistant at xl+ (slide-over overlay at <xl) */}
+        {/* Docked Contextual AI Assistant */}
         {selectedMerchant && (
           <AssistantPanel
             open={assistantOpen}
             onClose={() => setAssistantOpen(false)}
             merchant={selectedMerchant}
-            screenId={navIdToScreenId(activeNav, activeOrderId)}
-            activeOrderId={activeOrderId}
+            screenId={navIdToScreenId(effectiveNav, activeOrderId)}
+            activeOrderId={isRm ? null : activeOrderId}
+            locale={locale}
+            actorRole={actorRole}
+            consentVersion={consentVersion}
             onExecuteUiAction={handleExecuteUiAction}
             onResetNotice={() => setAssistantActionNotice(null)}
+            onRequestConsent={(purpose) =>
+              openConsentGate(purpose, () => setAssistantOpen(true))
+            }
             onOpenConsent={() => {
               setAssistantOpen(false)
               handleNavigate('documents')
@@ -775,14 +1157,14 @@ function App() {
         )}
       </div>
 
-      {/* Bottom-right VPBank-branded AI Assistant FAB (hidden when panel is open or printing) */}
+      {/* Bottom-right VPBank-branded AI Assistant FAB */}
       {selectedMerchant && !assistantOpen && (
         <button
           type="button"
-          onClick={() => setAssistantOpen(true)}
+          onClick={handleOpenAssistant}
           aria-expanded={assistantOpen}
           aria-controls="dosana-assistant-panel"
-          aria-label="Mở Trợ lý Hỏi AI VPBank DOSANA"
+          aria-label={t(locale, 'shell.askAiAria')}
           className="dosana-vpbank-fab fixed right-5 bottom-5 z-30 inline-flex h-12 items-center gap-2.5 rounded-full pr-4 pl-2.5 text-white transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand print:hidden"
         >
           <span
@@ -794,19 +1176,53 @@ function App() {
                 fill="currentColor"
                 d="M3.5 6.5L9.8 18h2.6L6.1 6.5H3.5Zm7.2 0L15 14.3l4.3-7.8h-2.7l-1.6 3.2-1.6-3.2h-2.7Z"
               />
-              <circle cx="17.8" cy="6.2" r="2.1" className="fill-brand-accent-red" />
+              <circle
+                cx="17.8"
+                cy="6.2"
+                r="2.1"
+                className="fill-brand-accent-red"
+              />
             </svg>
           </span>
           <span className="flex flex-col items-start leading-tight">
             <span className="flex items-center gap-1 text-[13px] font-semibold tracking-tight">
               <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
-              Hỏi AI
+              {t(locale, 'shell.askAiTitle')}
             </span>
             <span className="text-[10px] font-medium text-white/85">
-              VPBank Assistant
+              {t(locale, 'shell.askAiSubtitle')}
             </span>
           </span>
         </button>
+      )}
+
+      {/* Single Non-Overlapping Overlay: ConsentGateModal OR OnboardingTour */}
+      {selectedMerchant && consentModal !== null && (
+        <ConsentGateModal
+          open
+          purpose={consentModal.purpose}
+          merchant={selectedMerchant}
+          locale={locale}
+          actorRole={actorRole}
+          representativeName={session.display_name}
+          isRevoked={merchantApiConsent?.status === 'REVOKED'}
+          onClose={() => setConsentModal(null)}
+          onGranted={() => {
+            const callback = consentModal.onGranted
+            setConsentModal(null)
+            setConsentVersion((v) => v + 1)
+            callback?.()
+          }}
+        />
+      )}
+
+      {selectedMerchant && consentModal === null && (
+        <OnboardingTour
+          open={isTourOpen}
+          locale={locale}
+          onFinish={handleCloseTour}
+          onSkip={handleCloseTour}
+        />
       )}
     </div>
   )

@@ -2,8 +2,11 @@ import { createContext, useContext } from 'react'
 import type {
   AiAdvisorService,
   AssistantService,
+  AuthService,
   ConsentStorage,
+  ConsentWriter,
   RevenueRepository,
+  SessionStorage,
 } from '../application/ports.ts'
 import { createDefaultAppServices, type AppServices } from './container.ts'
 
@@ -29,4 +32,16 @@ export function useAssistantService(): AssistantService {
 
 export function useConsentStorage(): ConsentStorage {
   return useAppServices().consentStorage
+}
+
+export function useConsentWriter(): ConsentWriter {
+  return useAppServices().consentWriter
+}
+
+export function useAuthService(): AuthService {
+  return useAppServices().authService
+}
+
+export function useSessionStorage(): SessionStorage {
+  return useAppServices().sessionStorage
 }

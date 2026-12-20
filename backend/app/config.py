@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from dataclasses import dataclass
 from datetime import date, timedelta, timezone, tzinfo
 from pathlib import Path
@@ -17,6 +18,7 @@ DEFAULT_AS_OF = "2026-12-02"
 DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 DEFAULT_AI_URL = "http://127.0.0.1:8001"
 DEFAULT_AI_HTTP_TIMEOUT_SECONDS = 65
+_DEFAULT_EPHEMERAL_AUTH_SECRET = secrets.token_hex(32)
 
 
 def _load_root_dotenv() -> dict[str, str]:
@@ -52,6 +54,15 @@ def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
         return max(minimum, int(raw))
     except ValueError:
         return default
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = _env_or_dotenv(name, "true" if default else "false").strip().lower()
+    if raw in ("false", "0", "no", "off"):
+        return False
+    if raw in ("true", "1", "yes", "on"):
+        return True
+    return default
 
 
 def load_timezone(name: str) -> tzinfo:
@@ -100,6 +111,9 @@ class Config:
     ai_url: str = DEFAULT_AI_URL
     ai_internal_key: str = ""
     ai_http_timeout_seconds: int = DEFAULT_AI_HTTP_TIMEOUT_SECONDS
+    auth_secret: str = _DEFAULT_EPHEMERAL_AUTH_SECRET
+    auth_demo_enabled: bool = True
+    google_client_id: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -113,6 +127,11 @@ class Config:
             ai_http_timeout_seconds=_env_int(
                 "AI_HTTP_TIMEOUT_SECONDS", DEFAULT_AI_HTTP_TIMEOUT_SECONDS, minimum=5
             ),
+            auth_secret=_env_or_dotenv(
+                "AUTH_SESSION_SECRET", _DEFAULT_EPHEMERAL_AUTH_SECRET
+            ),
+            auth_demo_enabled=_env_bool("AUTH_DEMO_ENABLED", True),
+            google_client_id=_env_or_dotenv("GOOGLE_CLIENT_ID", ""),
         )
 
     @property

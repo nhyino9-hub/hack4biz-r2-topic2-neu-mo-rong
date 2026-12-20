@@ -426,6 +426,121 @@ class V2AssistantAndHarnessTests(unittest.TestCase):
         self.assertEqual(report.status, "needs_review")
         self.assertEqual(report.telemetry.voting_outcome, "timeout")
 
+    def test_v2_bilingual_english_assistant_queries_and_locale_fallback(self) -> None:
+        client = self._build_client()
+
+        # 1. Explicit English question with locale="en" -> English anomaly response & EN UI action label
+        en_anomaly = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-en-01",
+                "question": "Filter high-risk P1 anomalies on Shopee pending approval",
+                "locale": "en",
+                "consent_ai_granted": True,
+                "page_context": {"screen_id": "SC-2", "merchant_id": "MCH-018"},
+            },
+        )
+        self.assertEqual(en_anomaly.status_code, 200)
+        en_body = en_anomaly.json()
+        self.assertEqual(en_body["status"], "answered")
+        self.assertIn("Merchant MCH-018", en_body["answer"])
+        self.assertIn("advisory only", en_body["disclaimer"].lower())
+        f_actions = [a for a in en_body["ui_actions"] if a["type"] == "apply_filter"]
+        self.assertEqual(len(f_actions), 1)
+        self.assertIn("Filter orders:", f_actions[0]["label"])
+        self.assertEqual(f_actions[0]["params"]["priority"], "P1")
+        self.assertEqual(f_actions[0]["params"]["channel_code"], "SHOPEE")
+        self.assertEqual(f_actions[0]["params"]["approval_status"], "PENDING_APPROVAL")
+
+        # 2. English question even when locale="vi" -> auto-detects English response
+        en_explain = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-en-02",
+                "question": "Why is order ORD-00373 discrepant?",
+                "locale": "vi",
+                "consent_ai_granted": True,
+                "page_context": {"screen_id": "SC-3", "merchant_id": "MCH-011", "order_id": "ORD-00373"},
+            },
+        )
+        self.assertEqual(en_explain.status_code, 200)
+        exp_body = en_explain.json()
+        self.assertEqual(exp_body["status"], "answered")
+        self.assertIn("Order ORD-00373", exp_body["answer"])
+        self.assertIn("advisory only", exp_body["disclaimer"].lower())
+
+        # 3. English RM order-detail denial & consent error localized in English
+        rm_denied_consent = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-en-rm",
+                "question": "Show portfolio summary",
+                "locale": "en",
+                "actor_role": "rm_vpbank",
+                "consent_ai_granted": True,
+                "consent_vpbank_granted": False,
+                "page_context": {"screen_id": "SC-7", "merchant_id": "MCH-011"},
+            },
+        )
+        self.assertEqual(rm_denied_consent.status_code, 403)
+        self.assertIn("dual consent", rm_denied_consent.json()["detail"].lower())
+
+        rm_order_en = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-en-rm-ord",
+                "question": "Show detail for ORD-00373",
+                "locale": "en",
+                "actor_role": "rm_vpbank",
+                "consent_ai_granted": True,
+                "consent_vpbank_granted": True,
+                "page_context": {"screen_id": "SC-7", "merchant_id": "MCH-011"},
+            },
+        )
+        self.assertEqual(rm_order_en.status_code, 200)
+        self.assertEqual(rm_order_en.json()["status"], "denied")
+        self.assertIn("aggregate metrics", rm_order_en.json()["answer"].lower())
+
+        # 4. RM cannot bypass aggregate-only guard via explicit_reinvestigate or reinvestigate keywords
+        rm_reinv = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-en-rm-reinv",
+                "question": "Reinvestigate ORD-00373 right now",
+                "locale": "en",
+                "actor_role": "rm_vpbank",
+                "explicit_reinvestigate": True,
+                "consent_ai_granted": True,
+                "consent_vpbank_granted": True,
+                "page_context": {"screen_id": "SC-7", "merchant_id": "MCH-011"},
+            },
+        )
+        self.assertEqual(rm_reinv.status_code, 200)
+        self.assertEqual(rm_reinv.json()["status"], "denied")
+        self.assertIsNone(rm_reinv.json()["investigation_id"])
+
+        # 5. EN quick prompt "Prepare an advisory draft for order {orderId}" routes to prefill_draft
+        en_draft = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-en-draft",
+                "question": "Prepare an advisory draft for order ORD-00373",
+                "locale": "en",
+                "consent_ai_granted": True,
+                "page_context": {
+                    "screen_id": "SC-3",
+                    "merchant_id": "MCH-011",
+                    "order_id": "ORD-00373",
+                },
+            },
+        )
+        self.assertEqual(en_draft.status_code, 200)
+        en_draft_body = en_draft.json()
+        self.assertEqual(en_draft_body["status"], "answered")
+        self.assertTrue(
+            any(a["type"] == "prefill_draft" for a in en_draft_body["ui_actions"])
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

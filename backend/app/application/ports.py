@@ -68,6 +68,22 @@ class MerchantReadRepository(Protocol):
     def consent(self, merchant_id: str) -> dict | None: ...
 
 
+class ConsentWriteRepository(Protocol):
+    """Separate write/purpose-read port for persisted consent & audit logs (preserves MerchantReadRepository)."""
+
+    def record_consent(
+        self,
+        *,
+        merchant_id: str,
+        purpose: str,
+        granted: bool,
+        actor_label: str,
+        representative_name: str,
+    ) -> dict: ...
+
+    def get_purpose_consents(self, merchant_id: str) -> dict | None: ...
+
+
 class AiAdvisorPort(Protocol):
     """Port for B3 + V2 AI Service integration (implemented in infrastructure)."""
 

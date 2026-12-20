@@ -15,6 +15,7 @@ RecommendationMode = Literal["service", "evidence_only"]
 CashflowPerspective = Literal["merchant", "bank"]
 CashflowOverallLevel = Literal["stable", "watch", "action", "insufficient"]
 ActorRole = Literal["merchant_owner", "accountant", "rm_vpbank"]
+Locale = Literal["vi", "en"]
 AssistantStatus = Literal[
     "answered",
     "needs_clarification",
@@ -310,6 +311,7 @@ class AssistantQueryRequest(ConsentFields):
     authorized_merchant_ids: list[str] = Field(default_factory=list)
     explicit_reinvestigate: bool = False
     history: list[ConversationTurnDto] = Field(default_factory=list)
+    locale: Locale = "vi"
 
 
 class UiActionDto(BaseModel):

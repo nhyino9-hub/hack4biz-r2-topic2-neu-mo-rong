@@ -43,10 +43,18 @@ export async function fetchJson<T>(
   signal?: AbortSignal,
   baseOverride?: string,
   fetchImpl: typeof fetch = fetch,
+  sessionToken?: string | null,
 ): Promise<T> {
   const base = baseOverride !== undefined ? baseOverride : getEnvApiBase()
   const url = apiUrl(path, base)
-  const response = await fetchImpl(url, { signal })
+  const headers: Record<string, string> | undefined =
+    base?.trim() && sessionToken
+      ? { 'X-Session-Token': sessionToken }
+      : undefined
+  const response = await fetchImpl(
+    url,
+    headers ? { signal, headers } : { signal },
+  )
 
   if (!response.ok) {
     const detail = await readErrorDetail(response)
@@ -74,14 +82,24 @@ export async function fetchJson<T>(
 export class HttpRevenueRepository implements RevenueRepository {
   private readonly baseUrl?: string
   private readonly fetchImpl: typeof fetch
+  private readonly tokenProvider?: () => string | null
 
-  constructor(baseUrl?: string, fetchImpl: typeof fetch = fetch) {
+  constructor(
+    baseUrl?: string,
+    fetchImpl: typeof fetch = fetch,
+    tokenProvider?: () => string | null,
+  ) {
     this.baseUrl = baseUrl
     this.fetchImpl = fetchImpl
+    this.tokenProvider = tokenProvider
   }
 
   private resolveBase(): string | undefined {
     return this.baseUrl !== undefined ? this.baseUrl : getEnvApiBase()
+  }
+
+  private resolveToken(): string | null {
+    return this.tokenProvider ? this.tokenProvider() : null
   }
 
   isLiveMode(): boolean {
@@ -94,6 +112,7 @@ export class HttpRevenueRepository implements RevenueRepository {
       signal,
       this.resolveBase(),
       this.fetchImpl,
+      this.resolveToken(),
     )
   }
 
@@ -106,6 +125,7 @@ export class HttpRevenueRepository implements RevenueRepository {
       signal,
       this.resolveBase(),
       this.fetchImpl,
+      this.resolveToken(),
     )
   }
 
@@ -115,6 +135,7 @@ export class HttpRevenueRepository implements RevenueRepository {
       signal,
       this.resolveBase(),
       this.fetchImpl,
+      this.resolveToken(),
     )
   }
 
@@ -124,6 +145,7 @@ export class HttpRevenueRepository implements RevenueRepository {
       signal,
       this.resolveBase(),
       this.fetchImpl,
+      this.resolveToken(),
     )
   }
 
@@ -136,6 +158,7 @@ export class HttpRevenueRepository implements RevenueRepository {
       signal,
       this.resolveBase(),
       this.fetchImpl,
+      this.resolveToken(),
     )
   }
 
@@ -148,6 +171,7 @@ export class HttpRevenueRepository implements RevenueRepository {
       signal,
       this.resolveBase(),
       this.fetchImpl,
+      this.resolveToken(),
     )
   }
 }

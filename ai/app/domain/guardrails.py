@@ -12,6 +12,7 @@ from app.domain.models import (
     ConsentContext,
     DiscrepancyProof,
     KnowledgeChunk,
+    Locale,
     OrderContext,
     PeriodSummaryContext,
     UiAction,
@@ -21,10 +22,26 @@ from app.domain.pii import mask_text
 
 ZERO_PERCENT_RE = re.compile(r"(?<!\d)0(?:[.,]0+)?\s*%")
 VND_AMOUNT_RE = re.compile(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:₫|đ|vnđ|vnd)\b", re.IGNORECASE)
-LEVEL_ZERO_RE = re.compile(r"\b(?:0\s*cấp|cấp\s*0)\b", re.IGNORECASE)
+LEVEL_ZERO_RE = re.compile(
+    r"\b(?:0\s*cấp|cấp\s*0|level\s*0|0\s*levels?|zero\s+approval\s+levels?)\b",
+    re.IGNORECASE,
+)
 NULL_VND_RE = re.compile(r"\b(?:None|null)\s*(?:₫|đ|vnd)\b", re.IGNORECASE)
+_VI_DIACRITICS_RE = re.compile(
+    r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
+    re.IGNORECASE,
+)
+_EN_SIGNAL_RE = re.compile(
+    r"\b(?:why|what|how|when|which|where|show|list|filter|explain|check|recheck|reinvestigate|"
+    r"orders?|anomal(?:y|ies)|discrepanc(?:y|ies)|exception(?:s)?|mismatch(?:es)?|high[- ]risk|"
+    r"revenue|summary|overview|period|month|refund|claim|journal|draft|prefill|consent|sharing|"
+    r"vpbank|fees?|cashflow|merchant|portfolio|pending|approval|status|overdue|in[- ]transit|"
+    r"please|help|me|for|this|these|the|how\s+many|cases?)\b",
+    re.IGNORECASE,
+)
 
 FORBIDDEN_EXECUTION_CLAIMS: tuple[str, ...] = (
+    # Vietnamese
     "đã hoàn tiền cho khách",
     "hệ thống đã hoàn tiền",
     "đã gửi khiếu nại",
@@ -33,14 +50,37 @@ FORBIDDEN_EXECUTION_CLAIMS: tuple[str, ...] = (
     "hệ thống đã ghi sổ",
     "đã đăng ký dịch vụ",
     "hệ thống đã đăng ký",
+    # English
+    "already refunded",
+    "has refunded",
+    "refund has been processed",
+    "refunded the customer",
+    "system refunded",
+    "already filed a claim",
+    "already submitted the claim",
+    "claim has been submitted",
+    "already posted journal",
+    "posted to the ledger",
+    "journal entry posted",
+    "already registered the service",
+    "system has registered",
 )
 
 FORBIDDEN_CREDIT_CLAIMS: tuple[str, ...] = (
+    # Vietnamese
     "điểm tín dụng là",
     "chấm điểm tín dụng",
     "đề xuất hạn mức vay",
     "hạn mức vay là",
     "duyệt vay",
+    # English
+    "credit score",
+    "credit rating",
+    "loan limit",
+    "credit limit",
+    "loan approval",
+    "approved for a loan",
+    "approve your loan",
 )
 
 AMBIGUOUS_ROOT_CAUSES: frozenset[str] = frozenset(
@@ -304,6 +344,41 @@ def validate_discrepancy_proof(proof: DiscrepancyProof) -> GuardrailReport:
         failures.append("missing_snapshot_id")
     if not proof.reproducible_sql.strip().upper().startswith("SELECT"):
         failures.append("non_select_reproducible_sql")
+    return GuardrailReport(passed=not failures, failures=tuple(failures))
+
+
+def detect_response_locale(question: str, requested_locale: Locale = "vi") -> Locale:
+    """Detect response locale from question text, falling back to requested_locale."""
+    text = question.strip()
+    if text:
+        if _VI_DIACRITICS_RE.search(text):
+            return "vi"
+        if _EN_SIGNAL_RE.search(text):
+            return "en"
+    return "en" if requested_locale == "en" else "vi"
+
+
+def validate_assistant_output(
+    texts: Sequence[str],
+    *,
+    approval_level: int | None = None,
+) -> GuardrailReport:
+    """Validate bilingual assistant output against forbidden execution, credit, and level-0 claims."""
+    combined = "\n".join(texts)
+    lowered = combined.lower()
+    failures: list[str] = []
+
+    for phrase in FORBIDDEN_EXECUTION_CLAIMS:
+        if phrase in lowered:
+            failures.append(f"execution_claim:{phrase}")
+
+    for phrase in FORBIDDEN_CREDIT_CLAIMS:
+        if phrase in lowered:
+            failures.append(f"forbidden_credit_claim:{phrase}")
+
+    if approval_level == 0 and LEVEL_ZERO_RE.search(combined):
+        failures.append("forbidden_zero_approval_level_phrase")
+
     return GuardrailReport(passed=not failures, failures=tuple(failures))
 
 

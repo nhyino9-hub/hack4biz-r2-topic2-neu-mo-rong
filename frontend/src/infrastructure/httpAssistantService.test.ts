@@ -150,4 +150,36 @@ describe('HttpAssistantService', () => {
     assert.equal(filterAction.params.only_anomalies, true)
     assert.equal(filterAction.params.channel_code, 'SFOOD')
   })
+
+  it('localizes offline case_stats and matchedOrder branches cleanly in EN mode', async () => {
+    const svc = new HttpAssistantService('')
+
+    const caseRes = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      locale: 'en',
+      question: 'How many new and resolved cases in November 2026?',
+      page_context: { screen_id: 'SC-2', merchant_id: 'MCH-018' },
+    })
+    assert.equal(caseRes.status, 'answered')
+    assert.match(caseRes.answer, /Offline mock mode/i)
+    assert.match(caseRes.disclaimer, /advisory only/i)
+    assert.equal(caseRes.ui_actions[0]?.label, 'Open Discrepancy Orders (SC-2)')
+
+    const orderRes = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      locale: 'en',
+      question: 'Explain ORD-00373',
+      page_context: {
+        screen_id: 'SC-3',
+        merchant_id: 'MCH-011',
+        order_id: 'ORD-00373',
+      },
+    })
+    assert.equal(orderRes.status, 'answered')
+    assert.match(orderRes.answer, /Viewing order context ORD-00373/i)
+    assert.match(orderRes.disclaimer, /advisory only/i)
+    assert.equal(orderRes.ui_actions[0]?.label, 'Open order detail ORD-00373')
+  })
 })

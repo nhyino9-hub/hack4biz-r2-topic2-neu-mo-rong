@@ -26,13 +26,17 @@ import {
 import {
   filterSafeUiActions,
   parseOrderFilterAction,
-  screenLabel,
 } from '@/domain/assistantActions'
+import { hasRequiredAiConsent } from '@/domain/auth'
+import { screenLabelLocalized, t } from '@/domain/i18n'
 import { formatVnd } from '@/domain/rootCauses'
 import type {
+  ActorRole,
   AssistantQueryResponse,
   AssistantStatus,
   AssistantTurn,
+  ConsentPurposeKey,
+  Locale,
   Merchant,
   MerchantConsent,
   UiAction,
@@ -48,9 +52,13 @@ export interface AssistantPanelProps {
   merchant: Merchant
   screenId: string
   activeOrderId: string | null
+  locale: Locale
+  actorRole: ActorRole
+  consentVersion?: number
   onExecuteUiAction: (action: UiAction) => void
   onResetNotice?: () => void
   onOpenConsent: () => void
+  onRequestConsent?: (purpose: ConsentPurposeKey) => void
 }
 
 interface ChatEntry {
@@ -75,34 +83,37 @@ function readIsDocked(): boolean {
   return window.matchMedia(DOCKED_MEDIA_QUERY).matches
 }
 
-function statusPillMeta(status: AssistantStatus): {
+function statusPillMeta(
+  status: AssistantStatus,
+  locale: Locale,
+): {
   label: string
   className: string
 } {
   switch (status) {
     case 'answered':
       return {
-        label: 'Đã xác minh',
+        label: t(locale, 'ai.status.answered'),
         className: 'bg-status-success-bg text-status-success-fg',
       }
     case 'needs_review':
       return {
-        label: 'Cần xem xét',
+        label: t(locale, 'ai.status.needs_review'),
         className: 'bg-status-warning-bg text-status-warning-fg',
       }
     case 'needs_clarification':
       return {
-        label: 'Cần làm rõ',
+        label: t(locale, 'ai.status.needs_clarification'),
         className: 'bg-status-info-bg text-status-info-fg',
       }
     case 'investigating':
       return {
-        label: 'Đang điều tra',
+        label: t(locale, 'ai.status.investigating'),
         className: 'bg-status-info-bg text-status-info-fg',
       }
     case 'denied':
       return {
-        label: 'Bị chặn quyền',
+        label: t(locale, 'ai.status.denied'),
         className: 'bg-status-danger-bg text-status-danger-fg',
       }
   }
@@ -129,9 +140,13 @@ export function AssistantPanel({
   merchant,
   screenId,
   activeOrderId,
+  locale,
+  actorRole,
+  consentVersion = 0,
   onExecuteUiAction,
   onResetNotice,
   onOpenConsent,
+  onRequestConsent,
 }: AssistantPanelProps) {
   const assistantService = useAssistantService()
   const revenueRepo = useRevenueRepository()
@@ -223,7 +238,7 @@ export function AssistantPanel({
         }
       })
     return () => controller.abort()
-  }, [revenueRepo, merchant.merchant_id])
+  }, [revenueRepo, merchant.merchant_id, consentVersion])
 
   useEffect(() => {
     return consentStorage.subscribe(merchant.merchant_id, () =>
@@ -235,8 +250,11 @@ export function AssistantPanel({
   const resolvedConsent = consentStorage.resolve(
     merchant.merchant_id,
     apiConsent,
+    revenueRepo.isLiveMode(),
   )
-  const aiConsentAllowed = resolvedConsent.ai_explanation
+  const aiConsentAllowed =
+    apiConsent?.status !== 'REVOKED' &&
+    hasRequiredAiConsent(actorRole, resolvedConsent)
   const canSend = consentLoaded && !consentLoadFailed && aiConsentAllowed
 
   useEffect(() => {
@@ -297,40 +315,47 @@ export function AssistantPanel({
   if (!open) return null
 
   const quickPrompts: { label: string; prompt: string; reinvestigate?: boolean }[] =
-    activeOrderId
+    actorRole === 'rm_vpbank'
       ? [
           {
-            label: `Giải thích ${activeOrderId}`,
-            prompt: `Vì sao đơn ${activeOrderId} bị lệch tiền?`,
-          },
-          {
-            label: 'Kiểm tra lại (System 2)',
-            prompt: `Kiểm tra lại giúp anh đơn ${activeOrderId} xem chứng từ và phí có khớp không?`,
-            reinvestigate: true,
-          },
-          {
-            label: 'Điền sẵn nháp xử lý',
-            prompt: `Điền sẵn bản nháp xử lý cho đơn ${activeOrderId}`,
+            label: t(locale, 'ai.quick.rmPortfolio'),
+            prompt: t(locale, 'ai.quick.rmPortfolioPrompt'),
           },
         ]
-      : [
-          {
-            label: 'Giao dịch bất thường',
-            prompt: 'Có bao nhiêu giao dịch bất thường?',
-          },
-          {
-            label: 'Đơn rủi ro cao (P1)',
-            prompt: 'Lọc các đơn rủi ro cao P1 giúp anh',
-          },
-          {
-            label: 'Hồ sơ tháng 11',
-            prompt: 'Từ 01/11 đến 30/11/2026 có bao nhiêu hồ sơ mới và đã giải quyết?',
-          },
-          {
-            label: 'Tư vấn kênh VPBank',
-            prompt: 'Đề xuất kênh thu và biểu phí VPBank 01/08/2026 cho cửa hàng này',
-          },
-        ]
+      : activeOrderId
+        ? [
+            {
+              label: t(locale, 'ai.quick.explainOrder', { orderId: activeOrderId }),
+              prompt: t(locale, 'ai.quick.explainOrderPrompt', { orderId: activeOrderId }),
+            },
+            {
+              label: t(locale, 'ai.quick.reinvestigate'),
+              prompt: t(locale, 'ai.quick.reinvestigatePrompt', { orderId: activeOrderId }),
+              reinvestigate: true,
+            },
+            {
+              label: t(locale, 'ai.quick.prefillDraft'),
+              prompt: t(locale, 'ai.quick.prefillDraftPrompt', { orderId: activeOrderId }),
+            },
+          ]
+        : [
+            {
+              label: t(locale, 'ai.quick.anomalies'),
+              prompt: t(locale, 'ai.quick.anomaliesPrompt'),
+            },
+            {
+              label: t(locale, 'ai.quick.highRisk'),
+              prompt: t(locale, 'ai.quick.highRiskPrompt'),
+            },
+            {
+              label: t(locale, 'ai.quick.novCases'),
+              prompt: t(locale, 'ai.quick.novCasesPrompt'),
+            },
+            {
+              label: t(locale, 'ai.quick.vpbank'),
+              prompt: t(locale, 'ai.quick.vpbankPrompt'),
+            },
+          ]
 
   const sendQuestion = async (
     rawText: string,
@@ -380,10 +405,13 @@ export function AssistantPanel({
             as_of_date: '2026-12-02',
             mode: 'standard',
           },
+          actor_role: actorRole,
           consent_ai_granted: resolvedConsent.ai_explanation,
           consent_vpbank_granted: resolvedConsent.vpbank_sharing,
           consent_status:
             apiConsent?.status === 'REVOKED' ? 'REVOKED' : 'GRANTED',
+          consent_source: assistantService.isLiveMode() ? 'db' : 'client',
+          locale,
           explicit_reinvestigate: explicitReinvestigate,
           history,
         },
@@ -484,7 +512,7 @@ export function AssistantPanel({
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand-accent-red ring-2 ring-surface-tint" />
               </span>
               <h2 className="text-[15px] font-semibold text-ink">
-                Hỏi AI DOSANA
+                {t(locale, 'ai.title')}
               </h2>
               <Badge
                 variant="outline"
@@ -494,11 +522,11 @@ export function AssistantPanel({
               </Badge>
             </div>
             <p className="mt-1 truncate text-[11.5px] text-ink-muted tabular-nums">
-              Ngữ cảnh:{' '}
+              {t(locale, 'ai.contextPrefix')}{' '}
               <span className="font-mono font-medium text-ink">
                 {merchant.merchant_id}
               </span>{' '}
-              · {screenLabel(screenId)}
+              · {screenLabelLocalized(screenId, locale)}
               {activeOrderId ? (
                 <>
                   {' '}
@@ -515,17 +543,17 @@ export function AssistantPanel({
             <button
               type="button"
               onClick={handleNewChat}
-              title="Đoạn chat mới"
-              aria-label="Bắt đầu đoạn chat mới"
+              title={t(locale, 'ai.newChat')}
+              aria-label={t(locale, 'ai.newChat')}
               className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-surface-border bg-card px-2.5 text-[11.5px] font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
-              <span>Chat mới</span>
+              <span>{t(locale, 'ai.newChat')}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Đóng bảng Hỏi AI"
+              aria-label={t(locale, 'ai.closeAria')}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
             >
               <X className="size-4" aria-hidden="true" />
@@ -542,7 +570,7 @@ export function AssistantPanel({
               onChange={(e) => setAutoNavigate(e.target.checked)}
               className="size-3.5 accent-brand"
             />
-            <span>Tự điều hướng / lọc trang khi AI gợi ý</span>
+            <span>{t(locale, 'ai.autoNav')}</span>
           </label>
           <span className="font-mono text-[10.5px] text-ink-muted tabular-nums">
             02/12/2026
@@ -556,7 +584,7 @@ export function AssistantPanel({
             aria-live="polite"
             className="shrink-0 border-b border-surface-border-subtle bg-surface-subtle px-4 py-2 text-xs text-ink-muted"
           >
-            Đang đồng bộ trạng thái đồng ý AI cho {merchant.merchant_id}...
+            {t(locale, 'ai.syncingConsent', { merchant: merchant.merchant_id })}
           </div>
         )}
         {consentLoaded && consentLoadFailed && (
@@ -564,8 +592,7 @@ export function AssistantPanel({
             role="alert"
             className="shrink-0 border-b border-surface-border-subtle bg-status-danger-bg px-4 py-2.5 text-xs font-medium text-status-danger-fg"
           >
-            Không thể xác minh trạng thái đồng ý AI từ máy chủ — tạm khóa gửi
-            câu hỏi để đảm bảo an toàn.
+            {t(locale, 'ai.consentLoadError')}
           </div>
         )}
         {consentLoaded && !consentLoadFailed && !aiConsentAllowed && (
@@ -573,16 +600,29 @@ export function AssistantPanel({
             <div className="flex items-center justify-between gap-2 text-xs text-status-warning-fg">
               <span className="flex items-center gap-1.5 font-medium">
                 <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-                Cần bật đồng ý AI để trò chuyện.
+                {actorRole === 'rm_vpbank'
+                  ? t(locale, 'ai.consentLockedRm')
+                  : t(locale, 'ai.consentLockedMerchant')}
               </span>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={onOpenConsent}
-              >
-                Mở Đồng ý
-              </Button>
+              {actorRole !== 'rm_vpbank' && onRequestConsent ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => onRequestConsent('ai_explanation')}
+                >
+                  {t(locale, 'ai.grantNowBtn')}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={onOpenConsent}
+                >
+                  {t(locale, 'ai.openConsentBtn')}
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -595,14 +635,10 @@ export function AssistantPanel({
           {entries.length === 0 && (
             <div className="space-y-3 rounded-2xl border border-surface-border-subtle bg-card p-3.5">
               <p className="text-[13px] leading-relaxed text-ink">
-                Mình đang theo dõi trang{' '}
-                <strong className="font-semibold text-brand-dark">
-                  {screenLabel(screenId)}
-                </strong>{' '}
-                của <strong className="font-semibold">{merchant.trade_name}</strong>
-                . Bạn có thể hỏi số liệu xuyên màn hình, yêu cầu{' '}
-                <strong className="font-semibold">System 2 kiểm tra lại</strong>{' '}
-                bằng sandbox, hoặc nhờ mình mở đơn &amp; điền sẵn bản nháp.
+                {t(locale, 'ai.welcomeIntro', {
+                  screen: screenLabelLocalized(screenId, locale),
+                  merchant: merchant.trade_name,
+                })}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {quickPrompts.map((item) => (
@@ -634,7 +670,7 @@ export function AssistantPanel({
           }
 
           const res = entry.response
-          const pill = res ? statusPillMeta(res.status) : null
+          const pill = res ? statusPillMeta(res.status, locale) : null
           const report = res?.investigation_report ?? null
           const draftContent =
             typeof res?.facts?.draft_content === 'string'
@@ -672,7 +708,7 @@ export function AssistantPanel({
               {res && res.evidence_refs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1">
                   <span className="text-[11px] font-medium text-ink-muted">
-                    Chứng từ:
+                    {t(locale, 'ai.evidenceLabel')}
                   </span>
                   {res.evidence_refs.slice(0, 6).map((eid) => (
                     <span
@@ -737,7 +773,9 @@ export function AssistantPanel({
 
                   {report.missing_evidence.length > 0 && (
                     <div className="rounded-lg bg-status-warning-bg px-2.5 py-1.5 text-[11.5px] text-status-warning-fg">
-                      <strong className="font-semibold">Thiếu chứng từ:</strong>{' '}
+                      <strong className="font-semibold">
+                        {t(locale, 'ai.missingEvidence')}
+                      </strong>{' '}
                       {report.missing_evidence.join('; ')}
                     </div>
                   )}
@@ -749,7 +787,7 @@ export function AssistantPanel({
                 <div className="space-y-1.5 rounded-xl border border-surface-border bg-surface-subtle p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11.5px] font-semibold text-ink">
-                      Bản nháp chuẩn bị sẵn (chờ bạn duyệt)
+                      {t(locale, 'ai.draftPreviewTitle')}
                     </span>
                     <Button
                       type="button"
@@ -760,12 +798,12 @@ export function AssistantPanel({
                       {copiedId === entry.id ? (
                         <>
                           <Check className="size-3" aria-hidden="true" />
-                          Đã chép
+                          {t(locale, 'ai.copied')}
                         </>
                       ) : (
                         <>
                           <Copy className="size-3" aria-hidden="true" />
-                          Chép
+                          {t(locale, 'ai.copy')}
                         </>
                       )}
                     </Button>
@@ -808,7 +846,7 @@ export function AssistantPanel({
               className="size-4 shrink-0 animate-spin text-brand"
               aria-hidden="true"
             />
-            <span>Đang phân tích ngữ cảnh &amp; kiểm chứng bằng chứng...</span>
+            <span>{t(locale, 'ai.thinking')}</span>
           </div>
         )}
 
@@ -832,7 +870,7 @@ export function AssistantPanel({
           className="flex items-center gap-2"
         >
           <label htmlFor={inputId} className="sr-only">
-            Nhập câu hỏi cho Trợ lý AI DOSANA
+            {t(locale, 'ai.inputPlaceholder')}
           </label>
           <input
             ref={inputRef}
@@ -841,14 +879,18 @@ export function AssistantPanel({
             value={question}
             disabled={!canSend || loading}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Hỏi về đơn bất thường, mã đơn, thống kê kỳ..."
+            placeholder={
+              canSend
+                ? t(locale, 'ai.inputPlaceholder')
+                : t(locale, 'ai.inputLockedPlaceholder')
+            }
             className="h-9 min-w-0 flex-1 rounded-full border border-surface-border bg-surface-subtle px-3.5 text-[13px] text-ink placeholder:text-ink-muted focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 focus-visible:outline-none disabled:opacity-50"
           />
           <Button
             type="submit"
             size="sm"
             disabled={!canSend || loading || !question.trim()}
-            aria-label="Gửi câu hỏi"
+            aria-label={t(locale, 'ai.sendAria')}
             className="h-9 rounded-full bg-brand px-3.5 text-white hover:bg-brand-dark"
           >
             <Send className="size-3.5" aria-hidden="true" />

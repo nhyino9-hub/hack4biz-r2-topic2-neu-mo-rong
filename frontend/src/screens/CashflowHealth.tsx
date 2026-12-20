@@ -15,6 +15,7 @@ import {
 import { ApiError } from '@/application/errors'
 import { useConsentStorage, useRevenueRepository } from '@/di/context'
 import type {
+  ActorRole,
   Merchant,
   MerchantConsent,
   MerchantDashboard,
@@ -108,9 +109,11 @@ function formatLocalTime(date: Date): string {
 
 export function CashflowHealth({
   merchant,
+  actorRole = 'merchant_owner',
   onOpenConsent,
 }: {
   merchant: Merchant
+  actorRole?: ActorRole
   onOpenConsent?: () => void
 }) {
   const revenueRepo = useRevenueRepository()
@@ -138,9 +141,16 @@ export function CashflowHealth({
   const simulatedSentAt =
     sentState?.merchantId === merchant.merchant_id ? sentState.at : null
 
+  const isRm = actorRole === 'rm_vpbank'
+  const [rmConsentDenied, setRmConsentDenied] = useState<boolean>(false)
+
   const resolvedConsent = consentLoadFailed
-    ? { vpbank_sharing: false, ai_explanation: false }
-    : consentStorage.resolve(merchant.merchant_id, apiConsent)
+    ? { data_processing: false, vpbank_sharing: false, ai_explanation: false }
+    : consentStorage.resolve(
+        merchant.merchant_id,
+        apiConsent,
+        revenueRepo.isLiveMode(),
+      )
   const vpbankConsentOn = resolvedConsent.vpbank_sharing
   const aiConsentOn = resolvedConsent.ai_explanation
 
@@ -149,7 +159,9 @@ export function CashflowHealth({
 
     Promise.allSettled([
       revenueRepo.getDashboard(merchant.merchant_id, controller.signal),
-      revenueRepo.getOrders(merchant.merchant_id, controller.signal),
+      isRm
+        ? Promise.resolve<OrderSummary[]>([])
+        : revenueRepo.getOrders(merchant.merchant_id, controller.signal),
       revenueRepo.getConsent(merchant.merchant_id, controller.signal),
     ])
       .then(([dashboardResult, ordersResult, consentResult]) => {
@@ -164,12 +176,34 @@ export function CashflowHealth({
           setConsentLoadFailed(!(err instanceof ApiError && err.status === 404))
         }
 
+        const dashboardForbidden =
+          dashboardResult.status === 'rejected' &&
+          dashboardResult.reason instanceof ApiError &&
+          dashboardResult.reason.status === 403
+
+        if (isRm && dashboardForbidden) {
+          setDashboard(null)
+          setOrders([])
+          setRmConsentDenied(true)
+          setNotFound(false)
+          setError(null)
+          return
+        }
+        setRmConsentDenied(false)
+
+        const ordersForbidden =
+          ordersResult.status === 'rejected' &&
+          ordersResult.reason instanceof ApiError &&
+          ordersResult.reason.status === 403
+
         if (
           dashboardResult.status === 'fulfilled' &&
-          ordersResult.status === 'fulfilled'
+          (ordersResult.status === 'fulfilled' || ordersForbidden)
         ) {
           setDashboard(dashboardResult.value)
-          setOrders(ordersResult.value)
+          setOrders(
+            ordersResult.status === 'fulfilled' ? ordersResult.value : [],
+          )
           setNotFound(false)
           setError(null)
         } else {
@@ -208,7 +242,7 @@ export function CashflowHealth({
       })
 
     return () => controller.abort()
-  }, [revenueRepo, merchant.merchant_id, retryCount])
+  }, [revenueRepo, merchant.merchant_id, isRm, retryCount])
 
   useEffect(() => {
     return consentStorage.subscribe(merchant.merchant_id, () =>
@@ -332,7 +366,110 @@ export function CashflowHealth({
         </Alert>
       )}
 
-      {!loading && !notFound && !error && (!dashboard || totalOrders === 0) && (
+      {!loading && !notFound && !error && isRm && (rmConsentDenied || !vpbankConsentOn) && (
+        <Alert className="border-status-warning-fg/30 bg-status-warning-bg text-status-warning-fg">
+          <Lock className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-sm font-medium">
+            <span>
+              Chặn truy cập (Fail-closed): Cửa hàng {merchant.trade_name} chưa bật quyền chia sẻ dòng tiền cho VPBank (vpbank_sharing). RM không thể xem chỉ số sức khỏe dòng tiền cho đến khi chủ cửa hàng cấp phép.
+            </span>
+            {onOpenConsent && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onOpenConsent}
+                className="rounded-full border-surface-border bg-card text-ink"
+              >
+                Xem trạng thái đồng ý
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {!loading && !notFound && !error && isRm && !rmConsentDenied && vpbankConsentOn && dashboard && totalOrders > 0 && (
+        <section
+          aria-label="Tổng hợp sức khỏe dòng tiền dành cho VPBank RM"
+          className={`${CARD_SURFACE} space-y-4 p-4 sm:p-5`}
+        >
+          <Alert className="border-surface-border bg-status-info-bg text-status-info-fg">
+            <Info className="size-4 shrink-0" aria-hidden="true" />
+            <AlertDescription className="text-xs font-medium">
+              Góc nhìn tổng hợp dành cho VPBank RM (SC-7): chỉ hiển thị chỉ số tổng hợp theo kênh khi cửa hàng đã bật <span className="font-mono">vpbank_sharing</span>. Chi tiết đơn hàng lẻ và phân tách CS3a/CS5 cấp đơn được giới hạn cho vai trò cửa hàng.
+            </AlertDescription>
+          </Alert>
+
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-surface-border bg-surface-subtle p-3.5">
+              <dt className="text-xs font-medium text-ink-muted">Tổng đơn đánh giá</dt>
+              <dd className="mt-1 text-2xl font-bold text-ink tabular-nums">
+                {intFormatter.format(totalOrders)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-surface-border bg-surface-subtle p-3.5">
+              <dt className="text-xs font-medium text-ink-muted">Doanh thu phải nhận (Gross)</dt>
+              <dd className="mt-1 text-2xl font-bold text-ink tabular-nums">
+                {formatVnd(totalRevenueVnd)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-surface-border bg-status-success-bg/60 p-3.5">
+              <dt className="text-xs font-medium text-status-success-fg">Doanh thu đã khớp (CS1)</dt>
+              <dd className="mt-1 text-2xl font-bold text-status-success-fg tabular-nums">
+                {formatVnd(cs1MatchedVnd)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-surface-border bg-status-warning-bg/70 p-3.5">
+              <dt className="text-xs font-medium text-status-warning-fg">Đơn sai lệch mở / Ròng</dt>
+              <dd className="mt-1 text-xl font-bold text-status-warning-fg tabular-nums">
+                {intFormatter.format(totalOpenDiscrepancies)} đơn ·{' '}
+                {formatVnd(
+                  channels.reduce((sum, ch) => sum + ch.open_exposure_vnd, 0),
+                )}
+              </dd>
+            </div>
+          </dl>
+
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Kênh</TableHead>
+                <TableHead scope="col" className="text-right">Số đơn</TableHead>
+                <TableHead scope="col" className="text-right">Tỷ lệ khớp</TableHead>
+                <TableHead scope="col" className="text-right">Doanh thu (VND)</TableHead>
+                <TableHead scope="col" className="text-right">Đơn lệch mở</TableHead>
+                <TableHead scope="col" className="text-right">Sai lệch ròng (VND)</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {channels.map((ch) => (
+                <TableRow key={ch.channel_code}>
+                  <TableCell className="font-mono text-xs font-semibold text-ink">
+                    {ch.channel_code}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {intFormatter.format(ch.orders)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {percentFormatter.format(ch.match_rate)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatVnd(ch.gross_vnd)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {intFormatter.format(ch.open_discrepancies)}
+                  </TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">
+                    {formatVnd(ch.open_exposure_vnd)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      )}
+
+      {!loading && !notFound && !error && !isRm && (!dashboard || totalOrders === 0) && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
             Chưa có đơn hàng nào cho cửa hàng này để đánh giá sức khỏe dòng
@@ -341,7 +478,7 @@ export function CashflowHealth({
         </Card>
       )}
 
-      {!loading && !notFound && !error && dashboard && totalOrders > 0 && (
+      {!loading && !notFound && !error && !isRm && dashboard && totalOrders > 0 && (
         <>
           {/* Overall Rating Card */}
           <section

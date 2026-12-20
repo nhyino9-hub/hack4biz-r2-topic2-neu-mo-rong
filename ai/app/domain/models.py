@@ -17,6 +17,7 @@ RecommendationMode = Literal["service", "evidence_only"]
 CashflowPerspective = Literal["merchant", "bank"]
 CashflowOverallLevel = Literal["stable", "watch", "action", "insufficient"]
 ActorRole = Literal["merchant_owner", "accountant", "rm_vpbank"]
+Locale = Literal["vi", "en"]
 AssistantStatus = Literal[
     "answered",
     "needs_clarification",
@@ -57,6 +58,9 @@ IN_TRANSIT_LOCK_REASON = "Đơn đang trong hạn quyết toán — chưa đư�
 NONE_LOCK_REASON = "Đơn đã đối soát khớp (0 ₫) — không cần lập bản nháp xử lý"
 ADVISORY_DISCLAIMER = (
     "Nội dung AI chỉ mang tính đề xuất tham khảo — cần con người kiểm tra và phê duyệt trước khi thực hiện."
+)
+ADVISORY_DISCLAIMER_EN = (
+    "AI content is advisory only — human review and approval are required before taking any action."
 )
 VPBANK_SLA_ASSUMPTION_TEXT = (
     "Cần VPBank xác nhận [GIẢ ĐỊNH — biểu phí 01/08/2026 không nêu SLA]"
@@ -526,6 +530,7 @@ class AssistantQueryContext:
     consent: ConsentContext = field(default_factory=ConsentContext)
     explicit_reinvestigate: bool = False
     history: tuple[ConversationTurn, ...] = ()
+    locale: Locale = "vi"
 
 
 @dataclass(frozen=True)
