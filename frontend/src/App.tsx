@@ -85,7 +85,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
-const PINNED_MERCHANT_IDS = ['MCH-018', 'MCH-011'] as const
+const PINNED_MERCHANT_IDS = ['MCH-018', 'MCH-011', 'MCH-028'] as const
 
 interface NavItem {
   id: AppNavId

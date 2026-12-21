@@ -19,6 +19,7 @@ DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 DEFAULT_AI_URL = "http://127.0.0.1:8001"
 DEFAULT_AI_HTTP_TIMEOUT_SECONDS = 65
 DEFAULT_ALERT_WEBHOOK_TIMEOUT_SECONDS = 5.0
+DEFAULT_ZALO_BOT_API_BASE_URL = "https://bot-api.zaloplatforms.com"
 _DEFAULT_EPHEMERAL_AUTH_SECRET = secrets.token_hex(32)
 
 
@@ -130,6 +131,12 @@ class Config:
     zalo_webhook_url: str = ""
     email_webhook_url: str = ""
     alert_webhook_timeout_seconds: float = DEFAULT_ALERT_WEBHOOK_TIMEOUT_SECONDS
+    zalo_bot_token: str = ""
+    zalo_bot_webhook_secret: str = ""
+    zalo_bot_default_chat_id: str = ""
+    zalo_bot_default_merchant_id: str = ""
+    zalo_bot_chat_merchant_map: str = ""
+    zalo_bot_api_base_url: str = DEFAULT_ZALO_BOT_API_BASE_URL
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -159,6 +166,18 @@ class Config:
                 DEFAULT_ALERT_WEBHOOK_TIMEOUT_SECONDS,
                 minimum=0.2,
                 maximum=5.0,
+            ),
+            zalo_bot_token=_env_or_dotenv("ZALO_BOT_TOKEN", ""),
+            zalo_bot_webhook_secret=_env_or_dotenv("ZALO_BOT_WEBHOOK_SECRET", ""),
+            zalo_bot_default_chat_id=_env_or_dotenv("ZALO_BOT_DEFAULT_CHAT_ID", ""),
+            zalo_bot_default_merchant_id=_env_or_dotenv(
+                "ZALO_BOT_DEFAULT_MERCHANT_ID", ""
+            ),
+            zalo_bot_chat_merchant_map=_env_or_dotenv(
+                "ZALO_BOT_CHAT_MERCHANT_MAP", ""
+            ),
+            zalo_bot_api_base_url=_env_or_dotenv(
+                "ZALO_BOT_API_BASE_URL", DEFAULT_ZALO_BOT_API_BASE_URL
             ),
         )
 

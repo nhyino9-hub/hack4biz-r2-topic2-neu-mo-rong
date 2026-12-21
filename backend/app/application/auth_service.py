@@ -24,8 +24,8 @@ AuthProvider = Literal["demo", "google"]
 
 TOKEN_PREFIX = "dosana.v1"
 DEFAULT_SESSION_TTL_SECONDS = 8 * 3600
-PINNED_HOUSEHOLD_FIRST: tuple[str, ...] = ("MCH-018", "MCH-011")
-PINNED_SME_FIRST: tuple[str, ...] = ("MCH-011", "MCH-018")
+PINNED_HOUSEHOLD_FIRST: tuple[str, ...] = ("MCH-018", "MCH-011", "MCH-028")
+PINNED_SME_FIRST: tuple[str, ...] = ("MCH-011", "MCH-018", "MCH-028")
 
 _PROFILE_SPECS: dict[str, dict[str, Any]] = {
     "merchant_owner": {
@@ -237,10 +237,9 @@ class AuthService:
                 return tuple(dict.fromkeys(cleaned))
 
         if available_ids:
-            selected = [mid for mid in preferred if mid in available_ids]
-            if selected:
-                return tuple(selected)
-            return tuple(available_ids[:2])
+            pinned = [mid for mid in preferred if mid in available_ids]
+            rest = [mid for mid in available_ids if mid not in pinned]
+            return tuple(pinned + rest)
 
         return preferred
 

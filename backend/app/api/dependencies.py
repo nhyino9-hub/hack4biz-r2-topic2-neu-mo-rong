@@ -10,6 +10,7 @@ from app.application.errors import AuthenticationError
 from app.application.ops_service import OperationsService
 from app.application.ports import ConsentWriteRepository
 from app.application.query_service import MerchantQueryService
+from app.application.zalo_bot_service import ZaloBotService
 from app.container import AppContainer, build_container
 
 
@@ -48,6 +49,12 @@ def get_ops_service(
     container: AppContainer = Depends(get_container),
 ) -> OperationsService:
     return container.get_ops_service()
+
+
+def get_zalo_bot_service(
+    container: AppContainer = Depends(get_container),
+) -> ZaloBotService:
+    return container.get_zalo_bot_service()
 
 
 def get_optional_session(

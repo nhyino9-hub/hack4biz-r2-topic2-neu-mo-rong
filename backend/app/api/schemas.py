@@ -347,3 +347,32 @@ class AlertDispatchResponse(BaseModel):
     deduplicated: bool
     summary_text: str
     dispatched_at: str
+
+
+# --- Zalo Bot Platform 2-Way Integration Schemas ---
+
+
+class ZaloWebhookAckResponse(BaseModel):
+    ok: bool
+    accepted: bool
+    queued: bool
+
+
+class ZaloSetWebhookRequest(BaseModel):
+    webhook_url: str
+
+
+class ZaloSetWebhookResponse(BaseModel):
+    ok: bool
+    webhook_url: str
+    status_code: int
+    detail: str
+
+
+class ZaloBotStatusResponse(BaseModel):
+    bot_configured: bool
+    webhook_secret_configured: bool
+    default_chat_configured: bool
+    default_merchant_id: str | None = None
+    api_base_url: str
+    webhook_path: str

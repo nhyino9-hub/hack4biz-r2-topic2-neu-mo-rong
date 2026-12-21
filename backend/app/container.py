@@ -23,12 +23,15 @@ from app.application.ports import (
     NotificationPort,
     OpsWriteRepository,
     ReconciliationWriter,
+    ZaloBotClientPort,
 )
 from app.application.query_service import MerchantQueryService
+from app.application.zalo_bot_service import ZaloBotService
 from app.config import Config
 from app.infrastructure.ai_client import HttpAiClientAdapter
 from app.infrastructure.google_verifier import GoogleTokenInfoVerifier
 from app.infrastructure.notifier import HttpNotificationAdapter
+from app.infrastructure.zalo_bot_client import HttpZaloBotClient
 from app.ingest.loader import DatasetLoader
 from app.persistence.consent_store import SqliteConsentStore
 from app.persistence.ops_store import SqliteOpsStore
@@ -37,6 +40,7 @@ from app.persistence.store import ReconciliationStore
 
 _SHARED_OPS_REGISTRY_LOCK = threading.Lock()
 _SHARED_OPS_STATE_BY_DB: dict[str, dict[str, Any]] = {}
+_SHARED_ZALO_STATE_BY_DB: dict[str, dict[str, Any]] = {}
 
 
 def _get_shared_ops_state(db_key: str) -> dict[str, Any]:
@@ -45,6 +49,15 @@ def _get_shared_ops_state(db_key: str) -> dict[str, Any]:
         if state is None:
             state = {}
             _SHARED_OPS_STATE_BY_DB[db_key] = state
+        return state
+
+
+def _get_shared_zalo_state(db_key: str) -> dict[str, Any]:
+    with _SHARED_OPS_REGISTRY_LOCK:
+        state = _SHARED_ZALO_STATE_BY_DB.get(db_key)
+        if state is None:
+            state = {}
+            _SHARED_ZALO_STATE_BY_DB[db_key] = state
         return state
 
 
@@ -66,6 +79,8 @@ class AppContainer:
     ops_store: OpsWriteRepository | None = None
     notifier: NotificationPort | None = None
     ops_service: OperationsService | None = None
+    zalo_bot_client: ZaloBotClientPort | None = None
+    zalo_bot_service: ZaloBotService | None = None
 
     def get_read_repository(self) -> MerchantReadRepository:
         if self.read_repository is not None:
@@ -117,6 +132,15 @@ class AppContainer:
             return self.ops_store
         return SqliteOpsStore(self.config.output_db)
 
+    def get_zalo_bot_client(self) -> ZaloBotClientPort:
+        if self.zalo_bot_client is not None:
+            return self.zalo_bot_client
+        return HttpZaloBotClient(
+            bot_token=self.config.zalo_bot_token,
+            api_base_url=self.config.zalo_bot_api_base_url,
+            timeout_seconds=max(self.config.alert_webhook_timeout_seconds, 5.0),
+        )
+
     def get_notifier(self) -> NotificationPort:
         if self.notifier is not None:
             return self.notifier
@@ -124,6 +148,30 @@ class AppContainer:
             zalo_webhook_url=self.config.zalo_webhook_url,
             email_webhook_url=self.config.email_webhook_url,
             timeout_seconds=self.config.alert_webhook_timeout_seconds,
+            zalo_bot_client=self.get_zalo_bot_client(),
+            zalo_default_chat_id=self.config.zalo_bot_default_chat_id,
+        )
+
+    def get_zalo_bot_service(self) -> ZaloBotService:
+        if self.zalo_bot_service is not None:
+            return self.zalo_bot_service
+        db_key = (
+            f"custom:{id(self.zalo_bot_client)}"
+            if self.zalo_bot_client is not None
+            else str(self.config.output_db.resolve())
+        )
+        return ZaloBotService(
+            repository=self.get_read_repository(),
+            ai_bridge=self.get_ai_bridge_service(),
+            ops_service=self.get_ops_service(),
+            zalo_client=self.get_zalo_bot_client(),
+            webhook_secret=self.config.zalo_bot_webhook_secret,
+            default_merchant_id=self.config.zalo_bot_default_merchant_id,
+            default_chat_id=self.config.zalo_bot_default_chat_id,
+            chat_merchant_map=self.config.zalo_bot_chat_merchant_map,
+            as_of_date=self.config.as_of_date.isoformat(),
+            api_base_url=self.config.zalo_bot_api_base_url,
+            shared_state=_get_shared_zalo_state(db_key),
         )
 
     def get_ops_service(self) -> OperationsService:
@@ -172,6 +220,8 @@ def build_container(
     ops_store: OpsWriteRepository | None = None,
     notifier: NotificationPort | None = None,
     ops_service: OperationsService | None = None,
+    zalo_bot_client: ZaloBotClientPort | None = None,
+    zalo_bot_service: ZaloBotService | None = None,
 ) -> AppContainer:
     resolved_config = config if config is not None else Config.from_env()
     return AppContainer(
@@ -185,4 +235,6 @@ def build_container(
         ops_store=ops_store,
         notifier=notifier,
         ops_service=ops_service,
+        zalo_bot_client=zalo_bot_client,
+        zalo_bot_service=zalo_bot_service,
     )
