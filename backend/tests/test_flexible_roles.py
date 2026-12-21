@@ -12,6 +12,7 @@ from app.config import Config, load_timezone
 from app.container import build_container
 from app.main import create_app
 from app.persistence.migrations import ensure_write_schema
+from app.pii import mask_text
 
 SCHEMA_PATH = (
     Path(__file__).resolve().parents[1] / "app" / "persistence" / "schema.sql"
@@ -469,7 +470,9 @@ class FlexibleRolesTests(unittest.TestCase):
         ]
         self.assertEqual(recorded_reasons, ["Duyệt bước 1", "Tôi xác nhận"])
 
-        self.assertEqual(self._submit("ACT-00049-01", OWNER, "sole-rej-submit").status_code, 200)
+        self.assertEqual(
+            self._submit("ACT-00049-01", OWNER, "sole-rej-submit").status_code, 200
+        )
         rejected = self.client.post(
             "/api/proposals/ACT-00049-01/reject",
             headers={**OWNER, "Idempotency-Key": "sole-reject"},
@@ -477,6 +480,24 @@ class FlexibleRolesTests(unittest.TestCase):
         )
         self.assertEqual(rejected.status_code, 200)
         self.assertEqual(rejected.json()["status"], "REJECTED")
+
+        self.assertEqual(
+            self._submit("ACT-00050-01", OWNER, "sole-same-reject-submit").status_code,
+            200,
+        )
+        step1_again = self._approve(
+            "ACT-00050-01", APPROVER_L1, "sole-same-step1", 2
+        )
+        self.assertEqual(step1_again.status_code, 200)
+        same_actor_reject = self.client.post(
+            "/api/proposals/ACT-00050-01/reject",
+            headers={**APPROVER_L1, "Idempotency-Key": "sole-same-reject"},
+            json={"expected_version": 3, "reason": "Cùng người duyệt từ chối"},
+        )
+        self.assertEqual(same_actor_reject.status_code, 200)
+        self.assertEqual(same_actor_reject.json()["status"], "REJECTED")
+        self.assertEqual(len(same_actor_reject.json()["approvals"]), 2)
+        self.assertEqual(same_actor_reject.json()["approvals"][1]["decision"], "REJECTED")
 
     def test_rm_forbidden_on_order_submit_approve_consent_wait_and_reset(self) -> None:
         detail = self.client.get("/api/orders/ORD-00047", headers=RM)
@@ -613,6 +634,222 @@ class FlexibleRolesTests(unittest.TestCase):
         self.assertTrue(deleted.json()["deleted"])
         remaining = {role["role_id"] for role in self._roles()["roles"]}
         self.assertNotIn(unused["role_id"], remaining)
+
+    def test_self_lockout_via_role_assignment_is_forbidden(self) -> None:
+        created = self.client.post(
+            "/api/merchants/MCH-018/roles",
+            headers=OWNER,
+            json={"name": "Chỉ xem", "permissions": ["reconciliation.view"]},
+        )
+        self.assertEqual(created.status_code, 200)
+        role_id = created.json()["role_id"]
+
+        self_assign = self.client.put(
+            "/api/merchants/MCH-018/actors/owner_01/role",
+            headers=OWNER,
+            json={"role_id": role_id},
+        )
+        self.assertEqual(self_assign.status_code, 403)
+        self.assertEqual(
+            self_assign.json()["detail"]["code"], "ROLE_FORBIDDEN"
+        )
+        self.assertEqual(
+            self._scalar(
+                "SELECT role_id FROM demo_actors WHERE actor_id = 'owner_01'"
+            ),
+            "mch018_role_owner",
+        )
+
+        other_assign = self.client.put(
+            "/api/merchants/MCH-018/actors/mch018_approver_l1/role",
+            headers=OWNER,
+            json={"role_id": role_id},
+        )
+        self.assertEqual(other_assign.status_code, 200)
+        self.assertEqual(other_assign.json()["role_id"], role_id)
+
+    def test_rm_and_zero_permission_roles_are_denied_data_endpoints(self) -> None:
+        approve = self._approve("ACT-00047-01", RM, "rm-approve-proposed", 1)
+        self.assertEqual(approve.status_code, 403)
+        self.assertEqual(approve.json()["detail"]["code"], "ROLE_FORBIDDEN")
+        reject = self.client.post(
+            "/api/proposals/ACT-00047-01/reject",
+            headers={**RM, "Idempotency-Key": "rm-reject-proposed"},
+            json={"expected_version": 1, "reason": "Không đồng ý"},
+        )
+        self.assertEqual(reject.status_code, 403)
+        self.assertEqual(reject.json()["detail"]["code"], "ROLE_FORBIDDEN")
+        self.assertEqual(
+            self._scalar(
+                "SELECT status FROM action_proposals WHERE action_id = 'ACT-00047-01'"
+            ),
+            "PROPOSED",
+        )
+
+        for method, path, body in (
+            ("get", "/api/merchants/MCH-018/channel-scores", None),
+            ("get", "/api/merchants/MCH-018/cashflow/timeline?milestone=T2", None),
+            ("get", "/api/merchants/MCH-018/cashflow-health", None),
+            ("post", "/api/orders/ORD-00047/explain", {}),
+            ("post", "/api/orders/ORD-00047/draft", {"draft_type": "claim"}),
+        ):
+            with self.subTest(method=method, path=path):
+                kwargs: dict = {"headers": RM}
+                if body is not None:
+                    kwargs["json"] = body
+                response = getattr(self.client, method)(path, **kwargs)
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(
+                    response.json()["detail"]["code"], "ROLE_FORBIDDEN"
+                )
+
+        vpbank = self.client.get(
+            "/api/merchants/MCH-018/vpbank-summary/preview", headers=RM
+        )
+        self.assertEqual(vpbank.status_code, 403)
+        self.assertEqual(
+            vpbank.json()["detail"]["code"], "CONSENT_REQUIRED"
+        )
+
+        empty_role = self.client.post(
+            "/api/merchants/MCH-018/roles",
+            headers=OWNER,
+            json={"name": "Không quyền", "permissions": []},
+        ).json()
+        assign = self.client.put(
+            "/api/merchants/MCH-018/actors/mch018_submitter/role",
+            headers=OWNER,
+            json={"role_id": empty_role["role_id"]},
+        )
+        self.assertEqual(assign.status_code, 200)
+        empty_headers = {
+            "X-Demo-Actor-Id": "mch018_submitter",
+            "X-Demo-Role": empty_role["role_id"],
+        }
+        denied = self.client.get(
+            "/api/merchants/MCH-018/channel-scores", headers=empty_headers
+        )
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json()["detail"]["code"], "ROLE_FORBIDDEN")
+
+    def test_role_names_are_masked_in_responses_audit_and_are_audited(self) -> None:
+        raw_name = "Hotline 0901234567"
+        masked_name = mask_text(raw_name)
+        created = self.client.post(
+            "/api/merchants/MCH-018/roles",
+            headers=OWNER,
+            json={"name": raw_name, "permissions": ["reconciliation.view"]},
+        )
+        self.assertEqual(created.status_code, 200)
+        role = created.json()
+        role_id = role["role_id"]
+        self.assertEqual(role["name"], masked_name)
+        self.assertEqual(
+            self._scalar(
+                "SELECT name FROM merchant_roles WHERE role_id = ?", (role_id,)
+            ),
+            masked_name,
+        )
+
+        raw_update = "Liên hệ 0987654321"
+        masked_update = mask_text(raw_update)
+        updated = self.client.put(
+            f"/api/merchants/MCH-018/roles/{role_id}",
+            headers=OWNER,
+            json={"name": raw_update, "permissions": ["reconciliation.view"]},
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["name"], masked_update)
+
+        self.assertEqual(
+            self.client.put(
+                "/api/merchants/MCH-018/actors/mch018_approver_l1/role",
+                headers=OWNER,
+                json={"role_id": role_id},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.put(
+                "/api/merchants/MCH-018/policy",
+                headers=OWNER,
+                json={"policy": "SOLE_OWNER_2STEP"},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.put(
+                "/api/merchants/MCH-018/actors/mch018_approver_l1/role",
+                headers=OWNER,
+                json={"role_id": "mch018_role_ops_lead"},
+            ).status_code,
+            200,
+        )
+        deleted = self.client.delete(
+            f"/api/merchants/MCH-018/roles/{role_id}", headers=OWNER
+        )
+        self.assertEqual(deleted.status_code, 200)
+
+        audits = self._rows(
+            "SELECT action, reason FROM audit_logs "
+            "WHERE merchant_id = 'MCH-018' "
+            "AND action IN ('ROLE_CREATED', 'ROLE_UPDATED', 'ROLE_DELETED', "
+            "'ACTOR_ROLE_ASSIGNED', 'APPROVAL_POLICY_CHANGED') "
+            "ORDER BY rowid"
+        )
+        self.assertEqual(
+            [row[0] for row in audits],
+            [
+                "ROLE_CREATED",
+                "ROLE_UPDATED",
+                "ACTOR_ROLE_ASSIGNED",
+                "APPROVAL_POLICY_CHANGED",
+                "ACTOR_ROLE_ASSIGNED",
+                "ROLE_DELETED",
+            ],
+        )
+        reasons = [row[1] for row in audits]
+        self.assertEqual(reasons[0], masked_name)
+        self.assertEqual(reasons[1], masked_update)
+        self.assertEqual(reasons[2], masked_update)
+        self.assertEqual(reasons[3], "SOLE_OWNER_2STEP")
+        self.assertEqual(reasons[5], masked_update)
+        self.assertNotIn(raw_name, reasons)
+        self.assertNotIn(raw_update, reasons)
+
+    def test_sole_owner_level2_requires_two_steps_and_second_step_permission(self) -> None:
+        self.assertEqual(
+            self.client.put(
+                "/api/merchants/MCH-018/policy",
+                headers=OWNER,
+                json={"policy": "SOLE_OWNER_2STEP"},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._submit("ACT-00047-01", OWNER, "sole-l2-submit").status_code,
+            200,
+        )
+        step1 = self._approve(
+            "ACT-00047-01", APPROVER_L1, "sole-l2-step1", 2, "Bước 1"
+        )
+        self.assertEqual(step1.status_code, 200)
+        self.assertEqual(step1.json()["status"], "PENDING_APPROVAL")
+        self.assertEqual(step1.json()["version"], 3)
+
+        denied = self._approve(
+            "ACT-00047-01", APPROVER_L1, "sole-l2-step2-denied", 3, "Bước 2"
+        )
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json()["detail"]["code"], "ROLE_FORBIDDEN")
+
+        step2 = self._approve(
+            "ACT-00047-01", OWNER, "sole-l2-step2", 3, "Chủ hộ xác nhận"
+        )
+        self.assertEqual(step2.status_code, 200)
+        self.assertEqual(step2.json()["status"], "APPROVED")
+        self.assertEqual(step2.json()["version"], 4)
+        self.assertEqual(len(step2.json()["approvals"]), 2)
 
     def test_demo_reset_restores_templates_assignments_and_policy(self) -> None:
         custom = self.client.post(

@@ -160,6 +160,26 @@ describe('demo actor selection helpers', () => {
     )
   })
 
+  it('keeps actors with the same legacy role and name when assigned different role_id', () => {
+    const unique = uniqueDemoActorChoices([
+      {
+        ...ACTORS[3],
+        role_id: 'mch018_role_ops_lead',
+        role_name: 'Trưởng vận hành',
+      },
+      {
+        ...ACTORS[3],
+        actor_id: 'owner_02',
+        role_id: 'mch018_role_owner',
+        role_name: 'Chủ shop',
+      },
+    ])
+    assert.deepEqual(
+      unique.map((actor) => actor.actor_id),
+      ['owner_01', 'owner_02'],
+    )
+  })
+
   it('picks SUBMITTER for PROPOSED proposal', () => {
     const merchantActors = filterDemoActorsByMerchant(ACTORS, 'MCH-018')
     const picked = pickDefaultActor(

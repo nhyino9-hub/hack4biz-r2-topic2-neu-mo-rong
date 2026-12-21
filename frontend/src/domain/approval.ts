@@ -68,7 +68,8 @@ export function filterDemoActorsByMerchant(
 export function uniqueDemoActorChoices(actors: DemoActor[]): DemoActor[] {
   const seen = new Set<string>()
   return actors.filter((actor) => {
-    const key = `${actor.role}|${actor.display_name}`
+    const roleKey = actor.role_id?.trim() || actor.role
+    const key = `${roleKey}|${actor.display_name}`
     if (seen.has(key)) return false
     seen.add(key)
     return true

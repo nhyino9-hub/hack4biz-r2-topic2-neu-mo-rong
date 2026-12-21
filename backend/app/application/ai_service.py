@@ -16,7 +16,11 @@ from app.domain.ai_guard import (
     context_from_order,
     validate_ai_text,
 )
-from app.domain.permissions import LEGACY_ROLE_ALIASES
+from app.domain.permissions import (
+    LEGACY_ROLE_ALIASES,
+    PERMISSION_RECONCILIATION_VIEW,
+)
+from app.application.write_service import WriteService
 
 EXPLAIN_KIND = "explain"
 DRAFT_KIND = "draft"
@@ -240,6 +244,13 @@ class AiService:
             order = self._load_order(tx, order_id)
             if order is None or order.get("merchant_id") != actor["merchant_id"]:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy đơn hàng.")
+            permissions = WriteService.permissions_for_actor(tx, actor)
+            if PERMISSION_RECONCILIATION_VIEW not in permissions:
+                raise WriteError(
+                    "ROLE_FORBIDDEN",
+                    403,
+                    "Vai trò không được phép cho hành động này.",
+                )
             if kind == DRAFT_KIND and order.get("root_cause_code") == "IN_TRANSIT":
                 self._record_blocked(
                     tx, actor, order_id, "ORDER_IN_TRANSIT_LOCKED", now

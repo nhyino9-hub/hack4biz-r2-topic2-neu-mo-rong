@@ -79,6 +79,21 @@ class WriteService:
             return None
         return role
 
+    @staticmethod
+    def permissions_for_actor(
+        tx: WriteTransaction, actor: dict
+    ) -> list[str]:
+        role_id = actor.get("role_id")
+        getter = getattr(tx, "get_role", None)
+        if role_id and callable(getter):
+            role = getter(role_id)
+            if (
+                role is not None
+                and role.get("merchant_id") == actor.get("merchant_id")
+            ):
+                return list(role.get("permissions") or [])
+        return list(LEGACY_ROLE_PERMISSIONS.get(actor.get("role", ""), ()))
+
     def _enrich_actor(
         self, tx: WriteTransaction, actor: dict
     ) -> dict:
@@ -89,7 +104,7 @@ class WriteService:
             role_name = role.get("name")
         else:
             permissions = list(
-                LEGACY_ROLE_PERMISSIONS.get(actor.get("role", ""), ())
+                self.permissions_for_actor(tx, actor)
             )
             role_name = actor.get("role")
         enriched = dict(actor)
@@ -151,6 +166,18 @@ class WriteService:
     @staticmethod
     def require_permission(actor: dict, permission: str) -> None:
         if permission not in (actor.get("permissions") or ()):
+            raise WriteError(
+                "ROLE_FORBIDDEN",
+                403,
+                "Vai trò không được phép cho hành động này.",
+            )
+
+    @staticmethod
+    def require_any_permission(
+        actor: dict, permissions: tuple[str, ...]
+    ) -> None:
+        owned = set(actor.get("permissions") or ())
+        if not any(permission in owned for permission in permissions):
             raise WriteError(
                 "ROLE_FORBIDDEN",
                 403,
@@ -574,6 +601,13 @@ class WriteService:
                     403,
                     "Người nộp không được tự duyệt đề xuất.",
                 )
+            self.require_any_permission(
+                actor,
+                (
+                    PERMISSION_PROPOSAL_APPROVE_L1,
+                    PERMISSION_PROPOSAL_APPROVE_L2,
+                ),
+            )
             if proposal["status"] != "PENDING_APPROVAL":
                 raise WriteError(
                     "STATE_CONFLICT",
@@ -738,6 +772,13 @@ class WriteService:
                     403,
                     "Người nộp không được tự từ chối đề xuất.",
                 )
+            self.require_any_permission(
+                actor,
+                (
+                    PERMISSION_PROPOSAL_APPROVE_L1,
+                    PERMISSION_PROPOSAL_APPROVE_L2,
+                ),
+            )
             if proposal["status"] != "PENDING_APPROVAL":
                 raise WriteError(
                     "STATE_CONFLICT",
@@ -762,9 +803,18 @@ class WriteService:
 
             decisions = tx.list_decisions(action_id)
             next_level = 1 if not decisions else 2
-            self._require_decision_permission(
-                actor, policy=policy, next_level=next_level
-            )
+            if is_sole:
+                self.require_any_permission(
+                    actor,
+                    (
+                        PERMISSION_PROPOSAL_APPROVE_L1,
+                        PERMISSION_PROPOSAL_APPROVE_L2,
+                    ),
+                )
+            else:
+                self._require_decision_permission(
+                    actor, policy=policy, next_level=next_level
+                )
             if (
                 not is_sole
                 and next_level == 2
@@ -1072,7 +1122,9 @@ class WriteService:
                 merchant_id,
                 PERMISSION_ROLES_CONFIGURE,
             )
-            clean_name = self._normalize_role_name(name)
+            clean_name = self._mask_text(
+                self._normalize_role_name(name)
+            )
             clean_permissions = self._normalize_permissions(permissions)
             if tx.get_role_by_name(merchant_id, clean_name) is not None:
                 raise WriteError(
@@ -1124,7 +1176,9 @@ class WriteService:
             existing = tx.get_role(role_id)
             if existing is None or existing["merchant_id"] != merchant_id:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy vai trò.")
-            clean_name = self._normalize_role_name(name)
+            clean_name = self._mask_text(
+                self._normalize_role_name(name)
+            )
             clean_permissions = self._normalize_permissions(permissions)
             duplicate = tx.get_role_by_name(
                 merchant_id, clean_name, exclude_role_id=role_id
@@ -1157,7 +1211,7 @@ class WriteService:
                     merchant_id=merchant_id,
                     order_id=None,
                     action_id=role_id,
-                    before_status=existing["name"],
+                    before_status=self._mask_text(existing["name"]),
                     after_status=clean_name,
                     reason=clean_name,
                     idempotency_key=None,
@@ -1203,9 +1257,9 @@ class WriteService:
                     merchant_id=merchant_id,
                     order_id=None,
                     action_id=role_id,
-                    before_status=existing["name"],
+                    before_status=self._mask_text(existing["name"]),
                     after_status=None,
-                    reason=existing["name"],
+                    reason=self._mask_text(existing["name"]),
                     idempotency_key=None,
                     now=now,
                 )
@@ -1235,6 +1289,16 @@ class WriteService:
             target_role = tx.get_role(role_id)
             if target_role is None or target_role["merchant_id"] != merchant_id:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy vai trò.")
+            if (
+                target_actor_id == actor_id
+                and PERMISSION_ROLES_CONFIGURE
+                not in (target_role.get("permissions") or ())
+            ):
+                raise WriteError(
+                    "ROLE_FORBIDDEN",
+                    403,
+                    "Không thể tự bỏ quyền cấu hình vai trò của chính mình.",
+                )
             target_actor = tx.get_actor(target_actor_id)
             if (
                 target_actor is None
@@ -1254,7 +1318,7 @@ class WriteService:
                     action_id=target_actor_id,
                     before_status=target_actor.get("role_id"),
                     after_status=role_id,
-                    reason=target_role["name"],
+                    reason=self._mask_text(target_role["name"]),
                     idempotency_key=None,
                     now=now,
                 )

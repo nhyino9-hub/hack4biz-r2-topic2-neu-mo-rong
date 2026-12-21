@@ -62,7 +62,10 @@ function roleErrorText(err: unknown): string {
       case 'ROLE_IN_USE':
         return 'Vai trò đang được gán cho người trong cửa hàng nên không thể xóa.'
       case 'ROLE_FORBIDDEN':
-        return 'Người đang thao tác không có quyền cấu hình vai trò và chính sách duyệt.'
+        return (
+          err.detail ??
+          'Người đang thao tác không có quyền cấu hình vai trò và chính sách duyệt.'
+        )
       case 'ACTOR_REQUIRED':
         return 'Không xác định được người thao tác. Vui lòng chọn lại người thao tác.'
       case 'NOT_FOUND':

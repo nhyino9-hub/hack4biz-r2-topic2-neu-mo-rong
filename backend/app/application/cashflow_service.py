@@ -18,6 +18,10 @@ from app.domain.cashflow import (
     compute_cashflow_health,
     validate_summary_bullets,
 )
+from app.domain.permissions import (
+    PERMISSION_RECONCILIATION_VIEW,
+    PERMISSION_VPBANK_SUMMARY_VIEW,
+)
 
 AI_SOURCES = {"mock", "http"}
 HEALTH_CORE_KEYS = (
@@ -59,12 +63,29 @@ class CashflowService:
         self._clock = clock
 
     def _authenticate_actor(
-        self, merchant_id: str, actor_id: str, role: str
+        self,
+        merchant_id: str,
+        actor_id: str,
+        role: str,
+        *,
+        allow_vpbank_view: bool = False,
     ) -> dict:
         self._repository.ensure_ready()
         actor = self._write_service.authenticate(actor_id, role)
         if actor["merchant_id"] != merchant_id:
             raise WriteError("NOT_FOUND", 404, "Không tìm thấy cửa hàng.")
+        if allow_vpbank_view:
+            WriteService.require_any_permission(
+                actor,
+                (
+                    PERMISSION_RECONCILIATION_VIEW,
+                    PERMISSION_VPBANK_SUMMARY_VIEW,
+                ),
+            )
+        else:
+            WriteService.require_permission(
+                actor, PERMISSION_RECONCILIATION_VIEW
+            )
         return actor
 
     def _load_inputs(self, merchant_id: str) -> tuple[dict, str]:
@@ -340,7 +361,9 @@ class CashflowService:
         *,
         create: bool,
     ) -> dict:
-        actor = self._authenticate_actor(merchant_id, actor_id, role)
+        actor = self._authenticate_actor(
+            merchant_id, actor_id, role, allow_vpbank_view=True
+        )
         data, base_as_of = self._load_inputs(merchant_id)
         health = compute_cashflow_health(merchant_id, data["rows"], base_as_of)
         now = self._clock()

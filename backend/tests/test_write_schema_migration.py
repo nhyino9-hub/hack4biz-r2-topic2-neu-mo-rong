@@ -237,5 +237,109 @@ class WriteSchemaMigrationTests(unittest.TestCase):
             connection.close()
 
 
+    def test_old_db_seeds_roles_policy_and_preserves_shop_edits(self) -> None:
+        connection = self._old_db()
+        try:
+            ensure_write_schema(connection)
+            ensure_write_schema(connection)
+
+            roles = connection.execute(
+                "SELECT merchant_id, role_id, name, is_template "
+                "FROM merchant_roles ORDER BY merchant_id, role_id"
+            ).fetchall()
+            self.assertEqual(len(roles), 8)
+            self.assertEqual(
+                {row[1] for row in roles},
+                {
+                    "mch018_role_owner",
+                    "mch018_role_accountant",
+                    "mch018_role_ops_lead",
+                    "mch018_role_rm_vpbank",
+                    "mch011_role_owner",
+                    "mch011_role_accountant",
+                    "mch011_role_ops_lead",
+                    "mch011_role_rm_vpbank",
+                },
+            )
+            self.assertTrue(all(row[3] == 1 for row in roles))
+
+            actor_roles = dict(
+                connection.execute(
+                    "SELECT actor_id, role_id FROM demo_actors"
+                ).fetchall()
+            )
+            self.assertEqual(
+                actor_roles["mch018_submitter"], "mch018_role_accountant"
+            )
+            self.assertEqual(
+                actor_roles["mch018_approver_l1"], "mch018_role_ops_lead"
+            )
+            self.assertEqual(
+                actor_roles["mch018_approver_l2"], "mch018_role_owner"
+            )
+            self.assertEqual(
+                actor_roles["mch018_rm_vpbank"], "mch018_role_rm_vpbank"
+            )
+            self.assertEqual(
+                actor_roles["acc_staff_01"], "mch018_role_accountant"
+            )
+            self.assertEqual(
+                actor_roles["mch011_rm_vpbank"], "mch011_role_rm_vpbank"
+            )
+
+            policies = dict(
+                connection.execute(
+                    "SELECT merchant_id, policy FROM merchant_approval_policy"
+                ).fetchall()
+            )
+            self.assertEqual(
+                policies,
+                {"MCH-018": "DUAL_CONTROL", "MCH-011": "DUAL_CONTROL"},
+            )
+
+            connection.execute(
+                "UPDATE merchant_roles SET name = 'Chủ shop sửa' "
+                "WHERE role_id = 'mch018_role_owner'"
+            )
+            connection.execute(
+                "UPDATE merchant_approval_policy SET policy = 'SOLE_OWNER_2STEP' "
+                "WHERE merchant_id = 'MCH-018'"
+            )
+            connection.commit()
+            ensure_write_schema(connection)
+            ensure_write_schema(connection)
+            connection.commit()
+
+            self.assertEqual(
+                connection.execute(
+                    "SELECT count(*) FROM merchant_roles WHERE merchant_id = 'MCH-018'"
+                ).fetchone()[0],
+                4,
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT name FROM merchant_roles "
+                    "WHERE role_id = 'mch018_role_owner'"
+                ).fetchone()[0],
+                "Chủ shop sửa",
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT policy FROM merchant_approval_policy "
+                    "WHERE merchant_id = 'MCH-018'"
+                ).fetchone()[0],
+                "SOLE_OWNER_2STEP",
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT role_id FROM demo_actors "
+                    "WHERE actor_id = 'mch018_approver_l2'"
+                ).fetchone()[0],
+                "mch018_role_owner",
+            )
+        finally:
+            connection.close()
+
+
 if __name__ == "__main__":
     unittest.main()
