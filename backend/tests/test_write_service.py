@@ -386,8 +386,8 @@ class WriteServiceTests(unittest.TestCase):
             403,
             self.service.approve,
             "ACT-00048-01",
-            "owner_01",
-            "APPROVER_L2",
+            "mch018_rm_vpbank",
+            "RM_VPBANK",
             "wrong-role",
             2,
         )

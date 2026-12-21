@@ -9,7 +9,11 @@ from app.application.ports import PersistMeta, PersistStats
 from app.domain.joins import OrderEvidence
 from app.domain.kpi import KpiBundle
 from app.domain.reconciliation import ReconciledOrder
-from app.persistence.migrations import ensure_write_schema, seed_demo_actors
+from app.persistence.migrations import (
+    ensure_write_schema,
+    seed_demo_actors,
+    seed_demo_roles,
+)
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -109,6 +113,7 @@ class ReconciliationStore:
 
                 self._upsert_merchants(connection, dataset)
                 seed_demo_actors(connection)
+                seed_demo_roles(connection)
                 connection.execute(
                     "INSERT OR REPLACE INTO import_batches "
                     "(batch_id, dataset_hash, as_of_date, imported_at, row_counts_json, status) "

@@ -201,6 +201,8 @@ class WriteSchemaMigrationTests(unittest.TestCase):
                 "mch011_submitter",
                 "mch011_approver_l1",
                 "mch011_approver_l2",
+                "mch018_rm_vpbank",
+                "mch011_rm_vpbank",
                 "acc_staff_01",
                 "acc_lead_01",
                 "owner_01",

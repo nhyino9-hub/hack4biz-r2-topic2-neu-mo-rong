@@ -10,13 +10,13 @@ from app.application.ports import (
     WriteRepository,
     WriteTransaction,
 )
-from app.application.write_service import ALL_ROLES
 from app.domain.ai_guard import (
     DRAFT_TYPES,
     build_ai_payload,
     context_from_order,
     validate_ai_text,
 )
+from app.domain.permissions import LEGACY_ROLE_ALIASES
 
 EXPLAIN_KIND = "explain"
 DRAFT_KIND = "draft"
@@ -68,17 +68,18 @@ class AiService:
                 401,
                 "Actor không có trong roster demo.",
             )
-        if not isinstance(role, str) or actor["role"] != role:
+        assigned_role_id = actor.get("role_id")
+        role_matches = False
+        if isinstance(role, str) and role:
+            if assigned_role_id and role == assigned_role_id:
+                role_matches = True
+            elif role in LEGACY_ROLE_ALIASES and role == actor.get("role"):
+                role_matches = True
+        if not role_matches:
             raise WriteError(
                 "ROLE_FORBIDDEN",
                 403,
                 "Vai trò không khớp roster demo.",
-            )
-        if role not in ALL_ROLES:
-            raise WriteError(
-                "ROLE_FORBIDDEN",
-                403,
-                "Vai trò không được phép cho hành động này.",
             )
         return actor
 

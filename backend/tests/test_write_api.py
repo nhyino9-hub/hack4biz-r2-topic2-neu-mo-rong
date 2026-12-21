@@ -263,12 +263,25 @@ class WriteApiTests(unittest.TestCase):
                 "display_name": "Kế toán viên demo",
                 "role": "SUBMITTER",
                 "merchant_id": "MCH-018",
+                "role_id": "mch018_role_accountant",
+                "role_name": "Kế toán",
+                "permissions": ["proposal.submit", "reconciliation.view"],
             },
         )
         self.assertEqual(
             set(by_id["owner_01"]),
-            {"actor_id", "display_name", "role", "merchant_id"},
+            {
+                "actor_id",
+                "display_name",
+                "role",
+                "merchant_id",
+                "role_id",
+                "role_name",
+                "permissions",
+            },
         )
+        self.assertEqual(by_id["mch018_rm_vpbank"]["role"], "RM_VPBANK")
+        self.assertEqual(by_id["mch018_rm_vpbank"]["role_name"], "RM VPBank")
         filtered = self.client.get(
             "/api/demo-actors", params={"merchant_id": "MCH-011"}
         )

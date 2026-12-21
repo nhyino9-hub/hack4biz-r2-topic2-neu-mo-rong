@@ -845,3 +845,117 @@ Các type/DTO mới đã đồng bộ `backend/app/api/schemas.py` và `frontend
 - Backend: `cd backend && python -m unittest discover -s tests -v`
 - Frontend: `cd frontend && npm test && npm run lint && npm run build`
 - Contract test riêng cho mục 16 sẽ bổ sung khi hiện thực route (slice sau).
+
+## 17. Flexible Roles & Approval Policy (contract v0.5 — slice S1 backend)
+
+- Phạm vi: cấu hình vai trò linh hoạt phía backend — shop tự định nghĩa vai trò theo tập quyền cố định, không fix cứng theo tên role; chính sách phê duyệt theo từng cửa hàng; seed role mẫu và actor RM VPBank demo.
+- Advisory-only; tiền là số nguyên VND; không PII.
+- **Lưu ý header demo:** `X-Demo-Actor-Id` / `X-Demo-Role` chỉ dùng cho môi trường demo. Production phải dùng phiên đăng nhập Google như nhánh develop (không tin header demo từ client). Khi hợp nhất develop, cơ chế xác thực demo này phải được thay bằng session Google ở production.
+
+### 17.1 Permission cố định (domain)
+
+Quyền là tập hữu hạn cố định trong code (domain), không cho shop tự thêm mã quyền mới. Nhãn tiếng Việt dùng cho API trả về:
+
+| `code` | `label` |
+|---|---|
+| `reconciliation.view` | Xem đối soát và chi tiết đơn |
+| `proposal.submit` | Gửi đề xuất xử lý |
+| `proposal.approve_l1` | Duyệt đề xuất cấp 1 |
+| `proposal.approve_l2` | Duyệt đề xuất cấp 2 |
+| `consent.manage` | Quản lý đồng ý chia sẻ và AI |
+| `roles.configure` | Cấu hình vai trò và chính sách duyệt |
+| `vpbank_summary.view` | Xem tóm tắt VPBank |
+
+Mã quyền không hợp lệ trong request → `422 VALIDATION_ERROR`.
+
+### 17.2 Lưu trữ và seed
+
+Bảng mới (SQLite, migrate bằng `ensure_write_schema`):
+
+- `merchant_roles(role_id TEXT PK, merchant_id TEXT, name TEXT, is_template INTEGER)`
+- `role_permissions(role_id TEXT, permission TEXT, PRIMARY KEY(role_id, permission))`
+- `merchant_approval_policy(merchant_id TEXT PK, policy TEXT)`
+- `demo_actors` bổ sung cột `role_id TEXT` (nullable, migrate bằng `ALTER TABLE ... ADD COLUMN`).
+
+Seed idempotent cho mọi merchant:
+
+- 4 role mẫu, `role_id = {merchant_prefix}_role_{suffix}` với `merchant_prefix = merchant_id.lower().replace("-", "")`:
+  - `{prefix}_role_owner` — `Chủ shop` — tất cả 7 quyền.
+  - `{prefix}_role_accountant` — `Kế toán` — `reconciliation.view`, `proposal.submit`.
+  - `{prefix}_role_ops_lead` — `Trưởng vận hành` — `reconciliation.view`, `proposal.approve_l1`.
+  - `{prefix}_role_rm_vpbank` — `RM VPBank` — `vpbank_summary.view`.
+- Actor demo hiện có được gán mặc định: `SUBMITTER` → `Kế toán`, `APPROVER_L1` → `Trưởng vận hành`, `APPROVER_L2` → `Chủ shop`.
+- Thêm actor RM demo mỗi merchant: `actor_id = {prefix}_rm_vpbank`, `display_name = "RM VPBank demo"`, cột legacy `role = "RM_VPBANK"`, gán role `{prefix}_role_rm_vpbank`.
+- Seed lại không nhân đôi role/actor; **chỉ seed role mẫu khi merchant chưa có role nào** (không ghi đè role shop đã sửa); chỉ gán `role_id` cho actor còn `NULL`.
+- `merchant_approval_policy` mặc định `DUAL_CONTROL` khi chưa có bản ghi.
+
+### 17.3 Xác thực và kiểm quyền
+
+- `X-Demo-Role` phải khớp **một trong hai**:
+  - `role_id` đang gán cho actor (`demo_actors.role_id`); hoặc
+  - alias legacy (`SUBMITTER`, `APPROVER_L1`, `APPROVER_L2`, `RM_VPBANK`) khớp cột `demo_actors.role` cũ.
+- Actor không hợp lệ/không có → `401 ACTOR_REQUIRED`; header role không khớp → `403 ROLE_FORBIDDEN`.
+- Actor xác thực trả kèm `permissions` (list), `role_id`, `role_name`. `GET /api/demo-actors` trả thêm 3 trường này cho mỗi actor.
+- Kiểm quyền thực hiện server-side theo permission, không theo tên role cố định:
+  - `GET /api/orders/{order_id}`: cần `reconciliation.view` (RM VPBank → `403 ROLE_FORBIDDEN`).
+  - `POST /api/proposals/{action_id}/submit`: cần `proposal.submit`.
+  - `POST /api/proposals/{action_id}/approve` / `reject`: cần `proposal.approve_l1` cho bước 1, `proposal.approve_l2` cho bước 2 (với ngoại lệ SOLE xem 17.4).
+  - `PUT /api/merchants/{merchant_id}/consent`: cần `consent.manage`.
+  - `POST /api/orders/{order_id}/wait-confirmations`: cần `reconciliation.view`.
+  - `POST /api/demo/reset`: mọi actor demo hợp lệ cùng roster, trừ RM VPBank (`403 ROLE_FORBIDDEN`).
+- Cross-shop vẫn `404 NOT_FOUND` như hiện tại (không tiết lộ resource tồn tại).
+- `next_actions` do domain tính từ `permissions` + `policy` của merchant (thay cho `actor_role`), giữ tương thích hành vi cũ ở `DUAL_CONTROL`; đơn `IN_TRANSIT` vẫn chỉ `["wait_confirmation", "explain"]`.
+
+### 17.4 Chính sách phê duyệt theo cửa hàng
+
+- `DUAL_CONTROL` (mặc định): giữ nguyên luật cũ — submitter bị cấm duyệt/từ chối ở cả 2 cấp (`403 SELF_APPROVAL_FORBIDDEN`), cấp 2 cần hai `actor_id` khác nhau (`403 DUPLICATE_APPROVER`), đúng quyền theo cấp (`proposal.approve_l1` ở bước 1, `proposal.approve_l2` ở bước 2), cấp 1 duyệt xong là `APPROVED` với `approval_level = 1`.
+- `SOLE_OWNER_2STEP` (cửa hàng một chủ):
+  - Actor có `proposal.approve_l2` được tự submit, duyệt bước 1 và xác nhận bước 2; **cùng actor hai bước được phép chỉ ở chế độ này**; **submitter == approver được phép chỉ ở chế độ này**.
+  - Mọi đề xuất `approval_level >= 1` (kể cả `approval_level = 1`) đều cần đủ 2 bước mới `APPROVED`: bước 1 ghi quyết định level 1, trạng thái vẫn `PENDING_APPROVAL`; bước 2 ghi quyết định level 2 → `APPROVED`.
+  - Bước 1 chấp nhận quyền `proposal.approve_l1` hoặc `proposal.approve_l2`; bước 2 bắt buộc `proposal.approve_l2`.
+  - Bước 2 bắt buộc `note` lý do không rỗng sau khi trim; thiếu → `422 VALIDATION_ERROR`. Lý do đã `mask_text()` và ghi vào audit (`reason`).
+  - `reject` ở SOLE chỉ cần một bước và đưa đề xuất về `REJECTED` ngay (không chặn submitter trùng/người duyệt trùng).
+  - Audit ghi đủ từng bước như hiện tại: `PROPOSAL_APPROVAL_RECORDED` mỗi bước, `PROPOSAL_APPROVED` khi bước cuối chuyển `APPROVED`.
+
+### 17.5 API quản trị vai trò & policy
+
+Tất cả dùng header demo 17.3; actor khác cửa hàng → `404 NOT_FOUND`; lỗi theo envelope 14.7; thành công HTTP `200`, JSON trực tiếp.
+
+| Method & path | Quyền cần | Request | Response `200` |
+|---|---|---|---|
+| `GET /api/merchants/{merchant_id}/roles` | actor hợp lệ cùng shop | — | `{permissions: [{code,label}], roles: [{role_id,name,is_template,permissions[],actor_count}], policy}` |
+| `POST /api/merchants/{merchant_id}/roles` | `roles.configure` | `{name, permissions[]}` | `RoleView` (`role_id` sinh dạng `{prefix}_role_{uuid8}`) |
+| `PUT /api/merchants/{merchant_id}/roles/{role_id}` | `roles.configure` | `{name, permissions[]}` | `RoleView` (sửa được cả role mẫu) |
+| `DELETE /api/merchants/{merchant_id}/roles/{role_id}` | `roles.configure` | — | `{deleted: true, role_id}` |
+| `PUT /api/merchants/{merchant_id}/actors/{actor_id}/role` | `roles.configure` | `{role_id}` | `{actor_id, role_id, role_name}` |
+| `GET /api/merchants/{merchant_id}/policy` | actor hợp lệ cùng shop | — | `{merchant_id, policy}` |
+| `PUT /api/merchants/{merchant_id}/policy` | `roles.configure` | `{policy: DUAL_CONTROL \| SOLE_OWNER_2STEP}` | `{merchant_id, policy}` |
+
+Luật cứng:
+
+- Tên role rỗng sau trim → `422 VALIDATION_ERROR`; trùng tên trong cùng shop → `409 ROLE_NAME_CONFLICT`.
+- Permission không hợp lệ → `422 VALIDATION_ERROR`.
+- Role không thuộc shop / actor không thuộc shop → `404 NOT_FOUND`.
+- **Chống tự khóa:** không được bỏ `roles.configure` khỏi role của chính actor đang gọi → `403 ROLE_FORBIDDEN`.
+- Xóa role còn actor được gán → `409 ROLE_IN_USE`.
+- Gán actor vào role khác shop → `404 NOT_FOUND`; actor có thể dùng `role_id` hoặc alias legacy hợp lệ cho các request sau.
+- Audit mọi thao tác ghi qua `audit_logs`: `ROLE_CREATED`, `ROLE_UPDATED`, `ROLE_DELETED`, `ACTOR_ROLE_ASSIGNED`, `APPROVAL_POLICY_CHANGED`; `reason` ghi tên role hoặc policy (đã mask khi cần).
+
+### 17.6 Demo reset
+
+`POST /api/demo/reset` (demo mode; mọi actor demo trừ RM VPBank) ngoài khôi phục proposal/consent như cũ còn:
+
+- Xóa toàn bộ role tùy biến và role mẫu hiện có, seed lại 4 role mẫu cho mọi merchant.
+- Gán lại actor demo về role mặc định theo legacy role (`SUBMITTER` → Kế toán, `APPROVER_L1` → Trưởng vận hành, `APPROVER_L2` → Chủ shop, `RM_VPBANK` → RM VPBank).
+- Đặt lại policy mọi merchant về `DUAL_CONTROL`.
+- Vẫn ghi đúng một audit `DEMO_RESET` như hiện tại.
+
+### 17.7 Điểm lệch với nhánh develop (cần hợp nhất sau)
+
+- Develop đang dùng khái niệm `ActorRole` và `ApprovalPolicy` cố định (của Huy) gắn với quy trình duyệt cũ; slice này thay bằng bảng role động theo `merchant_id` + tập `role_permissions` + `merchant_approval_policy`.
+- Cần hợp nhất sau:
+  - Thống nhất enum/type `ApprovalPolicy` (dual vs sole-owner 2-step) giữa frontend/develop và backend contract này; giữ `DUAL_CONTROL` làm mặc định tương thích hành vi cũ.
+  - Bỏ dần alias legacy `SUBMITTER`/`APPROVER_L1`/`APPROVER_L2`/`RM_VPBANK` phía client sau khi frontend chuyển sang dùng `role_id` trả từ `GET /api/merchants/{merchant_id}/roles` và `GET /api/demo-actors`.
+  - Thay header demo (`X-Demo-Actor-Id`/`X-Demo-Role`) bằng phiên đăng nhập Google ở production như develop; giữ header demo chỉ cho môi trường demo.
+  - Đồng bộ lại `next_actions` nếu phía frontend develop còn tự suy diễn theo `ActorRole`; server vẫn là nguồn duy nhất.
+  - Đồng bộ 3 nơi (schema/backend, `frontend/src/domain/types.ts`, `CONTRACT.md`) trước khi nối UI role/policy.

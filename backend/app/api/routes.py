@@ -128,6 +128,133 @@ def demo_reset(
     return service.reset_demo(x_demo_actor_id, x_demo_role, demo_mode)
 
 
+@router.get(
+    "/api/merchants/{merchant_id}/roles",
+    response_model=schemas.RolesConfigResponse,
+)
+def merchant_roles(
+    merchant_id: str,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.list_roles_config(merchant_id, x_demo_actor_id, x_demo_role)
+
+
+@router.post(
+    "/api/merchants/{merchant_id}/roles",
+    response_model=schemas.RoleView,
+)
+def create_merchant_role(
+    merchant_id: str,
+    body: schemas.RoleCreateRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.create_role(
+        merchant_id,
+        x_demo_actor_id,
+        x_demo_role,
+        body.name,
+        body.permissions,
+    )
+
+
+@router.put(
+    "/api/merchants/{merchant_id}/roles/{role_id}",
+    response_model=schemas.RoleView,
+)
+def update_merchant_role(
+    merchant_id: str,
+    role_id: str,
+    body: schemas.RoleUpdateRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.update_role(
+        merchant_id,
+        role_id,
+        x_demo_actor_id,
+        x_demo_role,
+        body.name,
+        body.permissions,
+    )
+
+
+@router.delete(
+    "/api/merchants/{merchant_id}/roles/{role_id}",
+    response_model=schemas.RoleDeleteResponse,
+)
+def delete_merchant_role(
+    merchant_id: str,
+    role_id: str,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.delete_role(
+        merchant_id,
+        role_id,
+        x_demo_actor_id,
+        x_demo_role,
+    )
+
+
+@router.put(
+    "/api/merchants/{merchant_id}/actors/{actor_id}/role",
+    response_model=schemas.ActorRoleAssignmentResponse,
+)
+def assign_merchant_actor_role(
+    merchant_id: str,
+    actor_id: str,
+    body: schemas.ActorRoleAssignRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.assign_actor_role(
+        merchant_id,
+        actor_id,
+        body.role_id,
+        x_demo_actor_id,
+        x_demo_role,
+    )
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/policy",
+    response_model=schemas.PolicyResponse,
+)
+def merchant_policy(
+    merchant_id: str,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.get_policy(merchant_id, x_demo_actor_id, x_demo_role)
+
+
+@router.put(
+    "/api/merchants/{merchant_id}/policy",
+    response_model=schemas.PolicyResponse,
+)
+def update_merchant_policy(
+    merchant_id: str,
+    body: schemas.PolicyUpdateRequest,
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.update_policy(
+        merchant_id,
+        body.policy,
+        x_demo_actor_id,
+        x_demo_role,
+    )
+
+
 @router.post(
     "/api/proposals/{action_id}/submit",
     response_model=schemas.ProposalView,

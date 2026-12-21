@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app.application.errors import WriteError
 from app.application.ports import MerchantReadRepository
-from app.application.write_service import ALL_ROLES, WriteService
+from app.application.write_service import WriteService
 from app.domain.channel_scoring import build_channel_scores_response
 
 
@@ -21,7 +21,7 @@ class ChannelScoreService:
         self, merchant_id: str, actor_id: str, role: str
     ) -> dict:
         self._repository.ensure_ready()
-        actor = self._write_service.authenticate(actor_id, role, ALL_ROLES)
+        actor = self._write_service.authenticate(actor_id, role)
         if actor["merchant_id"] != merchant_id:
             raise WriteError("NOT_FOUND", 404, "Không tìm thấy cửa hàng.")
         data = self._repository.channel_inputs(merchant_id)

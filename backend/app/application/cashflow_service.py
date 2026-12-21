@@ -9,7 +9,7 @@ from app.application.ports import (
     MerchantReadRepository,
     WriteRepository,
 )
-from app.application.write_service import ALL_ROLES, WriteService
+from app.application.write_service import WriteService
 from app.domain.cashflow import (
     BASE_AS_OF,
     HEALTH_DISCLAIMER,
@@ -62,7 +62,7 @@ class CashflowService:
         self, merchant_id: str, actor_id: str, role: str
     ) -> dict:
         self._repository.ensure_ready()
-        actor = self._write_service.authenticate(actor_id, role, ALL_ROLES)
+        actor = self._write_service.authenticate(actor_id, role)
         if actor["merchant_id"] != merchant_id:
             raise WriteError("NOT_FOUND", 404, "Không tìm thấy cửa hàng.")
         return actor

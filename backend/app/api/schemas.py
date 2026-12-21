@@ -102,11 +102,74 @@ class OrderSummary(BaseModel):
     approval_status: ApprovalStatus
 
 
+DemoPolicy = Literal["DUAL_CONTROL", "SOLE_OWNER_2STEP"]
+
+
+class StrictRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PermissionItem(BaseModel):
+    code: str
+    label: str
+
+
+class RoleView(BaseModel):
+    role_id: str
+    name: str
+    is_template: bool
+    permissions: list[str]
+    actor_count: int
+
+
+class RolesConfigResponse(BaseModel):
+    permissions: list[PermissionItem]
+    roles: list[RoleView]
+    policy: DemoPolicy
+
+
+class RoleCreateRequest(StrictRequestModel):
+    name: str
+    permissions: list[str]
+
+
+class RoleUpdateRequest(StrictRequestModel):
+    name: str
+    permissions: list[str]
+
+
+class ActorRoleAssignRequest(StrictRequestModel):
+    role_id: str
+
+
+class ActorRoleAssignmentResponse(BaseModel):
+    actor_id: str
+    role_id: str
+    role_name: str
+
+
+class RoleDeleteResponse(BaseModel):
+    deleted: bool
+    role_id: str
+
+
+class PolicyResponse(BaseModel):
+    merchant_id: str
+    policy: DemoPolicy
+
+
+class PolicyUpdateRequest(StrictRequestModel):
+    policy: str
+
+
 class DemoActor(BaseModel):
     actor_id: str
     display_name: str
-    role: DemoRole
+    role: str
     merchant_id: str
+    role_id: str | None = None
+    role_name: str | None = None
+    permissions: list[str] = Field(default_factory=list)
 
 
 class ActorRef(BaseModel):
@@ -148,10 +211,6 @@ class DemoResetResponse(BaseModel):
     reset: Literal[True]
     demo_mode: Literal[True]
     reset_at: str
-
-
-class StrictRequestModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 class SubmitRequest(StrictRequestModel):

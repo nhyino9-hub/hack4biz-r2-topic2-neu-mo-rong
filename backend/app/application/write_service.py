@@ -12,10 +12,26 @@ from app.application.ports import (
     WriteTransaction,
 )
 from app.domain.approval import next_actions
+from app.domain.permissions import (
+    DEFAULT_APPROVAL_POLICY,
+    LEGACY_ROLE_ALIASES,
+    LEGACY_ROLE_PERMISSIONS,
+    PERMISSION_CONSENT_MANAGE,
+    PERMISSION_LABELS,
+    PERMISSION_PROPOSAL_APPROVE_L1,
+    PERMISSION_PROPOSAL_APPROVE_L2,
+    PERMISSION_PROPOSAL_SUBMIT,
+    PERMISSION_RECONCILIATION_VIEW,
+    PERMISSION_ROLES_CONFIGURE,
+    POLICY_SOLE_OWNER_2STEP,
+    is_valid_permission,
+    is_valid_policy,
+)
 
 SUBMITTER = "SUBMITTER"
 APPROVER_L1 = "APPROVER_L1"
 APPROVER_L2 = "APPROVER_L2"
+RM_VPBANK = "RM_VPBANK"
 ALL_ROLES = (SUBMITTER, APPROVER_L1, APPROVER_L2)
 APPROVER_ROLES = (APPROVER_L1, APPROVER_L2)
 CONSENT_PURPOSES = ("vpbank_sharing", "ai_explanation")
@@ -49,6 +65,39 @@ class WriteService:
         self._mask_text = mask_text
         self._clock = clock
 
+    @staticmethod
+    def _role_record(
+        tx: WriteTransaction, role_id: str | None, merchant_id: str
+    ) -> dict | None:
+        if not role_id:
+            return None
+        getter = getattr(tx, "get_role", None)
+        if not callable(getter):
+            return None
+        role = getter(role_id)
+        if role is None or role.get("merchant_id") != merchant_id:
+            return None
+        return role
+
+    def _enrich_actor(
+        self, tx: WriteTransaction, actor: dict
+    ) -> dict:
+        role_id = actor.get("role_id")
+        role = self._role_record(tx, role_id, actor["merchant_id"])
+        if role is not None:
+            permissions = list(role.get("permissions") or [])
+            role_name = role.get("name")
+        else:
+            permissions = list(
+                LEGACY_ROLE_PERMISSIONS.get(actor.get("role", ""), ())
+            )
+            role_name = actor.get("role")
+        enriched = dict(actor)
+        enriched["role_id"] = role_id
+        enriched["role_name"] = role_name
+        enriched["permissions"] = permissions
+        return enriched
+
     def _authenticate(
         self,
         tx: WriteTransaction,
@@ -69,7 +118,14 @@ class WriteService:
                 401,
                 "Actor không có trong roster demo.",
             )
-        if not isinstance(role, str) or actor["role"] != role:
+        assigned_role_id = actor.get("role_id")
+        role_matches = False
+        if isinstance(role, str) and role:
+            if assigned_role_id and role == assigned_role_id:
+                role_matches = True
+            elif role in LEGACY_ROLE_ALIASES and role == actor.get("role"):
+                role_matches = True
+        if not role_matches:
             raise WriteError(
                 "ROLE_FORBIDDEN",
                 403,
@@ -81,7 +137,7 @@ class WriteService:
                 403,
                 "Vai trò không được phép cho hành động này.",
             )
-        return actor
+        return self._enrich_actor(tx, actor)
 
     def authenticate(
         self,
@@ -92,9 +148,42 @@ class WriteService:
         with self._repository.transaction() as tx:
             return self._authenticate(tx, actor_id, role, allowed_roles)
 
+    @staticmethod
+    def require_permission(actor: dict, permission: str) -> None:
+        if permission not in (actor.get("permissions") or ()):
+            raise WriteError(
+                "ROLE_FORBIDDEN",
+                403,
+                "Vai trò không được phép cho hành động này.",
+            )
+
+    @staticmethod
+    def _policy(tx: WriteTransaction, merchant_id: str) -> str:
+        getter = getattr(tx, "get_approval_policy", None)
+        if not callable(getter):
+            return DEFAULT_APPROVAL_POLICY
+        policy = getter(merchant_id)
+        return policy or DEFAULT_APPROVAL_POLICY
+
+    def _authorize_merchant_actor(
+        self,
+        tx: WriteTransaction,
+        actor_id: str,
+        role: str,
+        merchant_id: str,
+        required_permission: str | None = None,
+    ) -> dict:
+        actor = self._authenticate(tx, actor_id, role)
+        if actor["merchant_id"] != merchant_id:
+            raise WriteError("NOT_FOUND", 404, "Không tìm thấy cửa hàng.")
+        if required_permission is not None:
+            self.require_permission(actor, required_permission)
+        return actor
+
     def list_demo_actors(self, merchant_id: str | None = None) -> list[dict]:
         with self._repository.transaction() as tx:
-            return tx.list_actors(merchant_id)
+            actors = tx.list_actors(merchant_id)
+            return [self._enrich_actor(tx, actor) for actor in actors]
 
     def reset_demo(
         self, actor_id: str, role: str, demo_mode: bool
@@ -102,12 +191,22 @@ class WriteService:
         if not demo_mode:
             raise WriteError("NOT_FOUND", 404, "Demo mode đang tắt.")
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, ALL_ROLES)
+            actor = self._authenticate(tx, actor_id, role)
+            is_rm = actor.get("role") == RM_VPBANK or str(
+                actor.get("role_id") or ""
+            ).endswith("_role_rm_vpbank")
+            if is_rm:
+                raise WriteError(
+                    "ROLE_FORBIDDEN",
+                    403,
+                    "RM VPBank không được phép đặt lại demo.",
+                )
             tx.clear_proposal_decisions()
             tx.reset_action_proposals()
             tx.clear_idempotency_keys()
             tx.clear_wait_confirmations()
             tx.reset_merchant_consents()
+            tx.reset_roles_and_policy()
             tx.sync_reconciliation_approval_statuses()
             now = self._clock()
             tx.insert_audit(
@@ -233,10 +332,11 @@ class WriteService:
             status=proposal["status"],
             approval_level=int(proposal["approval_level"]),
             root_cause_code=proposal["root_cause_code"],
-            actor_role=actor["role"],
+            permissions=actor.get("permissions") or (),
             actor_id=actor["actor_id"],
             submitted_by_actor_id=submitted_by_id,
             approvals_count=len(approvals),
+            policy=self._policy(tx, proposal["merchant_id"]),
         )
         return {
             "action_id": proposal["action_id"],
@@ -258,7 +358,8 @@ class WriteService:
     ) -> dict:
         self._read_repository.ensure_ready()
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, ALL_ROLES)
+            actor = self._authenticate(tx, actor_id, role)
+            self.require_permission(actor, PERMISSION_RECONCILIATION_VIEW)
             order = self._read_repository.order(order_id)
             if order is None or order.get("merchant_id") != actor["merchant_id"]:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy đơn hàng.")
@@ -272,10 +373,11 @@ class WriteService:
                     status=order.get("approval_status", "NONE"),
                     approval_level=int(order.get("approval_level", 0)),
                     root_cause_code=order.get("root_cause_code", "NONE"),
-                    actor_role=actor["role"],
+                    permissions=actor.get("permissions") or (),
                     actor_id=actor["actor_id"],
                     submitted_by_actor_id=None,
                     approvals_count=0,
+                    policy=self._policy(tx, actor["merchant_id"]),
                 )
             detail = dict(order)
             detail["proposal"] = view
@@ -298,7 +400,8 @@ class WriteService:
             {"expected_version": expected_version, "note": note},
         )
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, (SUBMITTER,))
+            actor = self._authenticate(tx, actor_id, role)
+            self.require_permission(actor, PERMISSION_PROPOSAL_SUBMIT)
             replayed = self._replay(
                 tx, actor_id, ENDPOINT_SUBMIT, key, fingerprint
             )
@@ -409,6 +512,33 @@ class WriteService:
             )
             return view
 
+    def _require_decision_permission(
+        self,
+        actor: dict,
+        *,
+        policy: str,
+        next_level: int,
+    ) -> None:
+        permissions = set(actor.get("permissions") or ())
+        if policy == POLICY_SOLE_OWNER_2STEP:
+            if next_level == 1:
+                if (
+                    PERMISSION_PROPOSAL_APPROVE_L1 not in permissions
+                    and PERMISSION_PROPOSAL_APPROVE_L2 not in permissions
+                ):
+                    self.require_permission(
+                        actor, PERMISSION_PROPOSAL_APPROVE_L1
+                    )
+            else:
+                self.require_permission(actor, PERMISSION_PROPOSAL_APPROVE_L2)
+            return
+        required = (
+            PERMISSION_PROPOSAL_APPROVE_L1
+            if next_level == 1
+            else PERMISSION_PROPOSAL_APPROVE_L2
+        )
+        self.require_permission(actor, required)
+
     def approve(
         self,
         action_id: str,
@@ -425,7 +555,7 @@ class WriteService:
             {"expected_version": expected_version, "note": note},
         )
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, APPROVER_ROLES)
+            actor = self._authenticate(tx, actor_id, role)
             replayed = self._replay(
                 tx, actor_id, ENDPOINT_APPROVE, key, fingerprint
             )
@@ -435,8 +565,10 @@ class WriteService:
             proposal = tx.get_proposal(action_id)
             if proposal is None or proposal["merchant_id"] != actor["merchant_id"]:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy đề xuất.")
+            policy = self._policy(tx, proposal["merchant_id"])
+            is_sole = policy == POLICY_SOLE_OWNER_2STEP
             submitted_by = proposal.get("submitted_by_actor_id")
-            if submitted_by is not None and submitted_by == actor_id:
+            if not is_sole and submitted_by is not None and submitted_by == actor_id:
                 raise WriteError(
                     "SELF_APPROVAL_FORBIDDEN",
                     403,
@@ -466,20 +598,29 @@ class WriteService:
 
             decisions = tx.list_decisions(action_id)
             next_level = 1 if not decisions else 2
-            expected_role = APPROVER_L1 if next_level == 1 else APPROVER_L2
-            if role != expected_role:
-                raise WriteError(
-                    "ROLE_FORBIDDEN",
-                    403,
-                    "Vai trò không đúng cấp duyệt kế tiếp.",
+            self._require_decision_permission(
+                actor, policy=policy, next_level=next_level
+            )
+            if (
+                not is_sole
+                and next_level == 2
+                and any(
+                    decision["actor_id"] == actor_id
+                    for decision in decisions
                 )
-            if next_level == 2 and any(
-                decision["actor_id"] == actor_id for decision in decisions
             ):
                 raise WriteError(
                     "DUPLICATE_APPROVER",
                     403,
                     "Cấp 2 cần người duyệt khác người đã duyệt cấp 1.",
+                )
+            if is_sole and next_level == 2 and (
+                not isinstance(note, str) or not note.strip()
+            ):
+                raise WriteError(
+                    "VALIDATION_ERROR",
+                    422,
+                    "Bước 2 cần lý do xác nhận không rỗng.",
                 )
 
             now = self._clock()
@@ -488,7 +629,10 @@ class WriteService:
                 action_id, next_level, actor_id, "APPROVED", masked_note, now
             )
             approval_level = int(proposal["approval_level"])
-            final = approval_level <= next_level
+            if is_sole:
+                final = next_level >= 2
+            else:
+                final = approval_level <= next_level
             new_status = "APPROVED" if final else "PENDING_APPROVAL"
             fields = {
                 "status": new_status,
@@ -564,7 +708,7 @@ class WriteService:
     ) -> dict:
         key = self._require_idempotency_key(idempotency_key)
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, APPROVER_ROLES)
+            actor = self._authenticate(tx, actor_id, role)
             if not isinstance(reason, str) or not reason.strip():
                 raise WriteError(
                     "VALIDATION_ERROR",
@@ -585,8 +729,10 @@ class WriteService:
             proposal = tx.get_proposal(action_id)
             if proposal is None or proposal["merchant_id"] != actor["merchant_id"]:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy đề xuất.")
+            policy = self._policy(tx, proposal["merchant_id"])
+            is_sole = policy == POLICY_SOLE_OWNER_2STEP
             submitted_by = proposal.get("submitted_by_actor_id")
-            if submitted_by is not None and submitted_by == actor_id:
+            if not is_sole and submitted_by is not None and submitted_by == actor_id:
                 raise WriteError(
                     "SELF_APPROVAL_FORBIDDEN",
                     403,
@@ -616,8 +762,16 @@ class WriteService:
 
             decisions = tx.list_decisions(action_id)
             next_level = 1 if not decisions else 2
-            if next_level == 2 and any(
-                decision["actor_id"] == actor_id for decision in decisions
+            self._require_decision_permission(
+                actor, policy=policy, next_level=next_level
+            )
+            if (
+                not is_sole
+                and next_level == 2
+                and any(
+                    decision["actor_id"] == actor_id
+                    for decision in decisions
+                )
             ):
                 raise WriteError(
                     "DUPLICATE_APPROVER",
@@ -695,7 +849,8 @@ class WriteService:
             {"note": note},
         )
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, ALL_ROLES)
+            actor = self._authenticate(tx, actor_id, role)
+            self.require_permission(actor, PERMISSION_RECONCILIATION_VIEW)
             replayed = self._replay(
                 tx, actor_id, ENDPOINT_WAIT, key, fingerprint
             )
@@ -761,7 +916,7 @@ class WriteService:
         self, merchant_id: str, actor_id: str, role: str
     ) -> dict:
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, ALL_ROLES)
+            actor = self._authenticate(tx, actor_id, role)
             if merchant_id != actor["merchant_id"]:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy cửa hàng.")
             consent = tx.get_consent(merchant_id)
@@ -778,7 +933,8 @@ class WriteService:
         ai_explanation: bool | None = None,
     ) -> dict:
         with self._repository.transaction() as tx:
-            actor = self._authenticate(tx, actor_id, role, (APPROVER_L2,))
+            actor = self._authenticate(tx, actor_id, role)
+            self.require_permission(actor, PERMISSION_CONSENT_MANAGE)
             if merchant_id != actor["merchant_id"]:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy cửa hàng.")
             if vpbank_sharing is None and ai_explanation is None:
@@ -842,3 +998,322 @@ class WriteService:
             if updated is None:
                 raise WriteError("NOT_FOUND", 404, "Không tìm thấy cửa hàng.")
             return updated
+
+    @staticmethod
+    def _normalize_role_name(name: object) -> str:
+        if not isinstance(name, str) or not name.strip():
+            raise WriteError(
+                "VALIDATION_ERROR",
+                422,
+                "Tên vai trò không được để trống.",
+            )
+        return name.strip()
+
+    @staticmethod
+    def _normalize_permissions(permissions: object) -> list[str]:
+        if not isinstance(permissions, list):
+            raise WriteError(
+                "VALIDATION_ERROR",
+                422,
+                "Danh sách quyền không hợp lệ.",
+            )
+        normalized: list[str] = []
+        for code in permissions:
+            if not is_valid_permission(code):
+                raise WriteError(
+                    "VALIDATION_ERROR",
+                    422,
+                    "Mã quyền không hợp lệ.",
+                )
+            if code not in normalized:
+                normalized.append(code)
+        return normalized
+
+    @staticmethod
+    def _role_view(role: dict, actor_count: int) -> dict:
+        return {
+            "role_id": role["role_id"],
+            "name": role["name"],
+            "is_template": bool(role["is_template"]),
+            "permissions": list(role.get("permissions") or []),
+            "actor_count": int(actor_count),
+        }
+
+    def list_roles_config(
+        self, merchant_id: str, actor_id: str, role: str
+    ) -> dict:
+        with self._repository.transaction() as tx:
+            self._authorize_merchant_actor(
+                tx, actor_id, role, merchant_id
+            )
+            roles = tx.list_roles(merchant_id)
+            return {
+                "permissions": [
+                    {"code": code, "label": label}
+                    for code, label in PERMISSION_LABELS
+                ],
+                "roles": roles,
+                "policy": self._policy(tx, merchant_id),
+            }
+
+    def create_role(
+        self,
+        merchant_id: str,
+        actor_id: str,
+        role: str,
+        name: object,
+        permissions: object,
+    ) -> dict:
+        with self._repository.transaction() as tx:
+            self._authorize_merchant_actor(
+                tx,
+                actor_id,
+                role,
+                merchant_id,
+                PERMISSION_ROLES_CONFIGURE,
+            )
+            clean_name = self._normalize_role_name(name)
+            clean_permissions = self._normalize_permissions(permissions)
+            if tx.get_role_by_name(merchant_id, clean_name) is not None:
+                raise WriteError(
+                    "ROLE_NAME_CONFLICT",
+                    409,
+                    "Tên vai trò đã tồn tại trong cửa hàng.",
+                )
+            prefix = merchant_id.lower().replace("-", "")
+            role_id = f"{prefix}_role_{uuid.uuid4().hex[:8]}"
+            tx.insert_role(
+                merchant_id, role_id, clean_name, False, clean_permissions
+            )
+            now = self._clock()
+            tx.insert_audit(
+                self._audit_entry(
+                    actor_id=actor_id,
+                    role=role,
+                    action="ROLE_CREATED",
+                    merchant_id=merchant_id,
+                    order_id=None,
+                    action_id=role_id,
+                    before_status=None,
+                    after_status=None,
+                    reason=clean_name,
+                    idempotency_key=None,
+                    now=now,
+                )
+            )
+            created = tx.get_role(role_id)
+            return self._role_view(created or {}, 0)
+
+    def update_role(
+        self,
+        merchant_id: str,
+        role_id: str,
+        actor_id: str,
+        role: str,
+        name: object,
+        permissions: object,
+    ) -> dict:
+        with self._repository.transaction() as tx:
+            actor = self._authorize_merchant_actor(
+                tx,
+                actor_id,
+                role,
+                merchant_id,
+                PERMISSION_ROLES_CONFIGURE,
+            )
+            existing = tx.get_role(role_id)
+            if existing is None or existing["merchant_id"] != merchant_id:
+                raise WriteError("NOT_FOUND", 404, "Không tìm thấy vai trò.")
+            clean_name = self._normalize_role_name(name)
+            clean_permissions = self._normalize_permissions(permissions)
+            duplicate = tx.get_role_by_name(
+                merchant_id, clean_name, exclude_role_id=role_id
+            )
+            if duplicate is not None:
+                raise WriteError(
+                    "ROLE_NAME_CONFLICT",
+                    409,
+                    "Tên vai trò đã tồn tại trong cửa hàng.",
+                )
+            if (
+                actor.get("role_id") == role_id
+                and PERMISSION_ROLES_CONFIGURE not in clean_permissions
+            ):
+                raise WriteError(
+                    "ROLE_FORBIDDEN",
+                    403,
+                    "Không thể tự bỏ quyền cấu hình vai trò của chính mình.",
+                )
+            if not tx.update_role(
+                role_id, merchant_id, clean_name, clean_permissions
+            ):
+                raise WriteError("NOT_FOUND", 404, "Không tìm thấy vai trò.")
+            now = self._clock()
+            tx.insert_audit(
+                self._audit_entry(
+                    actor_id=actor_id,
+                    role=role,
+                    action="ROLE_UPDATED",
+                    merchant_id=merchant_id,
+                    order_id=None,
+                    action_id=role_id,
+                    before_status=existing["name"],
+                    after_status=clean_name,
+                    reason=clean_name,
+                    idempotency_key=None,
+                    now=now,
+                )
+            )
+            updated = tx.get_role(role_id)
+            return self._role_view(
+                updated or {}, tx.count_role_actors(role_id)
+            )
+
+    def delete_role(
+        self,
+        merchant_id: str,
+        role_id: str,
+        actor_id: str,
+        role: str,
+    ) -> dict:
+        with self._repository.transaction() as tx:
+            self._authorize_merchant_actor(
+                tx,
+                actor_id,
+                role,
+                merchant_id,
+                PERMISSION_ROLES_CONFIGURE,
+            )
+            existing = tx.get_role(role_id)
+            if existing is None or existing["merchant_id"] != merchant_id:
+                raise WriteError("NOT_FOUND", 404, "Không tìm thấy vai trò.")
+            if tx.count_role_actors(role_id) > 0:
+                raise WriteError(
+                    "ROLE_IN_USE",
+                    409,
+                    "Vai trò đang được gán cho actor, không thể xóa.",
+                )
+            tx.delete_role(role_id, merchant_id)
+            now = self._clock()
+            tx.insert_audit(
+                self._audit_entry(
+                    actor_id=actor_id,
+                    role=role,
+                    action="ROLE_DELETED",
+                    merchant_id=merchant_id,
+                    order_id=None,
+                    action_id=role_id,
+                    before_status=existing["name"],
+                    after_status=None,
+                    reason=existing["name"],
+                    idempotency_key=None,
+                    now=now,
+                )
+            )
+            return {"deleted": True, "role_id": role_id}
+
+    def assign_actor_role(
+        self,
+        merchant_id: str,
+        target_actor_id: str,
+        role_id: object,
+        actor_id: str,
+        role: str,
+    ) -> dict:
+        with self._repository.transaction() as tx:
+            self._authorize_merchant_actor(
+                tx,
+                actor_id,
+                role,
+                merchant_id,
+                PERMISSION_ROLES_CONFIGURE,
+            )
+            if not isinstance(role_id, str) or not role_id:
+                raise WriteError(
+                    "VALIDATION_ERROR", 422, "Cần role_id hợp lệ."
+                )
+            target_role = tx.get_role(role_id)
+            if target_role is None or target_role["merchant_id"] != merchant_id:
+                raise WriteError("NOT_FOUND", 404, "Không tìm thấy vai trò.")
+            target_actor = tx.get_actor(target_actor_id)
+            if (
+                target_actor is None
+                or target_actor["merchant_id"] != merchant_id
+            ):
+                raise WriteError("NOT_FOUND", 404, "Không tìm thấy actor.")
+            if not tx.assign_actor_role(target_actor_id, merchant_id, role_id):
+                raise WriteError("NOT_FOUND", 404, "Không tìm thấy actor.")
+            now = self._clock()
+            tx.insert_audit(
+                self._audit_entry(
+                    actor_id=actor_id,
+                    role=role,
+                    action="ACTOR_ROLE_ASSIGNED",
+                    merchant_id=merchant_id,
+                    order_id=None,
+                    action_id=target_actor_id,
+                    before_status=target_actor.get("role_id"),
+                    after_status=role_id,
+                    reason=target_role["name"],
+                    idempotency_key=None,
+                    now=now,
+                )
+            )
+            return {
+                "actor_id": target_actor_id,
+                "role_id": role_id,
+                "role_name": target_role["name"],
+            }
+
+    def get_policy(
+        self, merchant_id: str, actor_id: str, role: str
+    ) -> dict:
+        with self._repository.transaction() as tx:
+            self._authorize_merchant_actor(
+                tx, actor_id, role, merchant_id
+            )
+            return {
+                "merchant_id": merchant_id,
+                "policy": self._policy(tx, merchant_id),
+            }
+
+    def update_policy(
+        self,
+        merchant_id: str,
+        policy: object,
+        actor_id: str,
+        role: str,
+    ) -> dict:
+        with self._repository.transaction() as tx:
+            self._authorize_merchant_actor(
+                tx,
+                actor_id,
+                role,
+                merchant_id,
+                PERMISSION_ROLES_CONFIGURE,
+            )
+            if not is_valid_policy(policy):
+                raise WriteError(
+                    "VALIDATION_ERROR",
+                    422,
+                    "Chính sách phê duyệt không hợp lệ.",
+                )
+            before = self._policy(tx, merchant_id)
+            tx.set_approval_policy(merchant_id, policy)
+            now = self._clock()
+            tx.insert_audit(
+                self._audit_entry(
+                    actor_id=actor_id,
+                    role=role,
+                    action="APPROVAL_POLICY_CHANGED",
+                    merchant_id=merchant_id,
+                    order_id=None,
+                    action_id=None,
+                    before_status=before,
+                    after_status=policy,
+                    reason=policy,
+                    idempotency_key=None,
+                    now=now,
+                )
+            )
+            return {"merchant_id": merchant_id, "policy": policy}

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.application.errors import StorageUnavailableError
 from app.application.ports import WriteTransaction
-from app.persistence.migrations import ensure_write_schema
+from app.persistence.migrations import ensure_write_schema, reset_demo_roles
 
 CONSENT_PURPOSES = ("vpbank_sharing", "ai_explanation")
 PROPOSAL_SELECT_COLUMNS = (
@@ -47,7 +47,7 @@ class SqliteWriteTransaction:
 
     def get_actor(self, actor_id: str) -> dict | None:
         row = self._connection.execute(
-            "SELECT actor_id, display_name, role, merchant_id "
+            "SELECT actor_id, display_name, role, merchant_id, role_id "
             "FROM demo_actors WHERE actor_id = ?",
             (actor_id,),
         ).fetchone()
@@ -56,16 +56,165 @@ class SqliteWriteTransaction:
     def list_actors(self, merchant_id: str | None = None) -> list[dict]:
         if merchant_id is None:
             rows = self._connection.execute(
-                "SELECT actor_id, display_name, role, merchant_id "
+                "SELECT actor_id, display_name, role, merchant_id, role_id "
                 "FROM demo_actors ORDER BY merchant_id, rowid"
             ).fetchall()
         else:
             rows = self._connection.execute(
-                "SELECT actor_id, display_name, role, merchant_id "
+                "SELECT actor_id, display_name, role, merchant_id, role_id "
                 "FROM demo_actors WHERE merchant_id = ? ORDER BY rowid",
                 (merchant_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def _role_permissions(self, role_id: str) -> list[str]:
+        rows = self._connection.execute(
+            "SELECT permission FROM role_permissions WHERE role_id = ? "
+            "ORDER BY permission",
+            (role_id,),
+        ).fetchall()
+        return [row["permission"] for row in rows]
+
+    def get_role(self, role_id: str) -> dict | None:
+        row = self._connection.execute(
+            "SELECT role_id, merchant_id, name, is_template "
+            "FROM merchant_roles WHERE role_id = ?",
+            (role_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        role = dict(row)
+        role["permissions"] = self._role_permissions(role_id)
+        return role
+
+    def list_roles(self, merchant_id: str) -> list[dict]:
+        rows = self._connection.execute(
+            "SELECT r.role_id, r.name, r.is_template, "
+            "(SELECT count(*) FROM demo_actors a WHERE a.role_id = r.role_id) "
+            "AS actor_count FROM merchant_roles r "
+            "WHERE r.merchant_id = ? ORDER BY r.rowid",
+            (merchant_id,),
+        ).fetchall()
+        return [
+            {
+                "role_id": row["role_id"],
+                "name": row["name"],
+                "is_template": bool(row["is_template"]),
+                "permissions": self._role_permissions(row["role_id"]),
+                "actor_count": int(row["actor_count"]),
+            }
+            for row in rows
+        ]
+
+    def get_role_by_name(
+        self, merchant_id: str, name: str, exclude_role_id: str | None = None
+    ) -> dict | None:
+        if exclude_role_id is None:
+            row = self._connection.execute(
+                "SELECT role_id FROM merchant_roles "
+                "WHERE merchant_id = ? AND name = ?",
+                (merchant_id, name),
+            ).fetchone()
+        else:
+            row = self._connection.execute(
+                "SELECT role_id FROM merchant_roles "
+                "WHERE merchant_id = ? AND name = ? AND role_id <> ?",
+                (merchant_id, name, exclude_role_id),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def insert_role(
+        self,
+        merchant_id: str,
+        role_id: str,
+        name: str,
+        is_template: bool,
+        permissions: list[str],
+    ) -> None:
+        self._connection.execute(
+            "INSERT INTO merchant_roles "
+            "(role_id, merchant_id, name, is_template) VALUES (?, ?, ?, ?)",
+            (role_id, merchant_id, name, int(bool(is_template))),
+        )
+        for permission in permissions:
+            self._connection.execute(
+                "INSERT OR IGNORE INTO role_permissions (role_id, permission) "
+                "VALUES (?, ?)",
+                (role_id, permission),
+            )
+
+    def update_role(
+        self,
+        role_id: str,
+        merchant_id: str,
+        name: str,
+        permissions: list[str],
+    ) -> bool:
+        cursor = self._connection.execute(
+            "UPDATE merchant_roles SET name = ? "
+            "WHERE role_id = ? AND merchant_id = ?",
+            (name, role_id, merchant_id),
+        )
+        if cursor.rowcount == 0:
+            return False
+        self._connection.execute(
+            "DELETE FROM role_permissions WHERE role_id = ?", (role_id,)
+        )
+        for permission in permissions:
+            self._connection.execute(
+                "INSERT OR IGNORE INTO role_permissions (role_id, permission) "
+                "VALUES (?, ?)",
+                (role_id, permission),
+            )
+        return True
+
+    def delete_role(self, role_id: str, merchant_id: str) -> bool:
+        cursor = self._connection.execute(
+            "DELETE FROM merchant_roles WHERE role_id = ? AND merchant_id = ?",
+            (role_id, merchant_id),
+        )
+        if cursor.rowcount == 0:
+            return False
+        self._connection.execute(
+            "DELETE FROM role_permissions WHERE role_id = ?", (role_id,)
+        )
+        return True
+
+    def count_role_actors(self, role_id: str) -> int:
+        row = self._connection.execute(
+            "SELECT count(*) FROM demo_actors WHERE role_id = ?", (role_id,)
+        ).fetchone()
+        return int(row[0])
+
+    def assign_actor_role(
+        self, actor_id: str, merchant_id: str, role_id: str
+    ) -> bool:
+        cursor = self._connection.execute(
+            "UPDATE demo_actors SET role_id = ? "
+            "WHERE actor_id = ? AND merchant_id = ?",
+            (role_id, actor_id, merchant_id),
+        )
+        return cursor.rowcount > 0
+
+    def get_approval_policy(self, merchant_id: str) -> str:
+        row = self._connection.execute(
+            "SELECT policy FROM merchant_approval_policy WHERE merchant_id = ?",
+            (merchant_id,),
+        ).fetchone()
+        if row is None or not row["policy"]:
+            return "DUAL_CONTROL"
+        return str(row["policy"])
+
+    def set_approval_policy(self, merchant_id: str, policy: str) -> None:
+        self._connection.execute(
+            "INSERT INTO merchant_approval_policy (merchant_id, policy) "
+            "VALUES (?, ?) "
+            "ON CONFLICT(merchant_id) DO UPDATE SET policy = excluded.policy",
+            (merchant_id, policy),
+        )
+
+    def reset_roles_and_policy(self) -> None:
+        reset_demo_roles(self._connection)
 
     def get_order(self, order_id: str) -> dict | None:
         row = self._connection.execute(

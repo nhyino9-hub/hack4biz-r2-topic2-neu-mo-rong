@@ -43,6 +43,12 @@ def _is_write_path(request: Request) -> bool:
         and path.endswith("/consent")
     ):
         return True
+    if path.startswith("/api/merchants/"):
+        parts = path.rstrip("/").split("/")
+        if "roles" in parts or "policy" in parts:
+            return True
+        if "actors" in parts and parts[-1] == "role":
+            return True
     return False
 
 
@@ -112,7 +118,7 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins_from_env(),
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=[
             "Content-Type",
             "X-Demo-Actor-Id",

@@ -152,7 +152,26 @@ CREATE TABLE IF NOT EXISTS demo_actors (
     actor_id     TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
     role         TEXT NOT NULL,
-    merchant_id  TEXT NOT NULL
+    merchant_id  TEXT NOT NULL,
+    role_id      TEXT
+);
+
+CREATE TABLE IF NOT EXISTS merchant_roles (
+    role_id     TEXT PRIMARY KEY,
+    merchant_id TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    is_template INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+    role_id    TEXT NOT NULL,
+    permission TEXT NOT NULL,
+    PRIMARY KEY (role_id, permission)
+);
+
+CREATE TABLE IF NOT EXISTS merchant_approval_policy (
+    merchant_id TEXT PRIMARY KEY,
+    policy      TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS idempotency_keys (
