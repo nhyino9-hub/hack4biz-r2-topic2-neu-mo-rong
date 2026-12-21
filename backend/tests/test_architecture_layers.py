@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import unittest
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
@@ -84,11 +85,35 @@ class _FakeReadRepository:
         if merchant_id != "MCH-FAKE":
             return None
         return {
-            "representative_name": "",
-            "purpose": "Test",
-            "status": "PENDING",
-            "at": "",
+            "merchant_id": "MCH-FAKE",
+            "vpbank_sharing": False,
+            "ai_explanation": False,
+            "updated_at": None,
+            "updated_by": None,
         }
+
+
+class _FakeWriteTransaction:
+    _ACTORS = {
+        "fake_submitter": {
+            "actor_id": "fake_submitter",
+            "display_name": "Fake Submitter",
+            "role": "SUBMITTER",
+            "merchant_id": "MCH-FAKE",
+        }
+    }
+
+    def get_actor(self, actor_id: str) -> dict | None:
+        return self._ACTORS.get(actor_id)
+
+    def get_latest_proposal(self, order_id: str) -> dict | None:
+        return None
+
+
+class _FakeWriteRepository:
+    @contextmanager
+    def transaction(self):
+        yield _FakeWriteTransaction()
 
 
 class _FakeDatasetSource:
@@ -167,7 +192,11 @@ class LayeredArchitectureGuardrailTests(unittest.TestCase):
 class DependencyInjectionTests(unittest.TestCase):
     def test_api_accepts_injected_fake_repository_without_sqlite(self) -> None:
         cfg = Config(Path("."), Path("unused.sqlite"), date(2026, 12, 2), load_timezone("Asia/Ho_Chi_Minh"))
-        container = build_container(cfg, read_repository=_FakeReadRepository(ready=True))
+        container = build_container(
+            cfg,
+            read_repository=_FakeReadRepository(ready=True),
+            write_repository=_FakeWriteRepository(),
+        )
         client = TestClient(create_app(container=container))
 
         res = client.get("/api/merchants")
@@ -176,7 +205,16 @@ class DependencyInjectionTests(unittest.TestCase):
 
         self.assertEqual(client.get("/api/merchants/MCH-FAKE/dashboard").status_code, 200)
         self.assertEqual(client.get("/api/merchants/UNKNOWN/dashboard").status_code, 404)
-        self.assertEqual(client.get("/api/orders/ORD-UNKNOWN").status_code, 404)
+        self.assertEqual(
+            client.get(
+                "/api/orders/ORD-UNKNOWN",
+                headers={
+                    "X-Demo-Actor-Id": "fake_submitter",
+                    "X-Demo-Role": "SUBMITTER",
+                },
+            ).status_code,
+            404,
+        )
 
     def test_api_translates_storage_unavailable_to_503(self) -> None:
         cfg = Config(Path("."), Path("unused.sqlite"), date(2026, 12, 2), load_timezone("Asia/Ho_Chi_Minh"))

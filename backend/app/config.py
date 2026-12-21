@@ -81,12 +81,42 @@ def _env_date(name: str, default: str) -> date:
     return date.fromisoformat(_env_str(name, default))
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
+def _env_int_min(name: str, default: int, minimum: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return max(minimum, default)
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        return max(minimum, default)
+    return max(minimum, value)
+
+
+DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
 def cors_origins_from_env() -> list[str]:
     raw = os.environ.get("CORS_ORIGINS")
     if raw is None or not raw.strip():
-        return ["*"]
-    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
-    return origins or ["*"]
+        return list(DEFAULT_CORS_ORIGINS)
+    origins = [
+        origin.strip()
+        for origin in raw.split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
+    return origins or list(DEFAULT_CORS_ORIGINS)
 
 
 @dataclass(frozen=True)
@@ -97,19 +127,28 @@ class Config:
     timezone: tzinfo
     contract_version: str = CONTRACT_VERSION
     rule_version: str = RULE_VERSION
-    ai_url: str = DEFAULT_AI_URL
+    demo_mode: bool = True
+    ai_mode: str = "mock"
+    ai_url: str = ""
+    ai_timeout_seconds: int = 60
     ai_internal_key: str = ""
     ai_http_timeout_seconds: int = DEFAULT_AI_HTTP_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls) -> "Config":
+        ai_mode = _env_str("AI_MODE", "mock").lower()
+        if ai_mode not in {"mock", "http"}:
+            raise ValueError(f"invalid AI_MODE: {ai_mode}")
         return cls(
             dataset_dir=_env_path("B1_DATASET_DIR", DEFAULT_DATASET_DIR),
             output_db=_env_path("B1_OUTPUT_DB", DEFAULT_OUTPUT_DB),
             as_of_date=_env_date("B1_AS_OF_DATE", DEFAULT_AS_OF),
             timezone=load_timezone(_env_str("B1_TIMEZONE", DEFAULT_TIMEZONE)),
-            ai_url=_env_or_dotenv("AI_URL", DEFAULT_AI_URL),
-            ai_internal_key=_env_or_dotenv("AI_INTERNAL_KEY", ""),
+            demo_mode=_env_bool("DOSANA_DEMO_MODE", True),
+            ai_mode=ai_mode,
+            ai_url=_env_str("AI_URL", ""),
+            ai_timeout_seconds=_env_int_min("AI_TIMEOUT_SECONDS", 60, 60),
+            ai_internal_key=_env_str("AI_INTERNAL_KEY", ""),
             ai_http_timeout_seconds=_env_int(
                 "AI_HTTP_TIMEOUT_SECONDS", DEFAULT_AI_HTTP_TIMEOUT_SECONDS, minimum=5
             ),

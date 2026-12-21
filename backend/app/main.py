@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -12,12 +14,36 @@ from app.application.errors import (
     AiServiceUnavailableError,
     ResourceNotFoundError,
     StorageUnavailableError,
+    WriteError,
 )
 from app.config import cors_origins_from_env
 from app.container import AppContainer
 
 TITLE = "B1 Merchant Revenue Assurance Reconciliation"
 VERSION = "0.2"
+
+
+def _is_write_path(request: Request) -> bool:
+    path = request.url.path
+    if path.startswith("/api/proposals/"):
+        return True
+    if path.endswith("/wait-confirmations"):
+        return True
+    if request.method == "POST" and path.startswith("/api/orders/"):
+        if path.endswith("/explain") or path.endswith("/draft"):
+            return True
+    if request.method == "POST" and path.startswith("/api/merchants/"):
+        if path.endswith("/cashflow-health/ai-summary") or path.endswith(
+            "/vpbank-summary"
+        ):
+            return True
+    if (
+        request.method == "PUT"
+        and path.startswith("/api/merchants/")
+        and path.endswith("/consent")
+    ):
+        return True
+    return False
 
 
 def create_app(container: AppContainer | None = None) -> FastAPI:
@@ -58,11 +84,42 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=504, content={"detail": str(exc)})
 
+    @app.exception_handler(WriteError)
+    def _handle_write_error(
+        _request: Request, exc: WriteError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status,
+            content={"detail": {"code": exc.code, "message": exc.message}},
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def _handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        if _is_write_path(request):
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "detail": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "Dữ liệu yêu cầu không hợp lệ.",
+                    }
+                },
+            )
+        return await request_validation_exception_handler(request, exc)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins_from_env(),
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT"],
+        allow_headers=[
+            "Content-Type",
+            "X-Demo-Actor-Id",
+            "X-Demo-Role",
+            "Idempotency-Key",
+        ],
+        allow_credentials=False,
     )
     app.include_router(router)
     return app

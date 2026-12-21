@@ -33,3 +33,20 @@ class AiServiceUnavailableError(ApplicationError):
 
 class AiServiceTimeoutError(ApplicationError):
     """Raised when the internal AI service exceeds the 65s bridge timeout (HTTP 504)."""
+
+
+class WriteError(ApplicationError):
+    """Raised by write use-cases with a stable client-facing code and HTTP status."""
+
+    def __init__(self, code: str, status: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+        self.message = message
+
+
+class AiUnavailableError(ApplicationError):
+    """Raised when the AI advisor cannot produce a valid response."""
+
+
+AiUnavailable = AiUnavailableError

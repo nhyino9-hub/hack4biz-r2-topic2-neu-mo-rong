@@ -13,7 +13,6 @@ import type {
   AuditLogEntry,
   ConsentPurposeKey,
   ConsentState,
-  ConsentStatus,
   Merchant,
   MerchantConsent,
 } from '@/domain/types'
@@ -28,18 +27,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-
-const CONSENT_STATUS_LABEL: Record<ConsentStatus, string> = {
-  GRANTED: 'Đã cấp phép (GRANTED)',
-  PENDING: 'Chờ xác nhận (PENDING)',
-  REVOKED: 'Đã thu hồi (REVOKED)',
-}
-
-const CONSENT_STATUS_BADGE_CLASS: Record<ConsentStatus, string> = {
-  GRANTED: 'border-emerald-200 bg-emerald-100 text-emerald-900',
-  PENDING: 'border-amber-200 bg-amber-100 text-amber-900',
-  REVOKED: 'border-red-200 bg-red-100 text-red-900',
-}
 
 interface ConsentPurposeConfig {
   key: ConsentPurposeKey
@@ -188,8 +175,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
     return () => controller.abort()
   }, [revenueRepo, consentStorage, merchant.merchant_id, retryCount])
 
-  const isApiConsentRevoked = consent?.status === 'REVOKED'
-  const isConsentLocked = isApiConsentRevoked || Boolean(consentError)
+  const isConsentLocked = Boolean(consentError)
 
   const handleRetry = () => {
     setLoading(true)
@@ -206,7 +192,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
       id: `local-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
       at: now.toISOString(),
       actor:
-        consent?.representative_name?.trim() ||
+        consent?.updated_by?.trim() ||
         'Đại diện cửa hàng (phiên hiện tại)',
       action,
       order_id: 'CONSENT',
@@ -313,22 +299,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
               </CardHeader>
 
               <CardContent className="space-y-3">
-                {isApiConsentRevoked && (
-                  <Alert
-                    role="note"
-                    className="border-red-300 bg-red-50 px-4 py-3 text-red-900"
-                  >
-                    <ShieldOff className="text-red-700" aria-hidden="true" />
-                    <AlertDescription
-                      id="consent-revoked-note"
-                      className="text-sm font-medium text-red-900"
-                    >
-                      Bản ghi đồng ý đã bị thu hồi phía hệ thống — cần ký lại.
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {!isApiConsentRevoked && consentError && (
+                {consentError && (
                   <Alert
                     role="note"
                     className="border-amber-300 bg-amber-50 px-4 py-3 text-amber-950"
@@ -397,11 +368,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                             role="switch"
                             aria-checked={isOn}
                             aria-labelledby={labelId}
-                            aria-describedby={
-                              isConsentLocked
-                                ? `${descId} consent-revoked-note`
-                                : descId
-                            }
+                            aria-describedby={descId}
                             disabled={isConsentLocked}
                             aria-disabled={isConsentLocked || undefined}
                             onClick={() => handleToggleRequest(purpose.key)}
@@ -529,12 +496,12 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                     <Alert
                       role="note"
                       className={
-                        consent.status === 'GRANTED'
+                        consent.vpbank_sharing
                           ? 'border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-900'
                           : 'border-amber-300 bg-amber-50 px-4 py-3 text-amber-900'
                       }
                     >
-                      {consent.status === 'GRANTED' ? (
+                      {consent.vpbank_sharing ? (
                         <CircleCheck
                           className="text-emerald-700"
                           aria-hidden="true"
@@ -547,40 +514,58 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                       )}
                       <AlertDescription
                         className={
-                          consent.status === 'GRANTED'
+                          consent.vpbank_sharing
                             ? 'text-sm font-medium text-emerald-900'
                             : 'text-sm font-medium text-amber-900'
                         }
                       >
-                        {consent.status === 'GRANTED'
-                          ? 'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.'
-                          : 'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).'}
+                        {consent.vpbank_sharing
+                          ? 'Lưu ý: Dữ liệu doanh thu được phép chia sẻ cho VPBank theo mục đích cho vay. Cửa hàng hiện đang bật chia sẻ VPBank.'
+                          : 'Dữ liệu doanh thu không được chia sẻ cho VPBank cho đến khi cửa hàng bật đồng ý chia sẻ VPBank.'}
                       </AlertDescription>
                     </Alert>
 
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       <div className="space-y-1">
                         <dt className="text-xs font-semibold text-muted-foreground">
-                          Trạng thái đồng ý
+                          Chia sẻ VPBank
                         </dt>
                         <dd>
                           <Badge
                             variant="outline"
                             className={
-                              CONSENT_STATUS_BADGE_CLASS[consent.status] ?? ''
+                              consent.vpbank_sharing
+                                ? 'border-emerald-200 bg-emerald-100 text-emerald-900'
+                                : 'border-amber-200 bg-amber-100 text-amber-900'
                             }
                           >
-                            {CONSENT_STATUS_LABEL[consent.status] ??
-                              consent.status}
+                            {consent.vpbank_sharing ? 'Đang bật' : 'Đang tắt'}
+                          </Badge>
+                        </dd>
+                      </div>
+                      <div className="space-y-1">
+                        <dt className="text-xs font-semibold text-muted-foreground">
+                          Giải thích bằng AI
+                        </dt>
+                        <dd>
+                          <Badge
+                            variant="outline"
+                            className={
+                              consent.ai_explanation
+                                ? 'border-emerald-200 bg-emerald-100 text-emerald-900'
+                                : 'border-amber-200 bg-amber-100 text-amber-900'
+                            }
+                          >
+                            {consent.ai_explanation ? 'Đang bật' : 'Đang tắt'}
                           </Badge>
                         </dd>
                       </div>
                       <div className="space-y-0.5">
                         <dt className="text-xs font-semibold text-muted-foreground">
-                          Người đại diện
+                          Cập nhật bởi
                         </dt>
                         <dd className="text-sm font-semibold">
-                          {consent.representative_name}
+                          {consent.updated_by ?? '—'}
                         </dd>
                       </div>
                       <div className="space-y-0.5">
@@ -588,15 +573,7 @@ export function AuditConsent({ merchant }: AuditConsentProps) {
                           Thời điểm ghi nhận
                         </dt>
                         <dd className="font-mono text-xs font-semibold">
-                          {consent.at}
-                        </dd>
-                      </div>
-                      <div className="space-y-0.5 sm:col-span-2 lg:col-span-3">
-                        <dt className="text-xs font-semibold text-muted-foreground">
-                          Mục đích sử dụng dữ liệu
-                        </dt>
-                        <dd className="text-sm font-semibold">
-                          {consent.purpose}
+                          {consent.updated_at ?? '—'}
                         </dd>
                       </div>
                     </dl>

@@ -256,9 +256,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                     ? 'Đang kiểm tra trạng thái đồng ý sử dụng AI giải thích...'
                     : consentLoadFailed
                       ? 'Không thể xác minh trạng thái đồng ý từ hệ thống — AI giải thích tạm khóa.'
-                      : apiConsent?.status === 'REVOKED'
-                        ? 'Đồng ý dữ liệu đã bị thu hồi phía hệ thống — AI giải thích đang khóa.'
-                        : 'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong mục Hồ sơ & chứng từ trước khi chạy AI.'}
+                      : 'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong mục Hồ sơ & chứng từ trước khi chạy AI.'}
                 </span>
                 {onOpenConsent && (
                   <Button

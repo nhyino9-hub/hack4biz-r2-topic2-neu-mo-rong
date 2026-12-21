@@ -7,69 +7,80 @@ import {
   resolveConsentState,
 } from './consent.ts'
 
+const baseConsent: MerchantConsent = {
+  merchant_id: 'MCH-018',
+  vpbank_sharing: true,
+  ai_explanation: true,
+  updated_at: '2026-12-17T10:20:00+07:00',
+  updated_by: 'owner_01',
+}
+
 describe('consent domain rules', () => {
-  it('forces both purposes false when API consent is REVOKED even if stored map is true', () => {
-    const revoked: MerchantConsent = {
-      representative_name: 'Rep',
-      purpose: 'Chia sẻ VPBank và AI giải thích',
-      status: 'REVOKED',
-      at: '2026-12-01T00:00:00Z',
+  it('returns both purposes true when API consent grants both', () => {
+    assert.deepEqual(resolveConsentState({}, baseConsent), {
+      vpbank_sharing: true,
+      ai_explanation: true,
+    })
+    assert.equal(apiDefaultForPurpose(baseConsent, 'vpbank_sharing'), true)
+    assert.equal(apiDefaultForPurpose(baseConsent, 'ai_explanation'), true)
+  })
+
+  it('returns API booleans exactly when one purpose is false', () => {
+    const onlyVpbank: MerchantConsent = {
+      ...baseConsent,
+      ai_explanation: false,
     }
+    assert.deepEqual(resolveConsentState({}, onlyVpbank), {
+      vpbank_sharing: true,
+      ai_explanation: false,
+    })
+    assert.equal(apiDefaultForPurpose(onlyVpbank, 'vpbank_sharing'), true)
+    assert.equal(apiDefaultForPurpose(onlyVpbank, 'ai_explanation'), false)
+  })
+
+  it('fails closed when API consent is null', () => {
     assert.deepEqual(
-      resolveConsentState({ vpbank_sharing: true, ai_explanation: true }, revoked),
+      resolveConsentState({ vpbank_sharing: true, ai_explanation: true }, null),
       {
         vpbank_sharing: false,
         ai_explanation: false,
       },
     )
-  })
-
-  it('allows explicit local false override over API GRANTED', () => {
-    const granted: MerchantConsent = {
-      representative_name: 'Rep',
-      purpose: 'Chia sẻ dữ liệu hạn mức VPBank và giải thích AI',
-      status: 'GRANTED',
-      at: '2026-12-01T00:00:00Z',
-    }
-    assert.deepEqual(
-      resolveConsentState({ vpbank_sharing: false, ai_explanation: false }, granted),
-      {
-        vpbank_sharing: false,
-        ai_explanation: false,
-      },
-    )
-  })
-
-  it('does not falsely match Vietnamese words "ai" or "đai" for ai_explanation', () => {
-    const vietnameseOnly: MerchantConsent = {
-      representative_name: 'Rep',
-      purpose: 'Không chia sẻ cho ai ngoài hạn mức VPBank; bán đai lưng',
-      status: 'GRANTED',
-      at: '2026-12-01T00:00:00Z',
-    }
-    assert.equal(apiDefaultForPurpose(vietnameseOnly, 'vpbank_sharing'), true)
-    assert.equal(apiDefaultForPurpose(vietnameseOnly, 'ai_explanation'), false)
-
-    const aiAllowed: MerchantConsent = {
-      ...vietnameseOnly,
-      purpose: 'Cho phép AI hỗ trợ đối soát',
-    }
-    assert.equal(apiDefaultForPurpose(aiAllowed, 'ai_explanation'), true)
-  })
-
-  it('handles null/PENDING consent and corrupt serialized JSON safely', () => {
     assert.equal(apiDefaultForPurpose(null, 'vpbank_sharing'), false)
-    assert.equal(
-      apiDefaultForPurpose(
-        { representative_name: '', purpose: 'AI', status: 'PENDING', at: '' },
-        'ai_explanation',
-      ),
-      false,
+    assert.equal(apiDefaultForPurpose(null, 'ai_explanation'), false)
+  })
+
+  it('never lets stored map override API consent', () => {
+    const denied: MerchantConsent = {
+      ...baseConsent,
+      vpbank_sharing: false,
+      ai_explanation: false,
+    }
+    assert.deepEqual(
+      resolveConsentState({ vpbank_sharing: true, ai_explanation: true }, denied),
+      {
+        vpbank_sharing: false,
+        ai_explanation: false,
+      },
     )
+    assert.deepEqual(
+      resolveConsentState({ vpbank_sharing: false, ai_explanation: false }, baseConsent),
+      {
+        vpbank_sharing: true,
+        ai_explanation: true,
+      },
+    )
+  })
+
+  it('parses stored consent and corrupt serialized JSON safely', () => {
     assert.deepEqual(parseStoredConsent('{not-json'), {})
     assert.deepEqual(
       parseStoredConsent(JSON.stringify({ vpbank_sharing: 'yes', ai_explanation: 1 })),
       {},
+    )
+    assert.deepEqual(
+      parseStoredConsent(JSON.stringify({ vpbank_sharing: true, ai_explanation: false })),
+      { vpbank_sharing: true, ai_explanation: false },
     )
   })
 })
