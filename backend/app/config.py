@@ -136,6 +136,7 @@ class Config:
     zalo_bot_default_chat_id: str = ""
     zalo_bot_default_merchant_id: str = ""
     zalo_bot_chat_merchant_map: str = ""
+    zalo_bot_display_name: str = ""
     zalo_bot_api_base_url: str = DEFAULT_ZALO_BOT_API_BASE_URL
 
     @classmethod
@@ -176,6 +177,7 @@ class Config:
             zalo_bot_chat_merchant_map=_env_or_dotenv(
                 "ZALO_BOT_CHAT_MERCHANT_MAP", ""
             ),
+            zalo_bot_display_name=_env_or_dotenv("ZALO_BOT_DISPLAY_NAME", ""),
             zalo_bot_api_base_url=_env_or_dotenv(
                 "ZALO_BOT_API_BASE_URL", DEFAULT_ZALO_BOT_API_BASE_URL
             ),

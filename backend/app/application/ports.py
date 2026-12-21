@@ -123,7 +123,13 @@ class ZaloBotClientPort(Protocol):
 
     def is_configured(self) -> bool: ...
 
-    def send_message(self, *, chat_id: str, text: str) -> dict: ...
+    def send_message(
+        self,
+        *,
+        chat_id: str,
+        text: str,
+        preserve_literal: str | None = None,
+    ) -> dict: ...
 
     def set_webhook(self, *, url: str, secret_token: str) -> dict: ...
 

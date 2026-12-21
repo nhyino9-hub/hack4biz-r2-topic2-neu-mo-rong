@@ -73,3 +73,12 @@ def get_required_session(
     if x_session_token is None or not x_session_token.strip():
         raise AuthenticationError("Missing X-Session-Token header.")
     return auth_service.verify_token(x_session_token)
+
+
+def verify_zalo_webhook_secret(
+    x_bot_api_secret_token: str | None = Header(
+        default=None, alias="X-Bot-Api-Secret-Token"
+    ),
+    zalo_service: ZaloBotService = Depends(get_zalo_bot_service),
+) -> None:
+    zalo_service.verify_webhook_secret(x_bot_api_secret_token)
