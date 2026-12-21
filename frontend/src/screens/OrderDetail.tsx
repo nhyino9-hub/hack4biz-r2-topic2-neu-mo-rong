@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CircleAlert, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/application/errors'
-import { useRevenueRepository } from '@/di/context'
+import { useApprovalService, useRevenueRepository } from '@/di/context'
 import type {
+  DemoActor,
   EvidenceSource,
   OrderDetail as OrderDetailData,
 } from '@/domain/types'
+import { filterDemoActorsByMerchant, pickDefaultActor } from '@/domain/approval'
 import { ownerTeamLabel } from '@/domain/ownerTeams'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { AiBanner } from '../components/AiBanner.tsx'
@@ -39,17 +41,22 @@ const EVIDENCE_SOURCE_LABEL: Record<EvidenceSource, string> = {
 
 interface OrderDetailProps {
   orderId: string
+  merchantId: string
   onBack: () => void
   onOpenConsent?: () => void
 }
 
 export function OrderDetail({
   orderId,
+  merchantId,
   onBack,
   onOpenConsent,
 }: OrderDetailProps) {
   const revenueRepo = useRevenueRepository()
+  const approvalService = useApprovalService()
   const [order, setOrder] = useState<OrderDetailData | null>(null)
+  const [actors, setActors] = useState<DemoActor[]>([])
+  const [initialActor, setInitialActor] = useState<DemoActor | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
@@ -59,14 +66,57 @@ export function OrderDetail({
   useEffect(() => {
     const controller = new AbortController()
 
-    revenueRepo
-      .getOrder(orderId, controller.signal)
-      .then((result) => {
+    const load = async () => {
+      if (!approvalService.isLiveMode()) {
+        const result = await revenueRepo.getOrder(orderId, controller.signal)
         if (controller.signal.aborted) return
+        setActors([])
+        setInitialActor(null)
         setOrder(result)
         setNotFound(false)
         setError(null)
-      })
+        return
+      }
+
+      const roster = await approvalService.getDemoActors(controller.signal)
+      if (controller.signal.aborted) return
+
+      const merchantActors = filterDemoActorsByMerchant(roster, merchantId)
+      if (merchantActors.length === 0) {
+        throw new Error(
+          `Không tìm thấy người thao tác demo cho cửa hàng ${merchantId}.`,
+        )
+      }
+
+      const firstActor =
+        merchantActors.find((actor) => actor.role === 'SUBMITTER') ??
+        merchantActors[0]
+      let detail = await approvalService.getOrder(
+        orderId,
+        firstActor,
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
+
+      const preferredActor =
+        pickDefaultActor(detail, merchantActors) ?? firstActor
+      if (preferredActor.actor_id !== firstActor.actor_id) {
+        detail = await approvalService.getOrder(
+          orderId,
+          preferredActor,
+          controller.signal,
+        )
+        if (controller.signal.aborted) return
+      }
+
+      setActors(roster)
+      setInitialActor(preferredActor)
+      setOrder(detail)
+      setNotFound(false)
+      setError(null)
+    }
+
+    load()
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
         if (err instanceof ApiError && err.status === 404) {
@@ -78,9 +128,11 @@ export function OrderDetail({
         setOrder(null)
         setNotFound(false)
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải chi tiết đơn hàng.',
+          err instanceof ApiError
+            ? (err.detail ?? err.message)
+            : err instanceof Error
+              ? err.message
+              : 'Không thể tải chi tiết đơn hàng.',
         )
       })
       .finally(() => {
@@ -90,7 +142,7 @@ export function OrderDetail({
       })
 
     return () => controller.abort()
-  }, [revenueRepo, orderId, retryCount])
+  }, [revenueRepo, approvalService, orderId, merchantId, retryCount])
 
   useEffect(() => {
     if (!loading && !notFound && !error && order) {
@@ -377,9 +429,10 @@ export function OrderDetail({
                   <AiBanner />
                   <ApprovalForm
                     key={order.order_id}
-                    amount_vnd={order.open_exposure_vnd}
-                    changes_books={order.changes_books}
-                    approval_level={order.approval_level}
+                    order={order}
+                    actors={actors}
+                    initialActor={initialActor}
+                    onOrderUpdated={setOrder}
                   />
                 </CardContent>
               </Card>

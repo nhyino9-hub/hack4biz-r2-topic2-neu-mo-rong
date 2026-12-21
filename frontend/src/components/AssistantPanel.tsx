@@ -254,7 +254,11 @@ export function AssistantPanel({
           consent_ai_granted: resolvedConsent.ai_explanation,
           consent_vpbank_granted: resolvedConsent.vpbank_sharing,
           consent_status:
-            apiConsent?.status === 'REVOKED' ? 'REVOKED' : 'GRANTED',
+            apiConsent &&
+            !apiConsent.vpbank_sharing &&
+            !apiConsent.ai_explanation
+              ? 'REVOKED'
+              : 'GRANTED',
           explicit_reinvestigate: explicitReinvestigate,
           history,
         },

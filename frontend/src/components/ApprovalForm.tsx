@@ -1,248 +1,540 @@
-import { useId, useState } from 'react'
-import { CircleCheck, Users } from 'lucide-react'
-import type { ApprovalLevel } from '@/domain/types'
+import { useId, useMemo, useRef, useState } from 'react'
 import {
-  MAKER_CHECKER_THRESHOLD_VND,
-  requiresSecondApprover,
-  sameApprover,
+  CircleAlert,
+  CircleCheck,
+  LoaderCircle,
+  Lock,
+  TriangleAlert,
+} from 'lucide-react'
+import { ApiError } from '@/application/errors'
+import { useApprovalService } from '@/di/context'
+import type { DemoActor, OrderDetail } from '@/domain/types'
+import {
+  approvalDecisionLabelVi,
+  createIdempotencyKey,
+  demoRoleLabelVi,
+  filterDemoActorsByMerchant,
+  hasProposalAction,
+  nextPendingApprovalLevel,
+  proposalStatusLabelVi,
+  uniqueDemoActorChoices,
 } from '@/domain/approval'
 import { formatVnd } from '@/domain/rootCauses'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 export interface ApprovalFormProps {
-  amount_vnd: number
-  changes_books: boolean
-  approval_level: ApprovalLevel
+  order: OrderDetail
+  actors: DemoActor[]
+  initialActor?: DemoActor | null
+  onOrderUpdated: (order: OrderDetail) => void
 }
 
-interface MockApprovalRecord {
-  id: number
-  approver1: string
-  approver2: string | null
-  submittedAt: string
+const CONFLICT_CODES = new Set([
+  'PROPOSAL_STALE',
+  'STATE_CONFLICT',
+  'ORDER_IN_TRANSIT_LOCKED',
+])
+
+function formatDateTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString('vi-VN', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  })
+}
+
+function errorText(err: unknown): string {
+  if (err instanceof ApiError) {
+    return err.detail ?? `Không thể thực hiện thao tác (HTTP ${err.status}).`
+  }
+  if (err instanceof TypeError) {
+    return 'Không kết nối được backend. Vui lòng kiểm tra kết nối và thử lại.'
+  }
+  if (err instanceof Error && err.message) return err.message
+  return 'Không thể thực hiện thao tác. Vui lòng thử lại.'
 }
 
 export function ApprovalForm({
-  amount_vnd,
-  changes_books,
-  approval_level,
+  order,
+  actors,
+  initialActor,
+  onOrderUpdated,
 }: ApprovalFormProps) {
+  const approvalService = useApprovalService()
   const idPrefix = useId()
-  const [approver1, setApprover1] = useState<string>('')
-  const [approver2, setApprover2] = useState<string>('')
-  const [records, setRecords] = useState<MockApprovalRecord[]>([])
-  const [justSubmitted, setJustSubmitted] = useState<boolean>(false)
+  const liveMode = approvalService.isLiveMode()
 
-  const policyRequiresSecond = requiresSecondApprover(amount_vnd, changes_books)
+  const merchantActors = useMemo(
+    () => filterDemoActorsByMerchant(actors, order.merchant_id),
+    [actors, order.merchant_id],
+  )
+  const actorChoices = useMemo(
+    () => uniqueDemoActorChoices(merchantActors),
+    [merchantActors],
+  )
 
-  if (approval_level === 0 && !policyRequiresSecond) {
+  const [selectedActorId, setSelectedActorId] = useState<string>(
+    initialActor?.actor_id ?? '',
+  )
+  const [busyAction, setBusyAction] = useState<
+    'submit' | 'approve' | 'reject' | 'actor' | null
+  >(null)
+  const [error, setError] = useState<string | null>(null)
+  const [rejecting, setRejecting] = useState<boolean>(false)
+  const [rejectReason, setRejectReason] = useState<string>('')
+  const [lastRejectedReason, setLastRejectedReason] = useState<string | null>(
+    null,
+  )
+  const writeKeyRef = useRef<{ signature: string; key: string } | null>(null)
+
+  const proposal = order.proposal ?? null
+  const isInTransit = order.root_cause_code === 'IN_TRANSIT'
+  const isBusy = busyAction !== null
+
+  const selectedActor =
+    merchantActors.find((actor) => actor.actor_id === selectedActorId) ??
+    initialActor ??
+    actorChoices[0] ??
+    null
+  const isSubmitter =
+    proposal?.submitted_by != null &&
+    selectedActor?.actor_id === proposal.submitted_by.actor_id
+
+  if (!liveMode) {
     return (
       <Alert
         role="status"
-        className="border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-900"
+        className="border-surface-border bg-surface-subtle px-3.5 py-2.5 text-ink-secondary"
       >
-        <CircleCheck className="text-emerald-700" aria-hidden="true" />
-        <AlertDescription className="font-semibold text-emerald-900">
-          Không cần hành động — chờ hết hạn
+        <CircleAlert className="text-ink-muted" aria-hidden="true" />
+        <AlertDescription className="text-sm text-ink-secondary">
+          Chế độ mock chưa kết nối backend. Đặt VITE_API_URL để gửi và duyệt đề
+          xuất thật.
         </AlertDescription>
       </Alert>
     )
   }
 
-  const needsSecond = approval_level === 2 || policyRequiresSecond
-  const trimmed1 = approver1.trim()
-  const trimmed2 = approver2.trim()
-  const isDuplicateApprover = needsSecond && sameApprover(approver1, approver2)
-
-  const isValid =
-    trimmed1.length > 0 &&
-    (!needsSecond || (trimmed2.length > 0 && !isDuplicateApprover))
-
-  const exceedsThreshold = Math.abs(amount_vnd) > MAKER_CHECKER_THRESHOLD_VND
-  const makerCheckerReasons: string[] = []
-  if (exceedsThreshold) {
-    makerCheckerReasons.push('vượt ngưỡng 1.000.000 ₫')
-  }
-  if (changes_books) {
-    makerCheckerReasons.push('có ảnh hưởng sổ kế toán')
-  }
-  const makerCheckerReasonText =
-    makerCheckerReasons.length > 0
-      ? makerCheckerReasons.join(' và ')
-      : 'yêu cầu cấp 2'
-
-  const missingRequirements: string[] = []
-  if (trimmed1.length === 0) {
-    missingRequirements.push('Tên người duyệt 1')
-  }
-  if (needsSecond && trimmed2.length === 0) {
-    missingRequirements.push('Tên người duyệt 2')
-  } else if (isDuplicateApprover) {
-    missingRequirements.push('Tên người duyệt 2 khác Tên người duyệt 1')
+  const refreshWithActor = async (actor: DemoActor, signal?: AbortSignal) => {
+    const fresh = await approvalService.getOrder(order.order_id, actor, signal)
+    onOrderUpdated(fresh)
+    return fresh
   }
 
-  const approver1Id = `${idPrefix}-approver-1`
-  const approver2Id = `${idPrefix}-approver-2`
-  const approver2ErrorId = `${idPrefix}-approver-2-error`
-  const submitHintId = `${idPrefix}-submit-hint`
+  const handleActorChange = async (actorId: string) => {
+    if (isBusy) return
+    const nextActor = merchantActors.find(
+      (actor) => actor.actor_id === actorId,
+    )
+    if (!nextActor) return
+    const previousId = selectedActor?.actor_id ?? ''
+    setSelectedActorId(actorId)
+    setError(null)
+    setBusyAction('actor')
+    try {
+      await refreshWithActor(nextActor)
+    } catch (err) {
+      setSelectedActorId(previousId)
+      setError(errorText(err))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const runWrite = async (
+    kind: 'submit' | 'approve' | 'reject',
+    execute: (
+      actor: DemoActor,
+      expectedVersion: number,
+      idempotencyKey: string,
+    ) => Promise<unknown>,
+  ) => {
+    const actor = selectedActor
+    if (!actor || !proposal || isBusy) return
+    if (kind !== 'submit' && isSubmitter) return
+    const reason = kind === 'reject' ? rejectReason.trim() : ''
+    const signature = `${kind}|${proposal.action_id}|${actor.actor_id}|${proposal.version}|${reason}`
+    if (writeKeyRef.current?.signature !== signature) {
+      writeKeyRef.current = {
+        signature,
+        key: createIdempotencyKey(),
+      }
+    }
+    const idempotencyKey = writeKeyRef.current.key
+    setBusyAction(kind)
+    setError(null)
+    try {
+      await execute(actor, proposal.version, idempotencyKey)
+      if (kind === 'reject') {
+        setLastRejectedReason(rejectReason.trim())
+        setRejecting(false)
+        setRejectReason('')
+      }
+      await refreshWithActor(actor)
+    } catch (err) {
+      setError(errorText(err))
+      if (err instanceof ApiError && err.code && CONFLICT_CODES.has(err.code)) {
+        await refreshWithActor(actor).catch(() => undefined)
+      }
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleSubmit = () => {
+    void runWrite('submit', (actor, expectedVersion, idempotencyKey) => {
+      if (!proposal) return Promise.resolve()
+      return approvalService.submitProposal(
+        proposal.action_id,
+        actor,
+        expectedVersion,
+        undefined,
+        idempotencyKey,
+      )
+    })
+  }
+
+  const handleApprove = () => {
+    void runWrite('approve', (actor, expectedVersion, idempotencyKey) => {
+      if (!proposal) return Promise.resolve()
+      return approvalService.approveProposal(
+        proposal.action_id,
+        actor,
+        expectedVersion,
+        undefined,
+        idempotencyKey,
+      )
+    })
+  }
+
+  const handleReject = () => {
+    const reason = rejectReason.trim()
+    if (!reason || isSubmitter) return
+    void runWrite('reject', (actor, expectedVersion, idempotencyKey) => {
+      if (!proposal) return Promise.resolve()
+      return approvalService.rejectProposal(
+        proposal.action_id,
+        actor,
+        expectedVersion,
+        reason,
+        undefined,
+        idempotencyKey,
+      )
+    })
+  }
+
+  const actorSelectId = `${idPrefix}-actor`
+  const rejectReasonId = `${idPrefix}-reject-reason`
+
+  const canSubmit = hasProposalAction(order, 'submit')
+  const canApprove = hasProposalAction(order, 'approve') && !isSubmitter
+  const canReject = hasProposalAction(order, 'reject') && !isSubmitter
+  const stepActionDenied =
+    !isInTransit &&
+    proposal !== null &&
+    ((proposal.status === 'PROPOSED' && !canSubmit) ||
+      (proposal.status === 'PENDING_APPROVAL' && !canApprove && !canReject))
+  const nextLevel = nextPendingApprovalLevel(proposal)
 
   return (
     <div className="space-y-4">
-      {needsSecond && (
+      {merchantActors.length === 0 ? (
         <Alert
-          role="note"
-          className="border-amber-300 bg-amber-50 px-4 py-3 text-amber-900"
+          role="status"
+          className="border-status-warning-fg/30 bg-status-warning-bg px-3.5 py-2.5 text-status-warning-fg"
         >
-          <Users className="text-amber-700" aria-hidden="true" />
-          <AlertDescription className="text-sm text-amber-900">
-            <span>
-              <strong>Yêu cầu Maker–Checker (2 người duyệt độc lập):</strong> Lý
-              do: {makerCheckerReasonText} (giá trị sai lệch{' '}
-              {formatVnd(amount_vnd)}). Cần 2 người duyệt khác nhau xác nhận.
-            </span>
+          <TriangleAlert aria-hidden="true" />
+          <AlertDescription className="text-sm font-medium text-status-warning-fg">
+            Không tìm thấy người thao tác demo cho cửa hàng{' '}
+            {order.merchant_id}.
           </AlertDescription>
         </Alert>
-      )}
-
-      <form
-        className="flex max-w-lg flex-col gap-4"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!isValid) return
-
-          const nextRecord: MockApprovalRecord = {
-            id: records.length + 1,
-            approver1: trimmed1,
-            approver2: needsSecond ? trimmed2 : null,
-            submittedAt: new Date().toISOString(),
-          }
-          setRecords((prev) => [nextRecord, ...prev])
-          setJustSubmitted(true)
-          setApprover1('')
-          setApprover2('')
-        }}
-      >
+      ) : (
         <div className="space-y-1.5">
           <Label
-            htmlFor={approver1Id}
+            htmlFor={actorSelectId}
             className="text-xs font-semibold text-muted-foreground"
           >
-            Tên người duyệt 1 <span aria-hidden="true">*</span>
+            Vai đang thao tác
           </Label>
-          <Input
-            id={approver1Id}
-            type="text"
-            className="h-10 bg-card"
-            required
-            placeholder="Ví dụ: Nguyễn Văn A (mock)"
-            value={approver1}
-            onChange={(e) => {
-              setApprover1(e.target.value)
-              if (justSubmitted) setJustSubmitted(false)
+          <Select
+            value={selectedActor?.actor_id ?? ''}
+            onValueChange={(value) => {
+              void handleActorChange(value)
             }}
-          />
-        </div>
-
-        {needsSecond && (
-          <div className="space-y-1.5">
-            <Label
-              htmlFor={approver2Id}
-              className="text-xs font-semibold text-muted-foreground"
-            >
-              Tên người duyệt 2 <span aria-hidden="true">*</span>
-            </Label>
-            <Input
-              id={approver2Id}
-              type="text"
-              className="h-10 bg-card aria-invalid:bg-destructive/5"
-              required
-              aria-invalid={isDuplicateApprover}
-              aria-describedby={
-                isDuplicateApprover ? approver2ErrorId : undefined
-              }
-              placeholder="Ví dụ: Trần Thị B (mock)"
-              value={approver2}
-              onChange={(e) => {
-                setApprover2(e.target.value)
-                if (justSubmitted) setJustSubmitted(false)
-              }}
-            />
-            {isDuplicateApprover && (
-              <p
-                id={approver2ErrorId}
-                className="text-xs font-medium text-destructive"
-                role="alert"
-              >
-                Tên người duyệt 2 phải khác Tên người duyệt 1 (không phân biệt
-                chữ hoa/thường).
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="space-y-1.5 pt-1">
-          <Button
-            type="submit"
-            disabled={!isValid}
-            aria-describedby={!isValid ? submitHintId : undefined}
+            disabled={isBusy}
           >
-            Ghi nhận phê duyệt (mock)
-          </Button>
-          {!isValid && missingRequirements.length > 0 && (
-            <p id={submitHintId} className="text-xs text-muted-foreground">
-              Còn thiếu: {missingRequirements.join(', ')}.
+            <SelectTrigger id={actorSelectId} className="h-9 w-full bg-card">
+              <SelectValue placeholder="Chọn vai thao tác" />
+            </SelectTrigger>
+            <SelectContent position="popper" className="max-h-72">
+              {actorChoices.map((actor) => (
+                <SelectItem key={actor.actor_id} value={actor.actor_id}>
+                  {demoRoleLabelVi(actor.role)} — {actor.display_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {busyAction === 'actor' && (
+            <p
+              role="status"
+              className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              <LoaderCircle
+                className="size-3.5 animate-spin"
+                aria-hidden="true"
+              />
+              Đang tải trạng thái theo vai...
             </p>
           )}
         </div>
-      </form>
+      )}
 
-      {justSubmitted && (
+      {isInTransit && (
         <Alert
           role="status"
-          aria-live="polite"
-          className="border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-emerald-900"
+          className="border-status-warning-fg/30 bg-status-warning-bg px-3.5 py-2.5 text-status-warning-fg"
         >
-          <CircleCheck className="text-emerald-700" aria-hidden="true" />
-          <AlertDescription className="font-semibold text-emerald-900">
-            Đã ghi nhận (mock) — chưa gửi backend
+          <Lock aria-hidden="true" />
+          <AlertDescription className="text-sm font-medium text-status-warning-fg">
+            Đơn đang trong trạng thái IN_TRANSIT — khóa gửi đề xuất và duyệt.
+            Chỉ được ghi nhận chờ xác nhận.
           </AlertDescription>
         </Alert>
       )}
 
-      {records.length > 0 && (
-        <div
-          className="space-y-2.5 border-t border-border pt-4"
-          aria-label="Danh sách phê duyệt đã ghi nhận cục bộ"
+      {!isInTransit && proposal === null && (
+        <Alert
+          role="status"
+          className="border-surface-border bg-surface-subtle px-3.5 py-2.5 text-ink-secondary"
         >
-          <h4 className="text-xs font-semibold text-muted-foreground">
-            Đã ghi nhận trong phiên này ({records.length})
-          </h4>
-          <ul className="space-y-2">
-            {records.map((record) => (
-              <li
-                key={record.id}
-                className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-sm"
-              >
-                <div>
-                  <strong>Người duyệt 1:</strong> {record.approver1}
-                  {record.approver2 && (
+          <AlertDescription className="text-sm text-ink-secondary">
+            Hệ thống chưa có đề xuất xử lý cho đơn này.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {proposal && (
+        <div className="space-y-3">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-muted-foreground">Trạng thái</dt>
+            <dd className="text-right font-semibold">
+              {proposalStatusLabelVi(proposal.status)}
+            </dd>
+            <dt className="text-muted-foreground">Số tiền đề xuất</dt>
+            <dd className="text-right font-semibold tabular-nums">
+              {formatVnd(proposal.amount_vnd)}
+            </dd>
+            <dt className="text-muted-foreground">Cấp duyệt</dt>
+            <dd className="text-right font-semibold tabular-nums">
+              Cấp {proposal.approval_level}
+            </dd>
+            <dt className="text-muted-foreground">Sửa sổ kế toán</dt>
+            <dd className="text-right font-semibold">
+              {proposal.changes_books ? 'Có' : 'Không'}
+            </dd>
+            {proposal.submitted_by && (
+              <>
+                <dt className="text-muted-foreground">Người nộp</dt>
+                <dd className="text-right font-semibold">
+                  {proposal.submitted_by.display_name}
+                </dd>
+              </>
+            )}
+          </dl>
+
+          {proposal.stale && (
+            <Alert
+              role="status"
+              className="border-status-warning-fg/30 bg-status-warning-bg px-3.5 py-2.5 text-status-warning-fg"
+            >
+              <TriangleAlert aria-hidden="true" />
+              <AlertDescription className="text-sm font-medium text-status-warning-fg">
+                Đề xuất đã hết hiệu lực. Vui lòng tải lại đơn.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {!isInTransit && !proposal.stale && proposal.status === 'PROPOSED' && (
+            <Button
+              type="button"
+              className="w-full"
+              disabled={!canSubmit || isBusy}
+              onClick={handleSubmit}
+            >
+              {busyAction === 'submit' ? (
+                <>
+                  <LoaderCircle
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                  Đang gửi...
+                </>
+              ) : (
+                'Gửi đề xuất xử lý'
+              )}
+            </Button>
+          )}
+
+          {!isInTransit &&
+            !proposal.stale &&
+            proposal.status === 'PENDING_APPROVAL' && (
+              <div className="space-y-2">
+                <Button
+                  type="button"
+                  className="w-full"
+                  disabled={!canApprove || isBusy}
+                  onClick={handleApprove}
+                >
+                  {busyAction === 'approve' ? (
                     <>
-                      {' · '}
-                      <strong>Người duyệt 2:</strong> {record.approver2}
+                      <LoaderCircle
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                      Đang duyệt...
                     </>
+                  ) : (
+                    `Duyệt cấp ${nextLevel}`
                   )}
-                </div>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {record.submittedAt}
-                </span>
-              </li>
-            ))}
-          </ul>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={!canReject || isBusy}
+                  onClick={() => setRejecting((value) => !value)}
+                >
+                  Không duyệt
+                </Button>
+                {rejecting && (
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor={rejectReasonId}
+                      className="text-xs font-semibold text-muted-foreground"
+                    >
+                      Lý do không duyệt <span aria-hidden="true">*</span>
+                    </Label>
+                    <Input
+                      id={rejectReasonId}
+                      type="text"
+                      className="h-9 bg-card"
+                      placeholder="Nhập lý do để gửi người lập"
+                      value={rejectReason}
+                      disabled={isBusy}
+                      onChange={(event) => setRejectReason(event.target.value)}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        disabled={rejectReason.trim().length === 0 || isBusy}
+                        onClick={handleReject}
+                      >
+                        {busyAction === 'reject'
+                          ? 'Đang gửi...'
+                          : 'Gửi từ chối'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setRejecting(false)
+                          setRejectReason('')
+                        }}
+                      >
+                        Hủy
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+          {stepActionDenied && (
+            <p className="text-xs text-muted-foreground">
+              Vai trò hiện tại không thực hiện được bước này. Chọn vai phù hợp ở
+              trên để tiếp tục.
+            </p>
+          )}
+
+          {!isInTransit && proposal.status === 'APPROVED' && (
+            <Alert
+              role="status"
+              className="border-status-success-fg/30 bg-status-success-bg px-3.5 py-2.5 text-status-success-fg"
+            >
+              <CircleCheck aria-hidden="true" />
+              <AlertDescription className="font-semibold text-status-success-fg">
+                Đã duyệt — đề xuất chỉ mang tính tư vấn, không tự thực thi.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {!isInTransit && proposal.status === 'REJECTED' && (
+            <Alert
+              role="status"
+              className="border-status-danger-fg/30 bg-status-danger-bg px-3.5 py-2.5 text-status-danger-fg"
+            >
+              <CircleAlert aria-hidden="true" />
+              <AlertDescription className="font-semibold text-status-danger-fg">
+                Không duyệt
+                {lastRejectedReason ? ` — Lý do: ${lastRejectedReason}` : ''}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {proposal.approvals.length > 0 && (
+            <div className="space-y-2 border-t border-border pt-3">
+              <h4 className="text-xs font-semibold text-muted-foreground">
+                Lịch sử quyết định
+              </h4>
+              <ul className="space-y-1.5">
+                {proposal.approvals.map((approval) => (
+                  <li
+                    key={`${approval.level}-${approval.actor_id}-${approval.created_at}`}
+                    className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="font-semibold text-ink">
+                        Cấp {approval.level} · {approval.display_name}
+                      </span>
+                      <span className="text-muted-foreground tabular-nums">
+                        {formatDateTime(approval.created_at)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-muted-foreground">
+                      {approvalDecisionLabelVi(approval.decision)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
+      )}
+
+      {error && (
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="border-destructive/40 bg-destructive/5"
+        >
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription className="text-sm">{error}</AlertDescription>
+        </Alert>
       )}
     </div>
   )

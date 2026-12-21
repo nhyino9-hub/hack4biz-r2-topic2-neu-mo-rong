@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type {
   AiAdvisorService,
+  ApprovalService,
   AssistantService,
   ConsentStorage,
   RevenueRepository,
@@ -29,4 +30,8 @@ export function useAssistantService(): AssistantService {
 
 export function useConsentStorage(): ConsentStorage {
   return useAppServices().consentStorage
+}
+
+export function useApprovalService(): ApprovalService {
+  return useAppServices().approvalService
 }

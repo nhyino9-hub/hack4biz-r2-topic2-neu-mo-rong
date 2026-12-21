@@ -1,11 +1,13 @@
 import type {
   AiAdvisorService,
+  ApprovalService,
   AssistantService,
   ConsentStorage,
   RevenueRepository,
 } from '../application/ports.ts'
 import { BrowserConsentStorage } from '../infrastructure/browserConsentStorage.ts'
 import { HttpAiAdvisorService } from '../infrastructure/httpAiAdvisorService.ts'
+import { HttpApprovalService } from '../infrastructure/httpApprovalService.ts'
 import { HttpAssistantService } from '../infrastructure/httpAssistantService.ts'
 import { HttpRevenueRepository } from '../infrastructure/httpRevenueRepository.ts'
 
@@ -14,6 +16,7 @@ export interface AppServices {
   readonly aiAdvisor: AiAdvisorService
   readonly assistantService: AssistantService
   readonly consentStorage: ConsentStorage
+  readonly approvalService: ApprovalService
 }
 
 export function createDefaultAppServices(
@@ -25,5 +28,6 @@ export function createDefaultAppServices(
     aiAdvisor: overrides.aiAdvisor ?? new HttpAiAdvisorService(),
     assistantService: overrides.assistantService ?? new HttpAssistantService(),
     consentStorage: overrides.consentStorage ?? new BrowserConsentStorage(),
+    approvalService: overrides.approvalService ?? new HttpApprovalService(),
   }
 }

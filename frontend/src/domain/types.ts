@@ -52,6 +52,59 @@ export type ApprovalStatus =
   | 'APPROVED'
   | 'REJECTED'
 
+export type DemoRole = 'SUBMITTER' | 'APPROVER_L1' | 'APPROVER_L2'
+
+export interface DemoActor {
+  actor_id: string
+  display_name: string
+  role: DemoRole
+  merchant_id: string
+}
+
+export interface ActorRef {
+  actor_id: string
+  display_name: string
+}
+
+export type ProposalStatus =
+  | 'PROPOSED'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+
+export type ProposalDecision = 'APPROVED' | 'REJECTED'
+
+export interface ApprovalDecisionView {
+  level: number
+  actor_id: string
+  display_name: string
+  decision: ProposalDecision
+  created_at: string
+}
+
+export type ProposalAction =
+  | 'submit'
+  | 'approve'
+  | 'reject'
+  | 'wait_confirmation'
+  | 'explain'
+  | 'draft'
+
+export interface ProposalView {
+  action_id: string
+  order_id: string
+  amount_vnd: number
+  approval_level: ApprovalLevel
+  changes_books: boolean
+  status: ProposalStatus
+  stale: boolean
+  version: number
+  execution: 'advisory_only'
+  submitted_by: ActorRef | null
+  approvals: ApprovalDecisionView[]
+  next_actions: ProposalAction[]
+}
+
 export interface OrderSummary {
   order_id: string
   channel_code: string
@@ -106,6 +159,8 @@ export interface OrderDetail {
   changes_books: boolean
   owner_team: string
   evidence: OrderEvidence[]
+  proposal?: ProposalView | null
+  next_actions?: ProposalAction[]
 }
 
 export interface AuditLogEntry {

@@ -3,6 +3,7 @@ import type {
   AssistantQueryResponse,
   AuditLogEntry,
   ConsentState,
+  DemoActor,
   DraftOption,
   DraftType,
   Merchant,
@@ -11,6 +12,7 @@ import type {
   OrderDetail,
   OrderExplanation,
   OrderSummary,
+  ProposalView,
   StoredConsentMap,
   VpbankSuggestionData,
 } from '../domain/types.ts'
@@ -65,4 +67,36 @@ export interface AssistantService {
     request: AssistantQueryRequest,
     signal?: AbortSignal,
   ): Promise<AssistantQueryResponse>
+}
+
+export interface ApprovalService {
+  isLiveMode(): boolean
+  getDemoActors(signal?: AbortSignal): Promise<DemoActor[]>
+  getOrder(
+    orderId: string,
+    actor: DemoActor,
+    signal?: AbortSignal,
+  ): Promise<OrderDetail>
+  submitProposal(
+    actionId: string,
+    actor: DemoActor,
+    expectedVersion: number,
+    signal?: AbortSignal,
+    idempotencyKey?: string,
+  ): Promise<ProposalView>
+  approveProposal(
+    actionId: string,
+    actor: DemoActor,
+    expectedVersion: number,
+    signal?: AbortSignal,
+    idempotencyKey?: string,
+  ): Promise<ProposalView>
+  rejectProposal(
+    actionId: string,
+    actor: DemoActor,
+    expectedVersion: number,
+    reason: string,
+    signal?: AbortSignal,
+    idempotencyKey?: string,
+  ): Promise<ProposalView>
 }

@@ -152,7 +152,12 @@ export function Orders({
       <OrderDetail
         key={selectedOrderId}
         orderId={selectedOrderId}
-        onBack={() => setSelectedOrderId(null)}
+        merchantId={merchant.merchant_id}
+        onBack={() => {
+          setSelectedOrderId(null)
+          setLoading(true)
+          setRetryCount((n) => n + 1)
+        }}
         onOpenConsent={onOpenConsent}
       />
     )
