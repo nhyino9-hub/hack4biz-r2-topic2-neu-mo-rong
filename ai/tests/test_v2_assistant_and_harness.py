@@ -716,6 +716,7 @@ class V2AssistantAndHarnessTests(unittest.TestCase):
         self.assertEqual(res_feb30.status_code, 200)
         self.assertEqual(res_feb30.json()["status"], "needs_clarification")
         self.assertEqual(res_feb30.json()["data_version"]["as_of_date"], "2026-12-05")
+        self.assertIsInstance(res_feb30.json().get("suggested_questions"), list)
 
         # Reversed range d1 > d2 must be rejected cleanly
         res_reversed = client.post(

@@ -373,6 +373,18 @@ def update_merchant_policy(
 
 
 @router.get(
+    "/api/merchants/{merchant_id}/approvers",
+    response_model=list[schemas.MerchantApproverItem],
+)
+def list_merchant_approvers(
+    merchant_id: str,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> list[dict]:
+    return ops.list_approvers(merchant_id, session=session)
+
+
+@router.get(
     "/api/orders/{order_id}/approvals",
     response_model=schemas.OrderOpsStateResponse,
 )

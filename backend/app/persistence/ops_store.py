@@ -397,6 +397,26 @@ class SqliteOpsStore:
         except sqlite3.Error as exc:
             raise StorageUnavailableError("failed to list order approvals") from exc
 
+    def list_merchant_approver_names(self, merchant_id: str) -> list[str]:
+        try:
+            with closing(self._connect_rw()) as conn:
+                rows = conn.execute(
+                    "SELECT approver_1, approver_2 FROM order_approvals "
+                    "WHERE merchant_id = ? AND status != 'REJECTED' ORDER BY created_at DESC LIMIT 100",
+                    (merchant_id,),
+                ).fetchall()
+                names: list[str] = []
+                for row in rows:
+                    for col in ("approver_1", "approver_2"):
+                        val = str(row[col] or "").strip()
+                        if val:
+                            names.append(mask_text(val)[:120])
+                return names
+        except StorageUnavailableError:
+            raise
+        except sqlite3.Error as exc:
+            raise StorageUnavailableError("failed to list merchant approver names") from exc
+
     def record_approval(
         self,
         *,

@@ -24,6 +24,7 @@ const ALL_NAVS: ReadonlySet<AppNavId> = new Set<AppNavId>([
   'tasks',
   'documents',
   'channels',
+  'audit',
 ])
 
 export function canAccessNav(role: ActorRole, nav: AppNavId): boolean {

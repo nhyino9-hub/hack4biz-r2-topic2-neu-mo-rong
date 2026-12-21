@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   CircleAlert,
   Clock,
-  Mail,
   MessageSquare,
   RefreshCw,
   ShieldCheck,
@@ -210,36 +209,6 @@ export function DailySummaryCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
             type="button"
-            variant="outline"
-            size="xs"
-            disabled={dispatchingChannel !== null}
-            onClick={() => void handleDispatchAlert('zalo')}
-            className="rounded-full border-surface-border bg-card text-ink hover:bg-surface-hover"
-          >
-            <MessageSquare className="size-3.5 text-brand" aria-hidden="true" />
-            <span>
-              {dispatchingChannel === 'zalo'
-                ? t(locale, 'dailySummary.sending')
-                : t(locale, 'dailySummary.sendZalo')}
-            </span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={dispatchingChannel !== null}
-            onClick={() => void handleDispatchAlert('email')}
-            className="rounded-full border-surface-border bg-card text-ink hover:bg-surface-hover"
-          >
-            <Mail className="size-3.5 text-brand" aria-hidden="true" />
-            <span>
-              {dispatchingChannel === 'email'
-                ? t(locale, 'dailySummary.sending')
-                : t(locale, 'dailySummary.sendEmail')}
-            </span>
-          </Button>
-          <Button
-            type="button"
             variant="ghost"
             size="xs"
             onClick={() => {
@@ -385,10 +354,27 @@ export function DailySummaryCard({
         </div>
       )}
 
-      <p className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-        <ShieldCheck className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
-        <span>{t(locale, 'dailySummary.advisory')}</span>
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-surface-border-subtle pt-2.5">
+        <p className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+          <ShieldCheck className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+          <span>{t(locale, 'dailySummary.advisory')}</span>
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={dispatchingChannel !== null}
+          onClick={() => void handleDispatchAlert('zalo')}
+          className="rounded-full border-surface-border bg-surface-subtle text-ink hover:bg-surface-hover"
+        >
+          <MessageSquare className="size-3.5 text-brand" aria-hidden="true" />
+          <span>
+            {dispatchingChannel === 'zalo'
+              ? t(locale, 'dailySummary.sending')
+              : t(locale, 'dailySummary.sendZalo')}
+          </span>
+        </Button>
+      </div>
     </section>
   )
 }

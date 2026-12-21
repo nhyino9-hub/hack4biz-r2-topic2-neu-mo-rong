@@ -8,8 +8,9 @@ export const MESSAGES = {
     'nav.cashflow': 'Dòng tiền',
     'nav.reports': 'Báo cáo & phân tích',
     'nav.tasks': 'Yêu cầu xử lý',
-    'nav.documents': 'Hồ sơ & chứng từ',
+    'nav.documents': 'Hồ sơ & đồng ý',
     'nav.channels': 'Nạp dữ liệu',
+    'nav.audit': 'Nhật ký kiểm toán',
     'shell.vpbankTagline': 'Một sản phẩm trong hệ sinh thái VPBank',
     'shell.greetingMerchant': 'Chào bạn, {name} 👋',
     'shell.greetingDefault': 'Chào bạn 👋',
@@ -107,6 +108,11 @@ export const MESSAGES = {
     'ai.title': 'Hỏi AI DOSANA',
     'ai.contextPrefix': 'Ngữ cảnh:',
     'ai.newChat': 'Chat mới',
+    'ai.historyToggle': 'Lịch sử',
+    'ai.historyTitle': 'Hội thoại gần đây',
+    'ai.historyEmpty': 'Chưa có hội thoại nào được lưu cho cửa hàng này.',
+    'ai.historyDeleteAria': 'Xóa hội thoại {title}',
+    'ai.suggestedFollowups': 'Gợi ý hỏi tiếp:',
     'ai.closeAria': 'Đóng bảng Hỏi AI',
     'ai.autoNav': 'Tự điều hướng / lọc trang khi AI gợi ý',
     'ai.syncingConsent': 'Đang đồng bộ trạng thái đồng ý AI cho {merchant}...',
@@ -166,8 +172,7 @@ export const MESSAGES = {
     'dailySummary.noOrders': 'Chưa có đơn hàng',
     'dailySummary.ordersUnit': 'đơn',
     'dailySummary.topActions': 'Đơn cần xử lý ngay:',
-    'dailySummary.sendZalo': 'Gửi cảnh báo Zalo',
-    'dailySummary.sendEmail': 'Gửi cảnh báo Email',
+    'dailySummary.sendZalo': 'Gửi tóm tắt qua Zalo',
     'dailySummary.sending': 'Đang gửi...',
     'dailySummary.alertDeduped': 'Cảnh báo đã được gửi trước đó (bỏ qua trùng lặp).',
     'dailySummary.alertSent': 'Đã gửi cảnh báo đã ẩn PII ({status}).',
@@ -209,8 +214,9 @@ export const MESSAGES = {
     'nav.cashflow': 'Cashflow Health',
     'nav.reports': 'Reports & Advisory',
     'nav.tasks': 'Action Queue',
-    'nav.documents': 'Consent & Audit',
+    'nav.documents': 'Consent & Privacy',
     'nav.channels': 'Import Data',
+    'nav.audit': 'Audit Log',
     'shell.vpbankTagline': 'Part of the VPBank Ecosystem',
     'shell.greetingMerchant': 'Welcome, {name} 👋',
     'shell.greetingDefault': 'Welcome 👋',
@@ -308,6 +314,11 @@ export const MESSAGES = {
     'ai.title': 'DOSANA AI Assistant',
     'ai.contextPrefix': 'Context:',
     'ai.newChat': 'New chat',
+    'ai.historyToggle': 'History',
+    'ai.historyTitle': 'Recent conversations',
+    'ai.historyEmpty': 'No saved conversations for this merchant yet.',
+    'ai.historyDeleteAria': 'Delete conversation {title}',
+    'ai.suggestedFollowups': 'Suggested follow-ups:',
     'ai.closeAria': 'Close AI Assistant panel',
     'ai.autoNav': 'Auto-navigate / filter when AI suggests',
     'ai.syncingConsent': 'Syncing AI consent status for {merchant}...',
@@ -367,8 +378,7 @@ export const MESSAGES = {
     'dailySummary.noOrders': 'No orders yet',
     'dailySummary.ordersUnit': 'orders',
     'dailySummary.topActions': 'Top actions:',
-    'dailySummary.sendZalo': 'Send Zalo Alert',
-    'dailySummary.sendEmail': 'Send Email Alert',
+    'dailySummary.sendZalo': 'Send summary via Zalo',
     'dailySummary.sending': 'Sending...',
     'dailySummary.alertDeduped': 'Alert already sent for this summary (deduplicated).',
     'dailySummary.alertSent': 'PII-masked alert dispatched ({status}).',
@@ -443,6 +453,8 @@ export function screenLabelLocalized(screenId: string, locale: Locale): string {
         return 'Hồ sơ & đồng ý'
       case 'SC-7':
         return 'Sức khỏe dòng tiền'
+      case 'SC-8':
+        return 'Nhật ký kiểm toán'
       default:
         return 'DOSANA'
     }
@@ -459,9 +471,11 @@ export function screenLabelLocalized(screenId: string, locale: Locale): string {
     case 'SC-5':
       return 'Reports & VPBank Advisory'
     case 'SC-6':
-      return 'Consent & Audit'
+      return 'Consent & Privacy'
     case 'SC-7':
       return 'Cashflow Health'
+    case 'SC-8':
+      return 'Audit Log'
     default:
       return 'DOSANA'
   }

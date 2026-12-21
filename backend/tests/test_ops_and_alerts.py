@@ -753,6 +753,7 @@ class Package3OpsAndAlertsTests(unittest.TestCase):
         for path in (
             "/api/merchants/MCH-SME/daily-summary",
             "/api/merchants/MCH-SME/policy",
+            "/api/merchants/MCH-SME/approvers",
             "/api/orders/ORD-SME-L2/approvals",
             "/api/merchants/MCH-SME/simulated-orders",
         ):
@@ -805,6 +806,74 @@ class Package3OpsAndAlertsTests(unittest.TestCase):
             self.assertNotIn("ketoan@saoviet.vn", entry["actor"])
             self.assertNotIn("giamdoc@saoviet.vn", entry["actor"])
             self.assertNotIn("boss@saoviet.vn", entry["action"])
+
+    def test_approvers_endpoint_real_sqlite_isolation_masking_and_rm_rejection(self) -> None:
+        sme_hdr = self._login("sme_owner", ["MCH-SME"], "Giám đốc An")
+        hh_hdr = self._login("merchant_owner", ["MCH-HH"], "Chủ Tiệm Minh")
+
+        # 1. Submit approval on MCH-HH -> must never leak into MCH-SME approvers
+        hh_res = self.client.post(
+            "/api/orders/ORD-HH-FEE/approvals",
+            headers=hh_hdr,
+            json={"expected_exposure_vnd": 95000, "approver_1": "Người Duyệt Riêng HH"},
+        )
+        self.assertEqual(hh_res.status_code, 200)
+
+        # 2. Submit a REJECTED approval on MCH-SME -> rejected approver must NOT pollute dropdown
+        rej_res = self.client.post(
+            "/api/orders/ORD-SME-L2/approvals",
+            headers=sme_hdr,
+            json={
+                "action": "REJECT",
+                "expected_exposure_vnd": 1800000,
+                "approver_1": "Người Bị Từ Chối",
+            },
+        )
+        self.assertEqual(rej_res.status_code, 200)
+
+        # 3. RM/VPBank approver name must be rejected on submit_approval
+        rm_name_res = self.client.post(
+            "/api/orders/ORD-SME-L2/approvals",
+            headers=sme_hdr,
+            json={
+                "expected_exposure_vnd": 1800000,
+                "approver_1": "RM-VPBank Hùng",
+                "approver_2": "Giám đốc An",
+            },
+        )
+        self.assertEqual(rm_name_res.status_code, 400)
+
+        # 4. Approve ORD-SME-L2 with step-1 (NULL approver_2) then step-2 with email PII
+        s1 = self.client.post(
+            "/api/orders/ORD-SME-L2/approvals",
+            headers=sme_hdr,
+            json={
+                "expected_exposure_vnd": 1800000,
+                "approver_1": "Trần Kế Toán 0912345678",
+            },
+        )
+        self.assertEqual(s1.status_code, 200)
+        s2 = self.client.post(
+            "/api/orders/ORD-SME-L2/approvals",
+            headers=sme_hdr,
+            json={
+                "expected_exposure_vnd": 1800000,
+                "approver_1": "Trần Kế Toán 0912345678",
+                "approver_2": "checker@saoviet.vn",
+            },
+        )
+        self.assertEqual(s2.status_code, 200)
+
+        # 5. Fetch real SQLite-backed approvers for MCH-SME
+        res = self.client.get("/api/merchants/MCH-SME/approvers", headers=sme_hdr)
+        self.assertEqual(res.status_code, 200)
+        names = [item["display_name"] for item in res.json()]
+        self.assertIn("Giám đốc An", names)
+        self.assertNotIn("Người Duyệt Riêng HH", names)
+        self.assertNotIn("Người Bị Từ Chối", names)
+        self.assertTrue(all("0912345678" not in n for n in names))
+        self.assertTrue(all("checker@saoviet.vn" not in n for n in names))
+        self.assertTrue(any("Trần Kế Toán" in n for n in names))
 
 
 if __name__ == "__main__":

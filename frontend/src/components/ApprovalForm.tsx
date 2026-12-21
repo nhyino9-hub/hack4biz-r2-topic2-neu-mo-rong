@@ -26,6 +26,7 @@ import type {
   ApprovalStatus,
   BusinessType,
   Locale,
+  MerchantApprover,
   OrderOpsState,
 } from '@/domain/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -33,6 +34,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 export interface ApprovalFormProps {
   orderId?: string
@@ -74,6 +82,55 @@ function makeIdempotencyKey(orderId: string, tag: string): string {
   return `idem-${orderId}-${tag}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 }
 
+function isForbiddenRmName(name: string): boolean {
+  const norm = name.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
+  return /(?:^|[^a-z0-9])rm(?:$|[^a-z0-9])/.test(norm) || norm.includes('vpbank')
+}
+
+function buildDefaultApprovers(
+  businessType: BusinessType,
+  actorDisplayName: string,
+  actorRole: ActorRole,
+): MerchantApprover[] {
+  const list: MerchantApprover[] = []
+  const add = (
+    displayName: string,
+    roleLabel: string,
+    isCurrentUser = false,
+  ) => {
+    const cleaned = displayName.trim()
+    if (!cleaned || isForbiddenRmName(cleaned)) return
+    if (list.some((item) => sameApprover(item.display_name, cleaned))) return
+    list.push({
+      id: `apr-default-${list.length + 1}`,
+      display_name: cleaned,
+      role_label: roleLabel,
+      is_current_user: isCurrentUser,
+    })
+  }
+  if (actorRole !== 'rm_vpbank') {
+    add(
+      actorDisplayName,
+      actorRole === 'accountant'
+        ? 'Kế toán'
+        : businessType === 'company'
+          ? 'Giám đốc SME'
+          : 'Chủ hộ kinh doanh',
+      true,
+    )
+  }
+  if (businessType === 'company') {
+    add('Giám đốc doanh nghiệp SME', 'Chủ doanh nghiệp')
+    add('Kế toán trưởng', 'Kế toán')
+    add('Kế toán viên', 'Kế toán')
+  } else {
+    add('Chủ hộ kinh doanh', 'Chủ cửa hàng')
+    add('Quản lý cửa hàng', 'Quản lý')
+    add('Kế toán viên', 'Kế toán')
+  }
+  return list
+}
+
 export function ApprovalForm({
   orderId = 'ORD-DEMO',
   merchantId = 'MCH-018',
@@ -97,8 +154,29 @@ export function ApprovalForm({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
-  const [approver1, setApprover1] = useState<string>(actorDisplayName)
+  const tenantScopeKey = `${merchantId}::${businessType}::${actorDisplayName}::${actorRole}`
+  const [trackedTenantKey, setTrackedTenantKey] = useState<string>(tenantScopeKey)
+  const [approverOptions, setApproverOptions] = useState<MerchantApprover[]>(
+    () => buildDefaultApprovers(businessType, actorDisplayName, actorRole),
+  )
+  const [approver1, setApprover1] = useState<string>(
+    () =>
+      buildDefaultApprovers(businessType, actorDisplayName, actorRole)[0]
+        ?.display_name ?? '',
+  )
   const [approver2, setApprover2] = useState<string>('')
+
+  if (trackedTenantKey !== tenantScopeKey) {
+    const defaults = buildDefaultApprovers(
+      businessType,
+      actorDisplayName,
+      actorRole,
+    )
+    setTrackedTenantKey(tenantScopeKey)
+    setApproverOptions(defaults)
+    setApprover1(defaults[0]?.display_name ?? '')
+    setApprover2('')
+  }
 
   const [closeReason, setCloseReason] = useState<string>('')
   const [closeStep2Confirmed, setCloseStep2Confirmed] = useState<boolean>(false)
@@ -150,20 +228,91 @@ export function ApprovalForm({
     reloadNonce,
   ])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    opsRepo
+      .listApprovers(merchantId, {
+        businessType,
+        currentUserName: actorDisplayName,
+        currentUserRole: actorRole,
+        signal: controller.signal,
+      })
+      .then((rawList) => {
+        if (controller.signal.aborted) return
+        const validList = rawList.filter(
+          (item) =>
+            item.display_name.trim().length > 0 &&
+            !isForbiddenRmName(item.display_name),
+        )
+        const resolved =
+          validList.length > 0
+            ? validList
+            : buildDefaultApprovers(businessType, actorDisplayName, actorRole)
+        setApproverOptions(resolved)
+        const nextDefault1 =
+          resolved.find((item) => item.is_current_user)?.display_name ??
+          resolved[0]?.display_name ??
+          ''
+        setApprover1((prev) =>
+          prev && resolved.some((item) => item.display_name === prev)
+            ? prev
+            : nextDefault1,
+        )
+        setApprover2((prev) =>
+          prev && resolved.some((item) => item.display_name === prev)
+            ? prev
+            : '',
+        )
+      })
+      .catch(() => {
+        // Keep tenant fallback options on transient error
+      })
+    return () => controller.abort()
+  }, [opsRepo, merchantId, businessType, actorDisplayName, actorRole, reloadNonce])
+
   const effectivePolicy: ApprovalPolicy =
     opsState?.approval_policy ?? defaultApprovalPolicy(businessType)
   const effectiveStatus =
     opsState?.approval_status ?? (approval_level === 0 ? 'NONE' : 'PROPOSED')
   const isManuallyClosed = Boolean(opsState?.manually_closed)
   const isApproved = effectiveStatus === 'APPROVED'
-  const priorStep1 =
-    effectiveStatus === 'PENDING_APPROVAL' &&
-    (opsState?.approvals ?? []).some(
-      (item) => item.status === 'PENDING_APPROVAL' && item.step === 1,
-    )
+  const priorStep1Record =
+    effectiveStatus === 'PENDING_APPROVAL'
+      ? ([...(opsState?.approvals ?? [])]
+          .reverse()
+          .find((item) => item.status === 'PENDING_APPROVAL' && item.step === 1) ??
+        null)
+      : null
+  const priorStep1 = priorStep1Record !== null
 
   const policyRequiresSecond = requiresSecondApprover(amount_vnd, changes_books)
   const needsSecond = approval_level === 2 || policyRequiresSecond
+
+  const lockedDualMaker =
+    effectivePolicy === 'DUAL_CONTROL' &&
+    needsSecond &&
+    priorStep1Record?.approver_1?.trim()
+      ? priorStep1Record.approver_1.trim()
+      : null
+  const effectiveApprover1 = lockedDualMaker ?? approver1
+  const safeApproverOptions = approverOptions.filter(
+    (item) => item.display_name.trim().length > 0,
+  )
+  const approver1Options: MerchantApprover[] =
+    lockedDualMaker &&
+    !safeApproverOptions.some((item) =>
+      sameApprover(item.display_name, lockedDualMaker),
+    )
+      ? [
+          {
+            id: 'apr-locked-maker',
+            display_name: lockedDualMaker,
+            role_label: 'Maker (Bước 1)',
+            is_current_user: false,
+          },
+          ...safeApproverOptions,
+        ]
+      : safeApproverOptions
 
   const manualCloseEligibility = canManualCloseOrder(
     { root_cause_code: rootCauseCode, open_exposure_vnd: amount_vnd },
@@ -185,12 +334,12 @@ export function ApprovalForm({
     )
   }
 
-  const trimmed1 = approver1.trim()
+  const trimmed1 = effectiveApprover1.trim()
   const trimmed2 = approver2.trim()
   const isDuplicateApprover =
     effectivePolicy === 'DUAL_CONTROL' &&
     needsSecond &&
-    sameApprover(approver1, approver2)
+    sameApprover(effectiveApprover1, approver2)
 
   const canSubmitDualControl =
     trimmed1.length > 0 &&
@@ -475,15 +624,34 @@ export function ApprovalForm({
                   htmlFor={approver1Id}
                   className="text-xs font-semibold text-ink-secondary"
                 >
-                  Người xác nhận (Chủ cửa hàng)
+                  {locale === 'en'
+                    ? 'Approver (Store Owner)'
+                    : 'Người xác nhận (Chủ cửa hàng)'}
                 </Label>
-                <Input
-                  id={approver1Id}
-                  type="text"
-                  className="h-9 bg-card"
-                  value={approver1}
-                  onChange={(e) => setApprover1(e.target.value)}
-                />
+                <Select value={approver1} onValueChange={setApprover1}>
+                  <SelectTrigger
+                    id={approver1Id}
+                    className="h-9 w-full bg-card text-xs"
+                  >
+                    <SelectValue
+                      placeholder={
+                        locale === 'en'
+                          ? 'Select approver'
+                          : 'Chọn người xác nhận'
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {safeApproverOptions.map((item) => (
+                      <SelectItem key={item.id} value={item.display_name}>
+                        <span>{item.display_name}</span>
+                        <span className="ml-1.5 text-[11px] text-ink-muted">
+                          ({item.role_label})
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {actorRole !== 'merchant_owner' ? (
@@ -553,17 +721,44 @@ export function ApprovalForm({
                     htmlFor={approver1Id}
                     className="text-xs font-semibold text-ink-secondary"
                   >
-                    Tên người duyệt 1 (Maker) <span aria-hidden="true">*</span>
+                    {locale === 'en'
+                      ? 'Approver 1 (Maker)'
+                      : 'Người duyệt 1 (Maker)'}{' '}
+                    <span aria-hidden="true">*</span>
                   </Label>
-                  <Input
-                    id={approver1Id}
-                    type="text"
-                    className="h-9 bg-card"
-                    required
-                    placeholder="Ví dụ: Kế toán trưởng"
-                    value={approver1}
-                    onChange={(e) => setApprover1(e.target.value)}
-                  />
+                  <Select
+                    value={effectiveApprover1}
+                    disabled={Boolean(lockedDualMaker)}
+                    onValueChange={(next) => {
+                      setApprover1(next)
+                      if (sameApprover(next, approver2)) {
+                        setApprover2('')
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id={approver1Id}
+                      className="h-9 w-full bg-card text-xs"
+                    >
+                      <SelectValue
+                        placeholder={
+                          locale === 'en'
+                            ? 'Select Maker from tenant'
+                            : 'Chọn người duyệt 1 cùng cửa hàng'
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {approver1Options.map((item) => (
+                        <SelectItem key={item.id} value={item.display_name}>
+                          <span>{item.display_name}</span>
+                          <span className="ml-1.5 text-[11px] text-ink-muted">
+                            ({item.role_label})
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {needsSecond && (
@@ -572,22 +767,47 @@ export function ApprovalForm({
                       htmlFor={approver2Id}
                       className="text-xs font-semibold text-ink-secondary"
                     >
-                      Tên người duyệt 2 (Checker){' '}
+                      {locale === 'en'
+                        ? 'Approver 2 (Checker)'
+                        : 'Người duyệt 2 (Checker)'}{' '}
                       <span aria-hidden="true">*</span>
                     </Label>
-                    <Input
-                      id={approver2Id}
-                      type="text"
-                      className="h-9 bg-card"
-                      required
-                      aria-invalid={isDuplicateApprover}
-                      aria-describedby={
-                        isDuplicateApprover ? approver2ErrorId : undefined
-                      }
-                      placeholder="Ví dụ: Giám đốc doanh nghiệp"
+                    <Select
                       value={approver2}
-                      onChange={(e) => setApprover2(e.target.value)}
-                    />
+                      onValueChange={setApprover2}
+                    >
+                      <SelectTrigger
+                        id={approver2Id}
+                        aria-invalid={isDuplicateApprover}
+                        aria-describedby={
+                          isDuplicateApprover ? approver2ErrorId : undefined
+                        }
+                        className="h-9 w-full bg-card text-xs"
+                      >
+                        <SelectValue
+                          placeholder={
+                            locale === 'en'
+                              ? 'Select a different Checker'
+                              : 'Chọn người duyệt 2 khác Maker'
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {safeApproverOptions
+                          .filter(
+                            (item) =>
+                              !sameApprover(item.display_name, effectiveApprover1),
+                          )
+                          .map((item) => (
+                            <SelectItem key={item.id} value={item.display_name}>
+                              <span>{item.display_name}</span>
+                              <span className="ml-1.5 text-[11px] text-ink-muted">
+                                ({item.role_label})
+                              </span>
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
                     {isDuplicateApprover && (
                       <p
                         id={approver2ErrorId}

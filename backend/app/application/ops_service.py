@@ -36,6 +36,7 @@ DEFAULT_BASE_AS_OF = "2026-12-02"
 DEFAULT_VN_TZ = timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_RM_APPROVER_RE = re.compile(r"(?<![a-z0-9])rm(?![a-z0-9])")
 
 
 def _mask_strict(text: str) -> str:
@@ -55,6 +56,13 @@ def _normalize_approver_name(name: str) -> str:
     stripped = "".join(ch for ch in nfc if unicodedata.category(ch) != "Cf")
     collapsed = " ".join(stripped.strip().split())
     return collapsed.casefold()
+
+
+def _is_forbidden_rm_approver_name(name: str) -> bool:
+    norm = _normalize_approver_name(name)
+    return bool(norm) and (
+        _RM_APPROVER_RE.search(norm) is not None or "vpbank" in norm
+    )
 
 
 def _same_approver(a: str, b: str) -> bool:
@@ -118,7 +126,74 @@ class OperationsService:
             self._summary_cache.pop((merchant_id, "merchant"), None)
             self._summary_cache.pop((merchant_id, "rm"), None)
 
-    # --- Approval Policy ---
+    # --- Approval Policy & Tenant Approvers ---
+
+    def list_approvers(
+        self,
+        merchant_id: str,
+        *,
+        session: SessionClaims,
+    ) -> list[dict[str, Any]]:
+        """Return PII-safe list of approvers within the merchant tenant (excludes RM)."""
+        AuthService.require_order_level_access(session)
+        AuthService.require_merchant_access(session, merchant_id)
+        meta = self._store.get_merchant_meta(merchant_id)
+        if meta is None:
+            raise ResourceNotFoundError("merchant not found")
+
+        business_type = str(meta.get("business_type") or "household")
+        role_label_map = {
+            "merchant_owner": (
+                "Giám đốc SME" if business_type == "company" else "Chủ hộ kinh doanh"
+            ),
+            "accountant": "Kế toán",
+        }
+
+        approvers: list[dict[str, Any]] = []
+        seen_keys: set[str] = set()
+
+        def _add(display_name: str, role_label: str, *, is_current_user: bool = False) -> None:
+            cleaned = _mask_strict((display_name or "").strip())[:120]
+            norm = _normalize_approver_name(cleaned)
+            if not norm or norm in seen_keys:
+                return
+            if _is_forbidden_rm_approver_name(cleaned):
+                return
+            seen_keys.add(norm)
+            approvers.append(
+                {
+                    "id": f"apr-{len(approvers) + 1}",
+                    "display_name": cleaned,
+                    "role_label": role_label,
+                    "is_current_user": is_current_user,
+                }
+            )
+
+        _add(
+            session.display_name,
+            role_label_map.get(session.actor_role, "Thành viên cửa hàng"),
+            is_current_user=True,
+        )
+
+        if business_type == "company":
+            defaults = (
+                ("Giám đốc doanh nghiệp SME", "Chủ doanh nghiệp"),
+                ("Kế toán trưởng", "Kế toán"),
+                ("Kế toán viên", "Kế toán"),
+            )
+        else:
+            defaults = (
+                ("Chủ hộ kinh doanh", "Chủ cửa hàng"),
+                ("Quản lý cửa hàng", "Quản lý"),
+                ("Kế toán viên", "Kế toán"),
+            )
+        for name, role_lbl in defaults:
+            _add(name, role_lbl)
+
+        for historical_name in self._store.list_merchant_approver_names(merchant_id):
+            _add(historical_name, "Đã từng phê duyệt")
+
+        return approvers
 
     def get_policy(
         self, merchant_id: str, *, session: SessionClaims | None = None
@@ -257,6 +332,10 @@ class OperationsService:
         primary_approver = (approver_1 or "").strip() or session.display_name
         if not primary_approver:
             raise ValidationError("Tên người duyệt 1 không được để trống.")
+        if _is_forbidden_rm_approver_name(primary_approver):
+            raise ValidationError("Tên người duyệt 1 không được là RM hoặc đại diện VPBank.")
+        if approver_2 and _is_forbidden_rm_approver_name(approver_2):
+            raise ValidationError("Tên người duyệt 2 không được là RM hoặc đại diện VPBank.")
 
         now_iso = self._now_iso()
         approval_id = f"APR-{uuid4().hex[:12].upper()}"

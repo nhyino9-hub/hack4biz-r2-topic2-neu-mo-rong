@@ -336,16 +336,32 @@ class AiBridgeService:
             require_vpbank=require_vpbank,
         )
 
-        sanitized_history = [
-            {
-                "role": t.get("role", "user"),
-                "content": mask_text(str(t.get("content") or "")),
-                "merchant_id": t.get("merchant_id"),
-                "order_id": t.get("order_id"),
-            }
-            for t in (payload.get("history") or ())
-            if isinstance(t, dict)
-        ]
+        raw_history = payload.get("history")
+        history_items = raw_history if isinstance(raw_history, list) else []
+        sanitized_history: list[dict[str, Any]] = []
+        for turn in history_items:
+            if not isinstance(turn, dict):
+                continue
+            turn_merchant = str(turn.get("merchant_id") or "").strip()
+            if turn_merchant != merchant_id:
+                continue
+            raw_role = str(turn.get("role") or "user").strip().lower()
+            safe_role = "assistant" if raw_role == "assistant" else "user"
+            raw_order = turn.get("order_id")
+            safe_order = (
+                None
+                if require_vpbank
+                else (str(raw_order).strip() or None if raw_order is not None else None)
+            )
+            sanitized_history.append(
+                {
+                    "role": safe_role,
+                    "content": mask_text(str(turn.get("content") or "")),
+                    "merchant_id": merchant_id,
+                    "order_id": safe_order,
+                }
+            )
+        sanitized_history = sanitized_history[-20:]
 
         forwarded: dict[str, Any] = {
             **payload,

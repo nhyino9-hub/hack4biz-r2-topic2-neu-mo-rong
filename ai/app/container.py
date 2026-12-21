@@ -8,8 +8,10 @@ import httpx
 
 from app.application.advisor_service import OrderAdvisorService
 from app.application.assistant_service import AssistantService
+from app.application.faq_matcher import FaqMatcher
 from app.application.harness import FastSlowHarness
 from app.application.ports import (
+    EmbeddingPort,
     FastDecisionPort,
     InvestigationRuntimePort,
     KnowledgeRetrieverPort,
@@ -29,6 +31,7 @@ from app.infrastructure.mock_adapters import (
     MockSlowReasonerAdapter,
 )
 from app.infrastructure.mock_llm import MockLlmAdapter
+from app.infrastructure.openai_embedding import OpenAiEmbeddingAdapter
 from app.infrastructure.openrouter_adapter import (
     OpenRouterFastAdapter,
     OpenRouterSlowAdapter,
@@ -44,6 +47,7 @@ class AiContainer:
     fast_port: FastDecisionPort | None = None
     slow_port: SlowReasonerPort | None = None
     knowledge_retriever: KnowledgeRetrieverPort | None = None
+    embedding_port: EmbeddingPort | None = None
     tool_gateway: ToolGatewayPort | None = None
     sandbox_runner: SandboxRunnerPort | None = None
     investigation_runtime: InvestigationRuntimePort | None = None
@@ -52,6 +56,7 @@ class AiContainer:
     _advisor_service: OrderAdvisorService | None = field(default=None, init=False, repr=False)
     _vpbank_service: VpbankAdvisorService | None = field(default=None, init=False, repr=False)
     _summary_service: SummaryAdvisorService | None = field(default=None, init=False, repr=False)
+    _faq_matcher: FaqMatcher | None = field(default=None, init=False, repr=False)
     _assistant_service: AssistantService | None = field(default=None, init=False, repr=False)
 
     def _get_http_client(self) -> httpx.Client:
@@ -131,6 +136,38 @@ class AiContainer:
             self.knowledge_retriever = LocalKnowledgeRetriever()
         return self.knowledge_retriever
 
+    def get_embedding_port(self) -> EmbeddingPort | None:
+        if self.embedding_port is not None:
+            return self.embedding_port
+        if self.config.provider == "mock":
+            return None
+        if self.config.openai_api_key:
+            self.embedding_port = OpenAiEmbeddingAdapter(
+                client=self._get_http_client(),
+                api_key=self.config.openai_api_key,
+                base_url=self.config.openai_base_url,
+                model_name=self.config.embedding_model,
+            )
+            return self.embedding_port
+        if self.config.provider == "openrouter" and self.config.openrouter_api_key:
+            model = self.config.embedding_model
+            if "/" not in model:
+                model = f"openai/{model}"
+            self.embedding_port = OpenAiEmbeddingAdapter(
+                client=self._get_http_client(),
+                api_key=self.config.openrouter_api_key,
+                base_url=self.config.openrouter_base_url,
+                model_name=model,
+                extra_headers={"X-Title": self.config.openrouter_app_name},
+            )
+            return self.embedding_port
+        return None
+
+    def get_faq_matcher(self) -> FaqMatcher:
+        if self._faq_matcher is None:
+            self._faq_matcher = FaqMatcher(embedding_port=self.get_embedding_port())
+        return self._faq_matcher
+
     def get_tool_gateway(self) -> ToolGatewayPort:
         if self.tool_gateway is None:
             self.tool_gateway = LocalDatasetToolAdapter()
@@ -208,6 +245,8 @@ class AiContainer:
                 order_advisor=self.get_advisor_service(),
                 vpbank_advisor=self.get_vpbank_service(),
                 knowledge_retriever=self.get_knowledge_retriever(),
+                sandbox_runner=self.get_sandbox_runner(),
+                faq_matcher=self.get_faq_matcher(),
             )
         return self._assistant_service
 
@@ -219,6 +258,7 @@ def build_ai_container(
     fast_port: FastDecisionPort | None = None,
     slow_port: SlowReasonerPort | None = None,
     knowledge_retriever: KnowledgeRetrieverPort | None = None,
+    embedding_port: EmbeddingPort | None = None,
     tool_gateway: ToolGatewayPort | None = None,
     sandbox_runner: SandboxRunnerPort | None = None,
     investigation_runtime: InvestigationRuntimePort | None = None,
@@ -230,6 +270,7 @@ def build_ai_container(
         fast_port=fast_port,
         slow_port=slow_port,
         knowledge_retriever=knowledge_retriever,
+        embedding_port=embedding_port,
         tool_gateway=tool_gateway,
         sandbox_runner=sandbox_runner,
         investigation_runtime=investigation_runtime,

@@ -6,6 +6,7 @@ import {
   ChartColumn,
   CircleAlert,
   CircleDollarSign,
+  ClipboardList,
   Compass,
   FileText,
   House,
@@ -51,6 +52,7 @@ import type {
   UiAction,
 } from '@/domain/types'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
+import { clearLocalAudits } from '@/lib/localAuditSession'
 import {
   channelDisplayName,
   getOrderDisplayAmount,
@@ -64,6 +66,7 @@ import { Home } from './screens/Home.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
 import { Orders } from './screens/Orders.tsx'
 import { AuditConsent } from './screens/AuditConsent.tsx'
+import { AuditLogs } from './screens/AuditLogs.tsx'
 import { CashflowHealth } from './screens/CashflowHealth.tsx'
 import { ImportData } from './screens/ImportData.tsx'
 import { PeriodReport } from './screens/PeriodReport.tsx'
@@ -101,6 +104,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: 'tasks', labelKey: 'nav.tasks', icon: SquareCheckBig },
   { id: 'documents', labelKey: 'nav.documents', icon: FileText },
   { id: 'channels', labelKey: 'nav.channels', icon: Settings },
+  { id: 'audit', labelKey: 'nav.audit', icon: ClipboardList },
 ]
 
 const isPinned = (m: Merchant) =>
@@ -198,6 +202,7 @@ function App() {
   }, [activeNav, activeOrderId, selectedId])
 
   const clearExpiredSession = () => {
+    clearLocalAudits()
     sessionStorage.writeSession(null)
     setSession(null)
     setMerchants([])
@@ -410,6 +415,7 @@ function App() {
   }, [bellOpen])
 
   const handleAuthenticated = (nextSession: AuthSession) => {
+    clearLocalAudits()
     sessionStorage.writeSession(nextSession)
     setSession(nextSession)
     setMerchants([])
@@ -1189,6 +1195,14 @@ function App() {
                     }
                   />
                 )}
+                {effectiveNav === 'audit' && !isRm && (
+                  <AuditLogs
+                    key={`${selectedMerchant.merchant_id}-${actorRole}`}
+                    merchant={selectedMerchant}
+                    locale={locale}
+                    actorRole={actorRole}
+                  />
+                )}
               </>
             )}
           </main>
@@ -1199,6 +1213,7 @@ function App() {
           <AssistantPanel
             open={assistantOpen}
             onClose={() => setAssistantOpen(false)}
+            userId={session.sub}
             merchant={selectedMerchant}
             screenId={navIdToScreenId(effectiveNav, activeOrderId)}
             activeOrderId={isRm ? null : activeOrderId}

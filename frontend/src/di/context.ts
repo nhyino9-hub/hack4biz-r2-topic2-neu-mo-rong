@@ -3,6 +3,7 @@ import type {
   AiAdvisorService,
   AssistantService,
   AuthService,
+  ChatHistoryStorage,
   ConsentStorage,
   ConsentWriter,
   OperationsRepository,
@@ -33,6 +34,10 @@ export function useAiAdvisor(): AiAdvisorService {
 
 export function useAssistantService(): AssistantService {
   return useAppServices().assistantService
+}
+
+export function useChatHistoryStorage(): ChatHistoryStorage {
+  return useAppServices().chatHistoryStorage
 }
 
 export function useConsentStorage(): ConsentStorage {
