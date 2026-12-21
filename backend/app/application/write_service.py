@@ -96,6 +96,37 @@ class WriteService:
         with self._repository.transaction() as tx:
             return tx.list_actors(merchant_id)
 
+    def reset_demo(
+        self, actor_id: str, role: str, demo_mode: bool
+    ) -> dict:
+        if not demo_mode:
+            raise WriteError("NOT_FOUND", 404, "Demo mode đang tắt.")
+        with self._repository.transaction() as tx:
+            actor = self._authenticate(tx, actor_id, role, ALL_ROLES)
+            tx.clear_proposal_decisions()
+            tx.reset_action_proposals()
+            tx.clear_idempotency_keys()
+            tx.clear_wait_confirmations()
+            tx.reset_merchant_consents()
+            tx.sync_reconciliation_approval_statuses()
+            now = self._clock()
+            tx.insert_audit(
+                self._audit_entry(
+                    actor_id=actor_id,
+                    role=role,
+                    action="DEMO_RESET",
+                    merchant_id=actor["merchant_id"],
+                    order_id=None,
+                    action_id=None,
+                    before_status=None,
+                    after_status=None,
+                    reason=None,
+                    idempotency_key=None,
+                    now=now,
+                )
+            )
+            return {"reset": True, "demo_mode": True, "reset_at": now}
+
     @staticmethod
     def _require_idempotency_key(key: object) -> str:
         if (

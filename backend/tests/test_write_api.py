@@ -242,6 +242,14 @@ class WriteApiTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def _scalar(self, sql: str, params: tuple = ()):
+        connection = sqlite3.connect(self.db_path)
+        try:
+            row = connection.execute(sql, params).fetchone()
+            return row[0] if row is not None else None
+        finally:
+            connection.close()
+
     def test_demo_actors_list_filter_and_demo_mode_disabled(self) -> None:
         response = self.client.get("/api/demo-actors")
         self.assertEqual(response.status_code, 200)
@@ -465,6 +473,152 @@ class WriteApiTests(unittest.TestCase):
         detail = self.client.get("/api/orders/ORD-01101", headers=SUBMITTER)
         self.assertEqual(detail.status_code, 404)
         self.assertEqual(detail.json()["detail"]["code"], "NOT_FOUND")
+
+    def test_demo_reset_restores_initial_state_and_allows_reapproval(self) -> None:
+        self.client.put(
+            "/api/merchants/MCH-018/consent",
+            headers=APPROVER_L2,
+            json={"vpbank_sharing": True, "ai_explanation": True},
+        )
+        self.client.post(
+            "/api/orders/ORD-02186/wait-confirmations",
+            headers={**SUBMITTER, "Idempotency-Key": "wait-reset"},
+            json={"note": "Chờ đối tác"},
+        )
+        submit_headers = {**SUBMITTER, "Idempotency-Key": "reset-submit"}
+        self.assertEqual(
+            self.client.post(
+                "/api/proposals/ACT-00047-01/submit",
+                headers=submit_headers,
+                json={"expected_version": 1, "note": "Gửi"},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/proposals/ACT-00047-01/approve",
+                headers={**APPROVER_L1, "Idempotency-Key": "reset-l1"},
+                json={"expected_version": 2},
+            ).status_code,
+            200,
+        )
+        approved = self.client.post(
+            "/api/proposals/ACT-00047-01/approve",
+            headers={**APPROVER_L2, "Idempotency-Key": "reset-l2"},
+            json={"expected_version": 3},
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.json()["status"], "APPROVED")
+        self._execute(
+            "UPDATE action_proposals SET stale = 1, "
+            "stale_at = '2026-12-18T09:00:00+07:00' "
+            "WHERE action_id = 'ACT-01101-01'"
+        )
+        audit_before = self._scalar("SELECT count(*) FROM audit_logs")
+
+        reset = self.client.post("/api/demo/reset", headers=APPROVER_L2)
+        self.assertEqual(reset.status_code, 200)
+        body = reset.json()
+        self.assertEqual(set(body), {"reset", "demo_mode", "reset_at"})
+        self.assertIs(body["reset"], True)
+        self.assertIs(body["demo_mode"], True)
+        self.assertIsInstance(body["reset_at"], str)
+
+        detail = self.client.get("/api/orders/ORD-00047", headers=SUBMITTER).json()
+        proposal = detail["proposal"]
+        self.assertEqual(proposal["status"], "PROPOSED")
+        self.assertEqual(proposal["version"], 1)
+        self.assertIsNone(proposal["submitted_by"])
+        self.assertEqual(proposal["approvals"], [])
+        self.assertEqual(proposal["next_actions"], ["submit", "explain", "draft"])
+        self.assertEqual(
+            self._scalar(
+                "SELECT approval_status FROM reconciliation_results "
+                "WHERE order_id = 'ORD-00047'"
+            ),
+            "PROPOSED",
+        )
+        self.assertEqual(self._scalar("SELECT count(*) FROM proposal_decisions"), 0)
+        self.assertEqual(self._scalar("SELECT count(*) FROM idempotency_keys"), 0)
+        self.assertEqual(self._scalar("SELECT count(*) FROM wait_confirmations"), 0)
+        self.assertEqual(
+            self._scalar(
+                "SELECT stale FROM action_proposals "
+                "WHERE action_id = 'ACT-01101-01'"
+            ),
+            1,
+        )
+        consent = self.client.get("/api/merchants/MCH-018/consent").json()
+        self.assertFalse(consent["vpbank_sharing"])
+        self.assertFalse(consent["ai_explanation"])
+        self.assertIsNone(consent["updated_at"])
+        self.assertIsNone(consent["updated_by"])
+        self.assertEqual(
+            self._scalar("SELECT count(*) FROM audit_logs WHERE action = 'DEMO_RESET'"),
+            1,
+        )
+        self.assertEqual(
+            self._scalar("SELECT count(*) FROM audit_logs"), audit_before + 1
+        )
+
+        resubmitted = self.client.post(
+            "/api/proposals/ACT-00047-01/submit",
+            headers=submit_headers,
+            json={"expected_version": 1, "note": "Gửi lại"},
+        )
+        self.assertEqual(resubmitted.status_code, 200)
+        self.assertEqual(resubmitted.json()["status"], "PENDING_APPROVAL")
+        self.assertEqual(resubmitted.json()["version"], 2)
+        reapproved = self.client.post(
+            "/api/proposals/ACT-00047-01/approve",
+            headers={**APPROVER_L1, "Idempotency-Key": "reset-l1"},
+            json={"expected_version": 2},
+        )
+        self.assertEqual(reapproved.status_code, 200)
+        final = self.client.post(
+            "/api/proposals/ACT-00047-01/approve",
+            headers={**APPROVER_L2, "Idempotency-Key": "reset-l2"},
+            json={"expected_version": 3},
+        )
+        self.assertEqual(final.status_code, 200)
+        self.assertEqual(final.json()["status"], "APPROVED")
+
+    def test_demo_reset_disabled_returns_404_not_found(self) -> None:
+        disabled = TestClient(
+            create_app(
+                container=build_container(replace(self.config, demo_mode=False))
+            )
+        )
+        response = disabled.post("/api/demo/reset", headers=SUBMITTER)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"]["code"], "NOT_FOUND")
+        self.assertIsInstance(response.json()["detail"]["message"], str)
+
+    def test_demo_reset_requires_valid_actor(self) -> None:
+        missing = self.client.post("/api/demo/reset")
+        self.assertEqual(missing.status_code, 401)
+        self.assertEqual(missing.json()["detail"]["code"], "ACTOR_REQUIRED")
+        self.assertIsInstance(missing.json()["detail"]["message"], str)
+
+        wrong_role = self.client.post(
+            "/api/demo/reset",
+            headers={
+                "X-Demo-Actor-Id": "acc_staff_01",
+                "X-Demo-Role": "APPROVER_L1",
+            },
+        )
+        self.assertEqual(wrong_role.status_code, 403)
+        self.assertEqual(wrong_role.json()["detail"]["code"], "ROLE_FORBIDDEN")
+
+        unknown = self.client.post(
+            "/api/demo/reset",
+            headers={
+                "X-Demo-Actor-Id": "ghost_actor",
+                "X-Demo-Role": "SUBMITTER",
+            },
+        )
+        self.assertEqual(unknown.status_code, 401)
+        self.assertEqual(unknown.json()["detail"]["code"], "ACTOR_REQUIRED")
 
 
 if __name__ == "__main__":

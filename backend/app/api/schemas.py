@@ -144,6 +144,12 @@ class WaitConfirmationResponse(BaseModel):
     recorded_at: str
 
 
+class DemoResetResponse(BaseModel):
+    reset: Literal[True]
+    demo_mode: Literal[True]
+    reset_at: str
+
+
 class StrictRequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

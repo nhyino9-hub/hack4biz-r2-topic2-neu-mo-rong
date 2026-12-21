@@ -322,6 +322,35 @@ class SqliteWriteTransaction:
             (status, order_id, as_of_date, rule_version),
         )
 
+    def clear_proposal_decisions(self) -> None:
+        self._connection.execute("DELETE FROM proposal_decisions")
+
+    def reset_action_proposals(self) -> None:
+        self._connection.execute(
+            "UPDATE action_proposals SET status = 'PROPOSED', version = 1, "
+            "submitted_by_actor_id = NULL, submitted_at = NULL, "
+            "decided_at = NULL, rejection_reason = NULL"
+        )
+
+    def clear_idempotency_keys(self) -> None:
+        self._connection.execute("DELETE FROM idempotency_keys")
+
+    def clear_wait_confirmations(self) -> None:
+        self._connection.execute("DELETE FROM wait_confirmations")
+
+    def reset_merchant_consents(self) -> None:
+        self._connection.execute("DELETE FROM merchant_consents")
+
+    def sync_reconciliation_approval_statuses(self) -> None:
+        self._connection.execute(
+            "UPDATE reconciliation_results SET approval_status = COALESCE("
+            "(SELECT p.status FROM action_proposals p "
+            "WHERE p.order_id = reconciliation_results.order_id "
+            "AND p.as_of_date = reconciliation_results.as_of_date "
+            "AND p.rule_version = reconciliation_results.rule_version), "
+            "CASE WHEN is_exception = 1 THEN 'PROPOSED' ELSE 'NONE' END)"
+        )
+
 
 class SqliteWriteRepository:
     def __init__(self, db_path: Path):

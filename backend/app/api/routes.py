@@ -116,6 +116,19 @@ def demo_actors(
 
 
 @router.post(
+    "/api/demo/reset",
+    response_model=schemas.DemoResetResponse,
+)
+def demo_reset(
+    x_demo_actor_id: str = Header(default=""),
+    x_demo_role: str = Header(default=""),
+    demo_mode: bool = Depends(get_demo_mode),
+    service: WriteService = Depends(get_write_service),
+) -> dict:
+    return service.reset_demo(x_demo_actor_id, x_demo_role, demo_mode)
+
+
+@router.post(
     "/api/proposals/{action_id}/submit",
     response_model=schemas.ProposalView,
 )
