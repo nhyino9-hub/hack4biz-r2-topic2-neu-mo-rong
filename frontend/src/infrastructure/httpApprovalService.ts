@@ -1,6 +1,7 @@
 import { ApiError } from '../application/errors.ts'
 import type { ApprovalService } from '../application/ports.ts'
 import { createIdempotencyKey } from '../domain/approval.ts'
+import { actorRoleHeaderValue } from '../domain/roles.ts'
 import type { DemoActor, OrderDetail, ProposalView } from '../domain/types.ts'
 import { apiUrl } from './apiUrl.ts'
 import { getEnvApiBase } from './httpRevenueRepository.ts'
@@ -55,7 +56,7 @@ function actorHeaders(
 ): Record<string, string> {
   return {
     'X-Demo-Actor-Id': actor.actor_id,
-    'X-Demo-Role': actor.role,
+    'X-Demo-Role': actorRoleHeaderValue(actor),
     ...extra,
   }
 }
@@ -152,7 +153,12 @@ export class HttpApprovalService implements ApprovalService {
     expectedVersion: number,
     signal?: AbortSignal,
     idempotencyKey?: string,
+    note?: string,
   ): Promise<ProposalView> {
+    const trimmedNote = note?.trim()
+    const body = trimmedNote
+      ? { expected_version: expectedVersion, note: trimmedNote }
+      : { expected_version: expectedVersion }
     return this.request<ProposalView>(
       `proposals/${encodeURIComponent(actionId)}/approve`,
       {
@@ -161,7 +167,7 @@ export class HttpApprovalService implements ApprovalService {
           'Content-Type': 'application/json',
           'Idempotency-Key': idempotencyKey?.trim() || createIdempotencyKey(),
         }),
-        body: JSON.stringify({ expected_version: expectedVersion }),
+        body: JSON.stringify(body),
         signal,
       },
     )

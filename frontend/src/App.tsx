@@ -9,6 +9,7 @@ import {
   FileText,
   House,
   Settings,
+  ShieldCheck,
   Sparkles,
   SquareCheck,
   SquareCheckBig,
@@ -38,6 +39,7 @@ import { AuditConsent } from './screens/AuditConsent.tsx'
 import { CashflowHealth } from './screens/CashflowHealth.tsx'
 import { ImportData } from './screens/ImportData.tsx'
 import { PeriodReport } from './screens/PeriodReport.tsx'
+import { RoleConfig } from './screens/RoleConfig.tsx'
 import { AssistantPanel } from '@/components/AssistantPanel'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -61,6 +63,7 @@ type NavId =
   | 'reports'
   | 'tasks'
   | 'documents'
+  | 'roles'
   | 'channels'
 
 interface NavItem {
@@ -76,6 +79,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: 'reports', label: 'Báo cáo & phân tích', icon: ChartColumn },
   { id: 'tasks', label: 'Yêu cầu xử lý', icon: SquareCheckBig },
   { id: 'documents', label: 'Hồ sơ & chứng từ', icon: FileText },
+  { id: 'roles', label: 'Phân quyền', icon: ShieldCheck },
   { id: 'channels', label: 'Nạp dữ liệu', icon: Settings },
 ]
 
@@ -741,6 +745,12 @@ function App() {
                 )}
                 {activeNav === 'documents' && (
                   <AuditConsent
+                    key={selectedMerchant.merchant_id}
+                    merchant={selectedMerchant}
+                  />
+                )}
+                {activeNav === 'roles' && (
+                  <RoleConfig
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
                   />

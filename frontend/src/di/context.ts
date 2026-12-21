@@ -5,6 +5,7 @@ import type {
   AssistantService,
   ConsentStorage,
   RevenueRepository,
+  RoleConfigService,
 } from '../application/ports.ts'
 import { createDefaultAppServices, type AppServices } from './container.ts'
 
@@ -34,4 +35,8 @@ export function useConsentStorage(): ConsentStorage {
 
 export function useApprovalService(): ApprovalService {
   return useAppServices().approvalService
+}
+
+export function useRoleConfigService(): RoleConfigService {
+  return useAppServices().roleConfigService
 }

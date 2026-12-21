@@ -46,8 +46,8 @@ const PROPOSAL_STATUS_LABEL_VI: Record<ProposalStatus, string> = {
   REJECTED: 'Không duyệt',
 }
 
-export function demoRoleLabelVi(role: DemoRole): string {
-  return ROLE_LABEL_VI[role]
+export function demoRoleLabelVi(role: string): string {
+  return ROLE_LABEL_VI[role as DemoRole] ?? role
 }
 
 export function proposalStatusLabelVi(status: ProposalStatus): string {

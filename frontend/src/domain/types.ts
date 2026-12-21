@@ -57,8 +57,58 @@ export type DemoRole = 'SUBMITTER' | 'APPROVER_L1' | 'APPROVER_L2'
 export interface DemoActor {
   actor_id: string
   display_name: string
-  role: DemoRole
+  role: string
   merchant_id: string
+  role_id?: string | null
+  role_name?: string | null
+  permissions?: string[]
+}
+
+export type ApprovalPolicy = 'DUAL_CONTROL' | 'SOLE_OWNER_2STEP'
+
+export interface PermissionItem {
+  code: string
+  label: string
+}
+
+export interface RoleView {
+  role_id: string
+  name: string
+  is_template: boolean
+  permissions: string[]
+  actor_count: number
+}
+
+export interface RolesConfigResponse {
+  permissions: PermissionItem[]
+  roles: RoleView[]
+  policy: ApprovalPolicy
+}
+
+export interface RoleCreateRequest {
+  name: string
+  permissions: string[]
+}
+
+export interface RoleUpdateRequest {
+  name: string
+  permissions: string[]
+}
+
+export interface RoleDeleteResponse {
+  deleted: boolean
+  role_id: string
+}
+
+export interface ActorRoleAssignmentResponse {
+  actor_id: string
+  role_id: string
+  role_name: string
+}
+
+export interface PolicyResponse {
+  merchant_id: string
+  policy: ApprovalPolicy
 }
 
 export interface ActorRef {

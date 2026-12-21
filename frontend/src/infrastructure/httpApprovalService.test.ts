@@ -161,6 +161,21 @@ describe('HttpApprovalService writes', () => {
     assert.ok(calls[0].headers['Idempotency-Key'])
   })
 
+  it('prefers the assigned role_id as X-Demo-Role when present', async () => {
+    const { fetchImpl, calls } = createCapturingFetch(() =>
+      jsonResponse(SAMPLE_PROPOSAL),
+    )
+    const service = new HttpApprovalService('/api', fetchImpl)
+    const ROLE_ACTOR: DemoActor = {
+      ...APPROVER_L1,
+      role_id: 'mch018_role_ops_lead',
+      role_name: 'Trưởng vận hành',
+      permissions: ['proposal.approve_l1'],
+    }
+    await service.getOrder('ORD-00047', ROLE_ACTOR)
+    assert.equal(calls[0].headers['X-Demo-Role'], 'mch018_role_ops_lead')
+  })
+
   it('rejects with required reason and expected_version', async () => {
     const { fetchImpl, calls } = createCapturingFetch(() =>
       jsonResponse({ ...SAMPLE_PROPOSAL, status: 'REJECTED' }),
@@ -178,6 +193,29 @@ describe('HttpApprovalService writes', () => {
       expected_version: 2,
       reason: 'Số tiền chưa khớp chứng từ',
     })
+  })
+
+  it('forwards the approve note when provided and omits it when blank', async () => {
+    const { fetchImpl, calls } = createCapturingFetch(() =>
+      jsonResponse(SAMPLE_PROPOSAL),
+    )
+    const service = new HttpApprovalService('/api', fetchImpl)
+
+    await service.approveProposal(
+      'ACT-00047-01',
+      APPROVER_L1,
+      2,
+      undefined,
+      undefined,
+      '  Chủ hộ xác nhận lại  ',
+    )
+    await service.approveProposal('ACT-00047-01', APPROVER_L1, 2, undefined, undefined, '   ')
+
+    assert.deepEqual(calls[0].body, {
+      expected_version: 2,
+      note: 'Chủ hộ xác nhận lại',
+    })
+    assert.deepEqual(calls[1].body, { expected_version: 2 })
   })
 })
 

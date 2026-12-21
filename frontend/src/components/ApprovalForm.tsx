@@ -12,13 +12,13 @@ import type { DemoActor, OrderDetail } from '@/domain/types'
 import {
   approvalDecisionLabelVi,
   createIdempotencyKey,
-  demoRoleLabelVi,
   filterDemoActorsByMerchant,
   hasProposalAction,
   nextPendingApprovalLevel,
   proposalStatusLabelVi,
   uniqueDemoActorChoices,
 } from '@/domain/approval'
+import { actorRoleLabel } from '@/domain/roles'
 import { formatVnd } from '@/domain/rootCauses'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -94,6 +94,7 @@ export function ApprovalForm({
   const [error, setError] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<boolean>(false)
   const [rejectReason, setRejectReason] = useState<string>('')
+  const [approveNote, setApproveNote] = useState<string>('')
   const [lastRejectedReason, setLastRejectedReason] = useState<string | null>(
     null,
   )
@@ -108,9 +109,6 @@ export function ApprovalForm({
     initialActor ??
     actorChoices[0] ??
     null
-  const isSubmitter =
-    proposal?.submitted_by != null &&
-    selectedActor?.actor_id === proposal.submitted_by.actor_id
 
   if (!liveMode) {
     return (
@@ -120,8 +118,7 @@ export function ApprovalForm({
       >
         <CircleAlert className="text-ink-muted" aria-hidden="true" />
         <AlertDescription className="text-sm text-ink-secondary">
-          Chế độ mock chưa kết nối backend. Đặt VITE_API_URL để gửi và duyệt đề
-          xuất thật.
+          Chưa kết nối backend. Đặt VITE_API_URL để gửi và duyệt đề xuất thật.
         </AlertDescription>
       </Alert>
     )
@@ -159,13 +156,14 @@ export function ApprovalForm({
       actor: DemoActor,
       expectedVersion: number,
       idempotencyKey: string,
+      note: string,
     ) => Promise<unknown>,
   ) => {
     const actor = selectedActor
     if (!actor || !proposal || isBusy) return
-    if (kind !== 'submit' && isSubmitter) return
     const reason = kind === 'reject' ? rejectReason.trim() : ''
-    const signature = `${kind}|${proposal.action_id}|${actor.actor_id}|${proposal.version}|${reason}`
+    const note = kind === 'approve' ? approveNote.trim() : ''
+    const signature = `${kind}|${proposal.action_id}|${actor.actor_id}|${proposal.version}|${kind === 'reject' ? reason : note}`
     if (writeKeyRef.current?.signature !== signature) {
       writeKeyRef.current = {
         signature,
@@ -176,11 +174,14 @@ export function ApprovalForm({
     setBusyAction(kind)
     setError(null)
     try {
-      await execute(actor, proposal.version, idempotencyKey)
+      await execute(actor, proposal.version, idempotencyKey, note)
       if (kind === 'reject') {
         setLastRejectedReason(rejectReason.trim())
         setRejecting(false)
         setRejectReason('')
+      }
+      if (kind === 'approve') {
+        setApproveNote('')
       }
       await refreshWithActor(actor)
     } catch (err) {
@@ -207,21 +208,25 @@ export function ApprovalForm({
   }
 
   const handleApprove = () => {
-    void runWrite('approve', (actor, expectedVersion, idempotencyKey) => {
-      if (!proposal) return Promise.resolve()
-      return approvalService.approveProposal(
-        proposal.action_id,
-        actor,
-        expectedVersion,
-        undefined,
-        idempotencyKey,
-      )
-    })
+    void runWrite(
+      'approve',
+      (actor, expectedVersion, idempotencyKey, note) => {
+        if (!proposal) return Promise.resolve()
+        return approvalService.approveProposal(
+          proposal.action_id,
+          actor,
+          expectedVersion,
+          undefined,
+          idempotencyKey,
+          note,
+        )
+      },
+    )
   }
 
   const handleReject = () => {
     const reason = rejectReason.trim()
-    if (!reason || isSubmitter) return
+    if (!reason) return
     void runWrite('reject', (actor, expectedVersion, idempotencyKey) => {
       if (!proposal) return Promise.resolve()
       return approvalService.rejectProposal(
@@ -237,10 +242,11 @@ export function ApprovalForm({
 
   const actorSelectId = `${idPrefix}-actor`
   const rejectReasonId = `${idPrefix}-reject-reason`
+  const approveNoteId = `${idPrefix}-approve-note`
 
   const canSubmit = hasProposalAction(order, 'submit')
-  const canApprove = hasProposalAction(order, 'approve') && !isSubmitter
-  const canReject = hasProposalAction(order, 'reject') && !isSubmitter
+  const canApprove = hasProposalAction(order, 'approve')
+  const canReject = hasProposalAction(order, 'reject')
   const stepActionDenied =
     !isInTransit &&
     proposal !== null &&
@@ -282,7 +288,7 @@ export function ApprovalForm({
             <SelectContent position="popper" className="max-h-72">
               {actorChoices.map((actor) => (
                 <SelectItem key={actor.actor_id} value={actor.actor_id}>
-                  {demoRoleLabelVi(actor.role)} — {actor.display_name}
+                  {actorRoleLabel(actor)} — {actor.display_name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -410,6 +416,23 @@ export function ApprovalForm({
                     `Duyệt cấp ${nextLevel}`
                   )}
                 </Button>
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor={approveNoteId}
+                    className="text-xs font-semibold text-muted-foreground"
+                  >
+                    Lý do xác nhận (bắt buộc ở bước 2 khi hộ một chủ)
+                  </Label>
+                  <Input
+                    id={approveNoteId}
+                    type="text"
+                    className="h-9 bg-card"
+                    placeholder="Nhập lý do duyệt nếu cần"
+                    value={approveNote}
+                    disabled={isBusy}
+                    onChange={(event) => setApproveNote(event.target.value)}
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="outline"

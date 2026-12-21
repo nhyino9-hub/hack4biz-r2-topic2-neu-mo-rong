@@ -4,12 +4,14 @@ import type {
   AssistantService,
   ConsentStorage,
   RevenueRepository,
+  RoleConfigService,
 } from '../application/ports.ts'
 import { BrowserConsentStorage } from '../infrastructure/browserConsentStorage.ts'
 import { HttpAiAdvisorService } from '../infrastructure/httpAiAdvisorService.ts'
 import { HttpApprovalService } from '../infrastructure/httpApprovalService.ts'
 import { HttpAssistantService } from '../infrastructure/httpAssistantService.ts'
 import { HttpRevenueRepository } from '../infrastructure/httpRevenueRepository.ts'
+import { HttpRoleService } from '../infrastructure/httpRoleService.ts'
 
 export interface AppServices {
   readonly revenueRepository: RevenueRepository
@@ -17,6 +19,7 @@ export interface AppServices {
   readonly assistantService: AssistantService
   readonly consentStorage: ConsentStorage
   readonly approvalService: ApprovalService
+  readonly roleConfigService: RoleConfigService
 }
 
 export function createDefaultAppServices(
@@ -29,5 +32,6 @@ export function createDefaultAppServices(
     assistantService: overrides.assistantService ?? new HttpAssistantService(),
     consentStorage: overrides.consentStorage ?? new BrowserConsentStorage(),
     approvalService: overrides.approvalService ?? new HttpApprovalService(),
+    roleConfigService: overrides.roleConfigService ?? new HttpRoleService(),
   }
 }

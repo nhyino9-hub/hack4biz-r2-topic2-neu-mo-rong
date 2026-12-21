@@ -18,12 +18,15 @@ describe('assistantActions domain rules', () => {
     assert.equal(navIdToScreenId('reports'), 'SC-5')
     assert.equal(navIdToScreenId('documents'), 'SC-6')
     assert.equal(navIdToScreenId('cashflow'), 'SC-7')
+    assert.equal(navIdToScreenId('roles'), 'SC-8')
 
     assert.equal(screenIdToNavId('SC-2'), 'orders')
     assert.equal(screenIdToNavId('SC-3'), 'orders')
     assert.equal(screenIdToNavId('SC-5'), 'reports')
+    assert.equal(screenIdToNavId('SC-8'), 'roles')
     assert.equal(screenIdToNavId('UNKNOWN'), null)
     assert.equal(screenLabel('SC-3'), 'Chi tiết đơn')
+    assert.equal(screenLabel('SC-8'), 'Phân quyền')
   })
 
   it('allows only advisory-only safe UI actions and strips forbidden params', () => {

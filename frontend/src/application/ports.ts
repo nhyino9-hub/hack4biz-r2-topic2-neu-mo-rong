@@ -1,7 +1,9 @@
 import type {
+  ActorRoleAssignmentResponse,
   AssistantQueryRequest,
   AssistantQueryResponse,
   AuditLogEntry,
+  ApprovalPolicy,
   ConsentState,
   DemoActor,
   DraftOption,
@@ -12,7 +14,11 @@ import type {
   OrderDetail,
   OrderExplanation,
   OrderSummary,
+  PolicyResponse,
   ProposalView,
+  RoleDeleteResponse,
+  RoleView,
+  RolesConfigResponse,
   StoredConsentMap,
   VpbankSuggestionData,
 } from '../domain/types.ts'
@@ -61,6 +67,49 @@ export interface ConsentStorage {
   subscribe(merchantId: string, onChange: () => void): () => void
 }
 
+export interface RoleConfigService {
+  isLiveMode(): boolean
+  getRoles(
+    merchantId: string,
+    actor: DemoActor,
+    signal?: AbortSignal,
+  ): Promise<RolesConfigResponse>
+  createRole(
+    merchantId: string,
+    actor: DemoActor,
+    name: string,
+    permissions: string[],
+    signal?: AbortSignal,
+  ): Promise<RoleView>
+  updateRole(
+    merchantId: string,
+    actor: DemoActor,
+    roleId: string,
+    name: string,
+    permissions: string[],
+    signal?: AbortSignal,
+  ): Promise<RoleView>
+  deleteRole(
+    merchantId: string,
+    actor: DemoActor,
+    roleId: string,
+    signal?: AbortSignal,
+  ): Promise<RoleDeleteResponse>
+  assignActorRole(
+    merchantId: string,
+    actor: DemoActor,
+    targetActorId: string,
+    roleId: string,
+    signal?: AbortSignal,
+  ): Promise<ActorRoleAssignmentResponse>
+  updatePolicy(
+    merchantId: string,
+    actor: DemoActor,
+    policy: ApprovalPolicy,
+    signal?: AbortSignal,
+  ): Promise<PolicyResponse>
+}
+
 export interface AssistantService {
   isLiveMode(): boolean
   query(
@@ -90,6 +139,7 @@ export interface ApprovalService {
     expectedVersion: number,
     signal?: AbortSignal,
     idempotencyKey?: string,
+    note?: string,
   ): Promise<ProposalView>
   rejectProposal(
     actionId: string,
