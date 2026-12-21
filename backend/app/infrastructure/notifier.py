@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import httpx
 
+from app.application.ports import ZaloBotClientPort
 from app.pii import mask_text
 
 MAX_NOTIFIER_TIMEOUT_SECONDS = 5.0
@@ -20,6 +21,8 @@ class HttpNotificationAdapter:
         email_webhook_url: str = "",
         timeout_seconds: float = MAX_NOTIFIER_TIMEOUT_SECONDS,
         client: httpx.Client | None = None,
+        zalo_bot_client: ZaloBotClientPort | None = None,
+        zalo_default_chat_id: str = "",
     ) -> None:
         self._zalo_url = zalo_webhook_url.strip()
         self._email_url = email_webhook_url.strip()
@@ -28,6 +31,8 @@ class HttpNotificationAdapter:
             min(float(timeout_seconds), MAX_NOTIFIER_TIMEOUT_SECONDS),
         )
         self._client = client
+        self._zalo_bot_client = zalo_bot_client
+        self._zalo_default_chat_id = zalo_default_chat_id.strip()
 
     def _target_url(self, channel: str) -> str:
         if channel == "zalo":
@@ -50,6 +55,31 @@ class HttpNotificationAdapter:
         target_url = self._target_url(channel)
 
         if not target_url:
+            if (
+                channel == "zalo"
+                and self._zalo_bot_client is not None
+                and self._zalo_bot_client.is_configured()
+                and self._zalo_default_chat_id
+            ):
+                bot_text = f"{masked_subject}\n\n{masked_message}"
+                bot_res = self._zalo_bot_client.send_message(
+                    chat_id=self._zalo_default_chat_id,
+                    text=bot_text,
+                )
+                if bot_res.get("ok"):
+                    return {
+                        "delivered": True,
+                        "mode": "zalo_bot",
+                        "status": "SENT",
+                        "detail": str(bot_res.get("detail") or "Đã gửi cảnh báo qua Zalo Bot Platform."),
+                    }
+                return {
+                    "delivered": False,
+                    "mode": "zalo_bot",
+                    "status": "FAILED",
+                    "detail": str(bot_res.get("detail") or "Gửi cảnh báo qua Zalo Bot Platform thất bại."),
+                }
+
             return {
                 "delivered": True,
                 "mode": "sandbox",

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, Query
 
 from app.api import schemas
 from app.api.dependencies import (
@@ -13,6 +13,7 @@ from app.api.dependencies import (
     get_optional_session,
     get_query_service,
     get_required_session,
+    get_zalo_bot_service,
 )
 from app.application.ai_bridge_service import AiBridgeService
 from app.application.auth_service import AuthService, SessionClaims
@@ -20,6 +21,7 @@ from app.application.errors import AiConsentDeniedError, AuthorizationError
 from app.application.ops_service import OperationsService
 from app.application.ports import ConsentWriteRepository
 from app.application.query_service import MerchantQueryService
+from app.application.zalo_bot_service import ZaloBotService
 
 router = APIRouter()
 
@@ -477,3 +479,53 @@ def dispatch_merchant_alert(
         custom_note=payload.custom_note,
         session=session,
     )
+
+
+# --- Zalo Bot Platform 2-Way Webhook & Management ---
+
+
+@router.post(
+    "/api/integrations/zalo/webhook",
+    response_model=schemas.ZaloWebhookAckResponse,
+)
+def zalo_bot_webhook(
+    background_tasks: BackgroundTasks,
+    payload: dict[str, Any] = Body(...),
+    x_bot_api_secret_token: str | None = Header(
+        default=None, alias="X-Bot-Api-Secret-Token"
+    ),
+    zalo_service: ZaloBotService = Depends(get_zalo_bot_service),
+) -> dict:
+    zalo_service.verify_webhook_secret(x_bot_api_secret_token)
+    incoming = zalo_service.parse_incoming_event(payload)
+    if incoming is None:
+        return {"ok": True, "accepted": False, "queued": False}
+    background_tasks.add_task(zalo_service.handle_message, incoming)
+    return {"ok": True, "accepted": True, "queued": True}
+
+
+@router.post(
+    "/api/integrations/zalo/set-webhook",
+    response_model=schemas.ZaloSetWebhookResponse,
+)
+def zalo_bot_set_webhook(
+    payload: schemas.ZaloSetWebhookRequest,
+    zalo_service: ZaloBotService = Depends(get_zalo_bot_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    if session.actor_role == "rm_vpbank":
+        raise AuthorizationError(
+            "VPBank RM role cannot modify merchant Zalo Bot webhook configuration."
+        )
+    return zalo_service.register_webhook(payload.webhook_url)
+
+
+@router.get(
+    "/api/integrations/zalo/status",
+    response_model=schemas.ZaloBotStatusResponse,
+)
+def zalo_bot_status(
+    zalo_service: ZaloBotService = Depends(get_zalo_bot_service),
+    _session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    return zalo_service.get_status()

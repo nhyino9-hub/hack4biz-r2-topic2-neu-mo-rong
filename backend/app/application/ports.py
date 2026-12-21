@@ -118,6 +118,16 @@ class NotificationPort(Protocol):
     ) -> dict: ...
 
 
+class ZaloBotClientPort(Protocol):
+    """Outbound HTTP adapter for Zalo Bot Platform API (sendMessage, setWebhook)."""
+
+    def is_configured(self) -> bool: ...
+
+    def send_message(self, *, chat_id: str, text: str) -> dict: ...
+
+    def set_webhook(self, *, url: str, secret_token: str) -> dict: ...
+
+
 class OpsWriteRepository(Protocol):
     """Persistent operations port for policies, approvals, manual closures, MCP sim, and alerts."""
 
