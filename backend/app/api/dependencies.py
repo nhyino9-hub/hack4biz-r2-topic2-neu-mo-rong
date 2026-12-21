@@ -7,6 +7,7 @@ from fastapi import Depends, Header, Request
 from app.application.ai_bridge_service import AiBridgeService
 from app.application.auth_service import AuthService, SessionClaims
 from app.application.errors import AuthenticationError
+from app.application.ops_service import OperationsService
 from app.application.ports import ConsentWriteRepository
 from app.application.query_service import MerchantQueryService
 from app.container import AppContainer, build_container
@@ -41,6 +42,12 @@ def get_consent_writer(
     container: AppContainer = Depends(get_container),
 ) -> ConsentWriteRepository:
     return container.get_consent_writer()
+
+
+def get_ops_service(
+    container: AppContainer = Depends(get_container),
+) -> OperationsService:
+    return container.get_ops_service()
 
 
 def get_optional_session(

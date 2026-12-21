@@ -4,6 +4,7 @@ import type {
   AuthService,
   ConsentStorage,
   ConsentWriter,
+  OperationsRepository,
   RevenueRepository,
   SessionStorage,
 } from '../application/ports.ts'
@@ -13,10 +14,12 @@ import { HttpAiAdvisorService } from '../infrastructure/httpAiAdvisorService.ts'
 import { HttpAssistantService } from '../infrastructure/httpAssistantService.ts'
 import { HttpAuthService } from '../infrastructure/httpAuthService.ts'
 import { HttpConsentWriter } from '../infrastructure/httpConsentWriter.ts'
+import { HttpOpsRepository } from '../infrastructure/httpOpsRepository.ts'
 import { HttpRevenueRepository } from '../infrastructure/httpRevenueRepository.ts'
 
 export interface AppServices {
   readonly revenueRepository: RevenueRepository
+  readonly opsRepository: OperationsRepository
   readonly aiAdvisor: AiAdvisorService
   readonly assistantService: AssistantService
   readonly consentStorage: ConsentStorage
@@ -38,6 +41,9 @@ export function createDefaultAppServices(
     revenueRepository:
       overrides.revenueRepository ??
       new HttpRevenueRepository(undefined, undefined, tokenProvider),
+    opsRepository:
+      overrides.opsRepository ??
+      new HttpOpsRepository(undefined, undefined, tokenProvider),
     aiAdvisor:
       overrides.aiAdvisor ??
       new HttpAiAdvisorService(undefined, undefined, undefined, tokenProvider),

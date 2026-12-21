@@ -18,6 +18,7 @@ DEFAULT_AS_OF = "2026-12-02"
 DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 DEFAULT_AI_URL = "http://127.0.0.1:8001"
 DEFAULT_AI_HTTP_TIMEOUT_SECONDS = 65
+DEFAULT_ALERT_WEBHOOK_TIMEOUT_SECONDS = 5.0
 _DEFAULT_EPHEMERAL_AUTH_SECRET = secrets.token_hex(32)
 
 
@@ -54,6 +55,17 @@ def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
         return max(minimum, int(raw))
     except ValueError:
         return default
+
+
+def _env_float(
+    name: str, default: float, *, minimum: float = 0.2, maximum: float = 5.0
+) -> float:
+    raw = _env_or_dotenv(name, str(default))
+    try:
+        parsed = float(raw)
+    except ValueError:
+        return default
+    return max(minimum, min(parsed, maximum))
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -114,6 +126,9 @@ class Config:
     auth_secret: str = _DEFAULT_EPHEMERAL_AUTH_SECRET
     auth_demo_enabled: bool = True
     google_client_id: str = ""
+    zalo_webhook_url: str = ""
+    email_webhook_url: str = ""
+    alert_webhook_timeout_seconds: float = DEFAULT_ALERT_WEBHOOK_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -132,6 +147,14 @@ class Config:
             ),
             auth_demo_enabled=_env_bool("AUTH_DEMO_ENABLED", True),
             google_client_id=_env_or_dotenv("GOOGLE_CLIENT_ID", ""),
+            zalo_webhook_url=_env_or_dotenv("ZALO_WEBHOOK_URL", ""),
+            email_webhook_url=_env_or_dotenv("EMAIL_WEBHOOK_URL", ""),
+            alert_webhook_timeout_seconds=_env_float(
+                "ALERT_WEBHOOK_TIMEOUT_SECONDS",
+                DEFAULT_ALERT_WEBHOOK_TIMEOUT_SECONDS,
+                minimum=0.2,
+                maximum=5.0,
+            ),
         )
 
     @property

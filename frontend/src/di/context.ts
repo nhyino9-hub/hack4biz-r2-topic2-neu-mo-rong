@@ -5,6 +5,7 @@ import type {
   AuthService,
   ConsentStorage,
   ConsentWriter,
+  OperationsRepository,
   RevenueRepository,
   SessionStorage,
 } from '../application/ports.ts'
@@ -20,6 +21,10 @@ export function useAppServices(): AppServices {
 
 export function useRevenueRepository(): RevenueRepository {
   return useAppServices().revenueRepository
+}
+
+export function useOperationsRepository(): OperationsRepository {
+  return useAppServices().opsRepository
 }
 
 export function useAiAdvisor(): AiAdvisorService {

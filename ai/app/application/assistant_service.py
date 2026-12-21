@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 import time
+from collections.abc import Mapping
+from datetime import date
 from typing import Any
 
 from app.application.advisor_service import OrderAdvisorService
@@ -253,14 +256,55 @@ def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
     }
 
 
+def _validate_iso_range(d1: str, d2: str) -> tuple[str | None, str | None]:
+    try:
+        start = date.fromisoformat(d1[:10])
+        end = date.fromisoformat(d2[:10])
+    except ValueError:
+        return None, None
+    if start > end:
+        return None, None
+    return start.isoformat(), end.isoformat()
+
+
+def _resolve_as_of_date(
+    ctx: AssistantQueryContext,
+    summary: Mapping[str, Any] | None = None,
+) -> str:
+    if summary:
+        raw_summary_date = str(summary.get("as_of_date") or "").strip()
+        if raw_summary_date:
+            return raw_summary_date
+    raw_ctx_date = str(ctx.page_context.as_of_date or "").strip()
+    if raw_ctx_date:
+        return raw_ctx_date
+    return "2026-12-02"
+
+
+def _has_period_attempt(query: AssistantQueryContext) -> bool:
+    if query.target_context and (
+        query.target_context.period_from or query.target_context.period_to
+    ):
+        return True
+    q = query.question
+    return (
+        len(_ISO_DATE_RE.findall(q)) >= 2
+        or len(_VN_DATE_RE.findall(q)) >= 2
+        or bool(_MONTH_RE.search(q))
+    )
+
+
 def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | None]:
     if query.target_context and query.target_context.period_from and query.target_context.period_to:
-        return query.target_context.period_from, query.target_context.period_to
+        return _validate_iso_range(
+            query.target_context.period_from,
+            query.target_context.period_to,
+        )
 
     q = query.question
     iso_dates = _ISO_DATE_RE.findall(q)
     if len(iso_dates) >= 2:
-        return iso_dates[0], iso_dates[1]
+        return _validate_iso_range(iso_dates[0], iso_dates[1])
 
     vn_dates = _VN_DATE_RE.findall(q)
     if len(vn_dates) >= 2:
@@ -268,14 +312,14 @@ def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | Non
         y2 = vn_dates[1][2] or y1
         d1 = f"{y1}-{int(vn_dates[0][1]):02d}-{int(vn_dates[0][0]):02d}"
         d2 = f"{y2}-{int(vn_dates[1][1]):02d}-{int(vn_dates[1][0]):02d}"
-        return d1, d2
+        return _validate_iso_range(d1, d2)
 
     m = _MONTH_RE.search(q)
     if m:
         month = int(m.group(1))
         year = int(m.group(2) or "2026")
         if 1 <= month <= 12:
-            last_day = 30 if month in (4, 6, 9, 11) else (28 if month == 2 else 31)
+            last_day = calendar.monthrange(year, month)[1]
             return f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"
 
     q_lower = q.lower()
@@ -283,7 +327,7 @@ def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | Non
         if re.search(rf"\b{month_name}\b", q_lower):
             year_match = re.search(r"\b(20\d{2})\b", q_lower)
             year = int(year_match.group(1)) if year_match else 2026
-            last_day = 30 if month_num in (4, 6, 9, 11) else (28 if month_num == 2 else 31)
+            last_day = calendar.monthrange(year, month_num)[1]
             return f"{year}-{month_num:02d}-01", f"{year}-{month_num:02d}-{last_day:02d}"
 
     return None, None
@@ -763,7 +807,7 @@ class AssistantService:
             facts={"portfolio": portfolio, "merchant_count": len(portfolio)},
             filters_used={"actor_role": "rm_vpbank", "authorized_merchants": list(scope_ids)},
             ui_actions=ui_actions,
-            data_version={"as_of_date": ctx.page_context.as_of_date or "2026-12-02", "rule_version": "b1-v1"},
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
             progress_events=tuple(events),
             telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
             disclaimer=disclaimer,
@@ -909,6 +953,21 @@ class AssistantService:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
         p_from, p_to = _extract_period(ctx)
+        if (not p_from or not p_to) and _has_period_attempt(ctx):
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    f"{prefix}Invalid date range provided. Please specify valid calendar dates with start date <= end date."
+                    if loc == "en"
+                    else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
+                ),
+                filters_used={"merchant_id": merchant_id},
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
         if not p_from or not p_to:
             p_from, p_to = "2026-11-01", "2026-11-30"
 
@@ -959,7 +1018,7 @@ class AssistantService:
                 },
                 filters_used=stats.filters_applied,
                 ui_actions=ui_actions,
-                data_version={"as_of_date": ctx.page_context.as_of_date or "2026-12-02", "rule_version": "b1-v1"},
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
                 progress_events=tuple(events),
                 telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
                 disclaimer=disclaimer,
@@ -993,7 +1052,7 @@ class AssistantService:
             },
             filters_used=stats.filters_applied,
             ui_actions=ui_actions,
-            data_version={"as_of_date": ctx.page_context.as_of_date or "2026-12-02", "rule_version": "b1-v1"},
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
             progress_events=tuple(events),
             telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
             disclaimer=disclaimer,
@@ -1387,6 +1446,21 @@ class AssistantService:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
         p_from, p_to = _extract_period(ctx)
+        if (not p_from or not p_to) and _has_period_attempt(ctx):
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    f"{prefix}Invalid date range provided. Please specify valid calendar dates with start date <= end date."
+                    if loc == "en"
+                    else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
+                ),
+                filters_used={"merchant_id": merchant_id, "only_anomalies": True},
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
         extracted = _extract_anomaly_filters(ctx)
         channel_code = extracted["channel_code"]
         root_cause_code = extracted["root_cause_code"]
@@ -1569,7 +1643,7 @@ class AssistantService:
             },
             ui_actions=ui_actions,
             data_version={
-                "as_of_date": str(summary.get("as_of_date") or ctx.page_context.as_of_date or "2026-12-02"),
+                "as_of_date": _resolve_as_of_date(ctx, summary),
                 "rule_version": str(summary.get("rule_version") or "b1-v1"),
             },
             progress_events=tuple(events),
@@ -1590,6 +1664,21 @@ class AssistantService:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
         p_from, p_to = _extract_period(ctx)
+        if (not p_from or not p_to) and _has_period_attempt(ctx):
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    f"{prefix}Invalid date range provided. Please specify valid calendar dates with start date <= end date."
+                    if loc == "en"
+                    else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
+                ),
+                filters_used={"merchant_id": merchant_id},
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
         channel = ctx.target_context.channel_code if ctx.target_context else None
         metrics = self._tools.get_period_metrics(
             merchant_id, period_from=p_from, period_to=p_to, channel_code=channel
@@ -1648,7 +1737,7 @@ class AssistantService:
             },
             filters_used={"merchant_id": merchant_id, "period_from": p_from, "period_to": p_to, "channel_code": channel},
             ui_actions=ui_actions,
-            data_version={"as_of_date": ctx.page_context.as_of_date or "2026-12-02", "rule_version": "b1-v1"},
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
             progress_events=tuple(events),
             telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
             disclaimer=disclaimer,
@@ -1760,7 +1849,7 @@ class AssistantService:
             filters_used={"merchant_id": merchant_id, "order_id": order_id, "screen_id": ctx.page_context.screen_id},
             evidence_refs=ev_ids,
             ui_actions=self._safe_actions(actions),
-            data_version={"as_of_date": ctx.page_context.as_of_date or "2026-12-02", "rule_version": "b1-v1"},
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
             progress_events=tuple(events),
             telemetry=HarnessTelemetry(tool_calls=2, elapsed_ms=int((time.monotonic() - t0) * 1000)),
             disclaimer=disclaimer,

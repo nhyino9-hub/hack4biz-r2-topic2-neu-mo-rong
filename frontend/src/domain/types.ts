@@ -343,3 +343,164 @@ export interface AssistantQueryResponse {
   model: string
   fallback_used: boolean
 }
+
+// --- Package 3 Operations, Daily Summary, Sole-Owner Approvals, Manual Close, MCP Sync & Alerts ---
+
+export type ApprovalPolicy = 'DUAL_CONTROL' | 'SOLE_OWNER_2STEP'
+export type AlertChannel = 'zalo' | 'email'
+
+export interface MerchantPolicy {
+  merchant_id: string
+  business_type: BusinessType
+  approval_policy: ApprovalPolicy
+  updated_at: string
+  updated_by: string
+}
+
+export interface OrderApprovalRecord {
+  approval_id: string
+  order_id: string
+  merchant_id: string
+  approval_policy: ApprovalPolicy
+  step: number
+  status: ApprovalStatus
+  approver_1: string
+  approver_2: string | null
+  expected_exposure_vnd: number
+  note: string
+  idempotency_key: string | null
+  created_at: string
+  updated_at: string
+  audit_id?: string | null
+  idempotent_replay?: boolean
+}
+
+export interface ManualCloseRecord {
+  closure_id: string
+  order_id: string
+  merchant_id: string
+  root_cause_code: string
+  open_exposure_vnd: number
+  status: 'MANUALLY_CLOSED'
+  reason: string
+  confirmed_step2: boolean
+  closed_by: string
+  closed_at: string
+  audit_id?: string | null
+  match_rate_unchanged?: boolean
+}
+
+export interface OrderOpsState {
+  order_id: string
+  merchant_id: string
+  business_type: BusinessType
+  approval_policy: ApprovalPolicy
+  approval_status: ApprovalStatus
+  open_exposure_vnd: number
+  approval_level: ApprovalLevel
+  changes_books: boolean
+  root_cause_code: string
+  manually_closed: boolean
+  closure: ManualCloseRecord | null
+  approvals: OrderApprovalRecord[]
+}
+
+export interface SubmitApprovalPayload {
+  action?: 'APPROVE' | 'REJECT'
+  approver_1?: string
+  approver_2?: string | null
+  step?: 1 | 2
+  expected_exposure_vnd: number
+  note?: string
+  idempotency_key?: string
+}
+
+export interface ManualClosePayload {
+  reason: string
+  confirmed_step2?: boolean
+  expected_exposure_vnd?: number
+}
+
+export interface DailySummaryTopAction {
+  order_id: string
+  channel_code: string
+  root_cause_code: string
+  priority: OrderPriority
+  open_exposure_vnd: number
+}
+
+export interface DailySummary {
+  merchant_id: string
+  as_of_date: string
+  timezone: string
+  generated_at: string
+  cached: boolean
+  total_orders: number
+  matched_orders: number
+  match_rate: number | null
+  p1_overpaid_count: number
+  p1_overpaid_vnd: number
+  overdue_discrepancy_count: number
+  overdue_discrepancy_vnd: number
+  in_transit_count: number
+  in_transit_vnd: number
+  manually_closed_count: number
+  simulated_order_count: number
+  simulated_exposure_vnd: number
+  is_simulated: boolean
+  headline_vi: string
+  headline_en: string
+  top_actions: DailySummaryTopAction[]
+  advisory_only: boolean
+}
+
+export interface SimulatedOrder {
+  order_id: string
+  merchant_id: string
+  channel_code: string
+  order_time: string
+  as_of_date: string
+  gmv_vnd: number
+  customer_payable_vnd: number
+  open_exposure_vnd: number
+  root_cause_code: string
+  is_exception: boolean
+  priority: OrderPriority
+  approval_level: ApprovalLevel
+  approval_status: ApprovalStatus
+  changes_books: boolean
+  owner_team: string
+  is_simulated: boolean
+  batch_id: string
+  created_at: string
+}
+
+export interface McpSyncResult {
+  merchant_id: string
+  batch_id: string
+  added_count: number
+  total_simulated_count: number
+  as_of_date: string
+  is_simulated: boolean
+  orders: SimulatedOrder[]
+}
+
+export interface McpResetResult {
+  merchant_id: string
+  removed_count: number
+  total_simulated_count: number
+  as_of_date: string
+  is_simulated: boolean
+}
+
+export interface AlertDispatchResult {
+  dispatch_id: string
+  merchant_id: string
+  channel: AlertChannel
+  dedupe_key: string
+  status: string
+  mode: string
+  deduplicated: boolean
+  summary_text: string
+  dispatched_at: string
+}

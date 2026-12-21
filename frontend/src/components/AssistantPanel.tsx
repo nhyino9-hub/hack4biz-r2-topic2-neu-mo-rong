@@ -28,6 +28,7 @@ import {
   parseOrderFilterAction,
 } from '@/domain/assistantActions'
 import { hasRequiredAiConsent } from '@/domain/auth'
+import { DEFAULT_AS_OF_DATE, formatIsoDateToVn } from '@/domain/approval'
 import { screenLabelLocalized, t } from '@/domain/i18n'
 import { formatVnd } from '@/domain/rootCauses'
 import type {
@@ -54,6 +55,7 @@ export interface AssistantPanelProps {
   activeOrderId: string | null
   locale: Locale
   actorRole: ActorRole
+  asOfDate?: string
   consentVersion?: number
   onExecuteUiAction: (action: UiAction) => void
   onResetNotice?: () => void
@@ -142,6 +144,7 @@ export function AssistantPanel({
   activeOrderId,
   locale,
   actorRole,
+  asOfDate = DEFAULT_AS_OF_DATE,
   consentVersion = 0,
   onExecuteUiAction,
   onResetNotice,
@@ -402,7 +405,7 @@ export function AssistantPanel({
             screen_id: screenId,
             merchant_id: turnMerchantId,
             order_id: turnOrderId,
-            as_of_date: '2026-12-02',
+            as_of_date: asOfDate,
             mode: 'standard',
           },
           actor_role: actorRole,
@@ -573,7 +576,7 @@ export function AssistantPanel({
             <span>{t(locale, 'ai.autoNav')}</span>
           </label>
           <span className="font-mono text-[10.5px] text-ink-muted tabular-nums">
-            02/12/2026
+            {formatIsoDateToVn(asOfDate)}
           </span>
         </div>
 

@@ -41,3 +41,11 @@ class AiServiceUnavailableError(ApplicationError):
 
 class AiServiceTimeoutError(ApplicationError):
     """Raised when the internal AI service exceeds the 65s bridge timeout (HTTP 504)."""
+
+
+class ValidationError(ApplicationError):
+    """Raised when request parameters fail business validation rules (HTTP 400)."""
+
+
+class ConflictError(ApplicationError):
+    """Raised when an operation conflicts with current state, drift, or policy guards (HTTP 409)."""

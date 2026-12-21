@@ -104,10 +104,15 @@ def _load_dotenv(env_file: Path | str | None | object) -> dict[str, str]:
 
 
 def _normalize_model_slug(model_name: str, provider: str) -> str:
-    """Apply OpenRouter `google/` prefix when provider is openrouter and slug lacks `/`."""
+    """Apply OpenRouter `google/` prefix ONLY for bare `gemini-*` slugs; reject other bare slugs."""
     cleaned = model_name.strip()
     if provider == "openrouter" and cleaned and "/" not in cleaned:
-        return f"google/{cleaned}"
+        if cleaned.lower().startswith("gemini-"):
+            return f"google/{cleaned}"
+        raise ValueError(
+            f"OpenRouter model slug {cleaned!r} must include a vendor prefix "
+            "(e.g. 'openai/gpt-4.1'); only bare 'gemini-*' slugs auto-prefix with 'google/'."
+        )
     return cleaned
 
 

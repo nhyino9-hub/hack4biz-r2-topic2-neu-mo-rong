@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { requiresSecondApprover, sameApprover } from './approval.ts'
+import {
+  canManualCloseOrder,
+  defaultApprovalPolicy,
+  formatIsoDateToVn,
+  requiresSecondApprover,
+  sameApprover,
+  validateManualCloseReason,
+} from './approval.ts'
 
 describe('requiresSecondApprover', () => {
   it('returns false at the exact 1,000,000 VND threshold when books are unchanged', () => {
@@ -55,5 +62,71 @@ describe('sameApprover', () => {
 
   it('strips zero-width Unicode format characters to prevent bypass', () => {
     assert.equal(sameApprover('Nguyễn\u200b Văn A', 'Nguyễn Văn A'), true)
+  })
+})
+
+describe('Package 3 sole-owner policy & manual close domain rules', () => {
+  it('selects SOLE_OWNER_2STEP for household and DUAL_CONTROL for company', () => {
+    assert.equal(defaultApprovalPolicy('household'), 'SOLE_OWNER_2STEP')
+    assert.equal(defaultApprovalPolicy('company'), 'DUAL_CONTROL')
+  })
+
+  it('restricts manual close to merchant_owner and blocks forbidden root causes', () => {
+    const acctRes = canManualCloseOrder(
+      { root_cause_code: 'SETTLEMENT_LATE', open_exposure_vnd: 500_000 },
+      'accountant',
+      false,
+    )
+    assert.equal(acctRes.allowed, false)
+    assert.equal(acctRes.reason?.includes('merchant_owner'), false)
+    assert.equal(
+      canManualCloseOrder(
+        { root_cause_code: 'SETTLEMENT_LATE', open_exposure_vnd: 500_000 },
+        'rm_vpbank',
+        false,
+      ).allowed,
+      false,
+    )
+    for (const forbidden of [
+      'IN_TRANSIT',
+      'NONE',
+      'DUPLICATE_CAPTURE',
+      'CANCEL_NOT_REFUNDED',
+    ]) {
+      const blocked = canManualCloseOrder(
+        { root_cause_code: forbidden, open_exposure_vnd: 500_000 },
+        'merchant_owner',
+        false,
+      )
+      assert.equal(blocked.allowed, false)
+      assert.equal(blocked.reason?.includes('IN_TRANSIT'), false)
+      assert.equal(blocked.reason?.includes('DUPLICATE_CAPTURE'), false)
+    }
+    const eligibleSmall = canManualCloseOrder(
+      { root_cause_code: 'FEE_OVERCHARGE', open_exposure_vnd: 95_000 },
+      'merchant_owner',
+      false,
+    )
+    assert.equal(eligibleSmall.allowed, true)
+    assert.equal(eligibleSmall.requiresStep2, false)
+
+    const eligibleLarge = canManualCloseOrder(
+      { root_cause_code: 'SETTLEMENT_LATE', open_exposure_vnd: 1_500_000 },
+      'merchant_owner',
+      false,
+    )
+    assert.equal(eligibleLarge.allowed, true)
+    assert.equal(eligibleLarge.requiresStep2, true)
+  })
+
+  it('validates manual close reason length between 5 and 500 chars', () => {
+    assert.notEqual(validateManualCloseReason('ok'), null)
+    assert.equal(validateManualCloseReason('Đã đối chiếu biên bản sàn'), null)
+    assert.notEqual(validateManualCloseReason('a'.repeat(501)), null)
+  })
+
+  it('formats ISO YYYY-MM-DD dates to DD/MM/YYYY safely', () => {
+    assert.equal(formatIsoDateToVn('2026-12-05'), '05/12/2026')
+    assert.equal(formatIsoDateToVn(''), '02/12/2026')
   })
 })

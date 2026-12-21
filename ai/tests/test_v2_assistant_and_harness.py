@@ -541,6 +541,237 @@ class V2AssistantAndHarnessTests(unittest.TestCase):
             any(a["type"] == "prefill_draft" for a in en_draft_body["ui_actions"])
         )
 
+    def test_sqlite_sandbox_parameterized_integer_refund_deduction_and_deadline(self) -> None:
+        from app.domain.models import SnapshotData
+        from app.infrastructure.sqlite_sandbox import _int_value, _round_half_up_bps
+
+        # Decimal ROUND_HALF_UP (zero float) including negative VND
+        self.assertEqual(_int_value("-150000"), -150000)
+        self.assertEqual(_int_value("1234.5"), 1235)
+        self.assertEqual(_int_value("-1234.5"), -1235)
+        self.assertIsNone(_int_value(True))
+        self.assertEqual(_round_half_up_bps(100_000, 150), 1500)
+        self.assertEqual(_round_half_up_bps(100_005, 100), 1000)
+
+        sandbox = SqliteMemorySandboxAdapter()
+
+        # Special chars in provider_code & negative VND with INTEGER affinity
+        snap_special = SnapshotData(
+            snapshot_id="snap-test-special",
+            merchant_id="MCH-028",
+            order_id="ORD-99001",
+            as_of_date="2026-12-05",
+            rule_version="b1-1",
+            tables={
+                "orders": (
+                    {
+                        "order_id": "ORD-99001",
+                        "customer_payable_vnd": "500000",
+                        "open_exposure_vnd": "-500000",
+                    },
+                ),
+                "payments": (
+                    {
+                        "payment_id": "PAY-1",
+                        "order_id": "ORD-99001",
+                        "status": "success",
+                        "amount_vnd": "500000",
+                        "fee_vnd": "7500",
+                        "net_vnd": "492500",
+                        "provider_code": "ONE'PAY; DROP TABLE orders--",
+                        "method_code": "CARD",
+                    },
+                ),
+                "contracts": (
+                    {
+                        "contract_id": "CTR-SPECIAL",
+                        "provider_code": "ONE'PAY; DROP TABLE orders--",
+                        "method_code": "CARD",
+                        "rail_code": "CARD_DOM",
+                        "percent_bps": "100",
+                        "fixed_fee_vnd": "0",
+                        "payment_fee_bps": "0",
+                    },
+                ),
+                "refunds": (),
+                "settlement_lines": (),
+            },
+            evidence_ids=("PAY-1", "CTR-SPECIAL"),
+        )
+        proofs_special = sandbox.verify_shadow_ledger(snap_special, "ORD-99001")
+        self.assertEqual(len(proofs_special), 1)
+        self.assertEqual(proofs_special[0].metric_name, "contract_fee_vs_observed_fee")
+        self.assertIn("WHERE provider_code = ? AND method_code = ?", proofs_special[0].reproducible_sql)
+        self.assertEqual(proofs_special[0].backend_value_vnd, 7500)
+        self.assertEqual(proofs_special[0].recomputed_value_vnd, 5000)
+        self.assertEqual(proofs_special[0].delta_vnd, 2500)
+
+        # Verify INTEGER affinity in SQLite (negative numbers sum as int, bool flags become 1/0, not NULL)
+        snap_bools = SnapshotData(
+            snapshot_id="snap-test-bools",
+            merchant_id="MCH-028",
+            order_id="ORD-99001",
+            as_of_date="2026-12-05",
+            rule_version="b1-1",
+            tables={
+                "orders": (
+                    {
+                        "order_id": "ORD-99001",
+                        "open_exposure_vnd": -500000,
+                        "is_exception": True,
+                        "changes_books": False,
+                        "rail_assumption": True,
+                    },
+                ),
+            },
+            evidence_ids=(),
+        )
+        agg = sandbox.execute_readonly_sql(
+            snap_bools,
+            "SELECT SUM(open_exposure_vnd), is_exception, changes_books, rail_assumption "
+            "FROM orders WHERE open_exposure_vnd < 0",
+        )
+        self.assertEqual(agg.rows[0], (-500000, 1, 0, 1))
+        self.assertIsInstance(agg.rows[0][0], int)
+
+        # Refunded duplicate capture: full refund cancels overpayment proof
+        snap_refunded_dup = SnapshotData(
+            snapshot_id="snap-test-refunded",
+            merchant_id="MCH-011",
+            order_id="ORD-99002",
+            as_of_date="2026-12-05",
+            rule_version="b1-1",
+            tables={
+                "orders": (
+                    {
+                        "order_id": "ORD-99002",
+                        "customer_payable_vnd": 300000,
+                        "open_exposure_vnd": 0,
+                    },
+                ),
+                "payments": (
+                    {
+                        "payment_id": "PAY-A",
+                        "order_id": "ORD-99002",
+                        "status": "success",
+                        "amount_vnd": 300000,
+                        "fee_vnd": 3000,
+                        "net_vnd": 297000,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                    {
+                        "payment_id": "PAY-B",
+                        "order_id": "ORD-99002",
+                        "status": "success",
+                        "amount_vnd": 300000,
+                        "fee_vnd": 3000,
+                        "net_vnd": 297000,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                ),
+                "refunds": (
+                    {
+                        "refund_id": "REF-1",
+                        "order_id": "ORD-99002",
+                        "status": "succeeded",
+                        "amount_vnd": 300000,
+                    },
+                ),
+                "contracts": (),
+                "settlement_lines": (),
+            },
+            evidence_ids=("PAY-A", "PAY-B", "REF-1"),
+        )
+        proofs_refunded = sandbox.verify_shadow_ledger(snap_refunded_dup, "ORD-99002")
+        self.assertFalse(any(p.metric_name == "duplicate_capture_check" for p in proofs_refunded))
+
+        # Heavy recursive query aborts cleanly at progress handler deadline
+        heavy_sql = (
+            "SELECT COUNT(*) FROM ("
+            "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 5000000) "
+            "SELECT x FROM cnt)"
+        )
+        with self.assertRaises(TimeoutError):
+            sandbox.execute_readonly_sql(snap_special, heavy_sql, timeout_seconds=0.01)
+
+    def test_invalid_dates_rejected_and_dynamic_as_of_date_preserved(self) -> None:
+        client = self._build_client()
+
+        # Invalid calendar date 30/02/2026 must be rejected cleanly (needs_clarification)
+        res_feb30 = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-bad-date-1",
+                "question": "Từ 01/02/2026 đến 30/02/2026 có bao nhiêu hồ sơ mới?",
+                "consent_ai_granted": True,
+                "page_context": {
+                    "screen_id": "SC-2",
+                    "merchant_id": "MCH-011",
+                    "as_of_date": "2026-12-05",
+                },
+            },
+        )
+        self.assertEqual(res_feb30.status_code, 200)
+        self.assertEqual(res_feb30.json()["status"], "needs_clarification")
+        self.assertEqual(res_feb30.json()["data_version"]["as_of_date"], "2026-12-05")
+
+        # Reversed range d1 > d2 must be rejected cleanly
+        res_reversed = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-bad-date-2",
+                "question": "How many new cases from 2026-11-30 to 2026-11-01?",
+                "locale": "en",
+                "consent_ai_granted": True,
+                "page_context": {
+                    "screen_id": "SC-2",
+                    "merchant_id": "MCH-011",
+                    "as_of_date": "2026-12-06",
+                },
+            },
+        )
+        self.assertEqual(res_reversed.status_code, 200)
+        self.assertEqual(res_reversed.json()["status"], "needs_clarification")
+        self.assertEqual(res_reversed.json()["data_version"]["as_of_date"], "2026-12-06")
+
+        # Anomaly query with invalid date (30/02/2026) and reversed range -> needs_clarification
+        res_anom_feb30 = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-bad-date-anom-1",
+                "question": "Có bao nhiêu giao dịch bất thường từ 01/02/2026 đến 30/02/2026?",
+                "consent_ai_granted": True,
+                "page_context": {
+                    "screen_id": "SC-2",
+                    "merchant_id": "MCH-018",
+                    "as_of_date": "2026-12-05",
+                },
+            },
+        )
+        self.assertEqual(res_anom_feb30.status_code, 200)
+        self.assertEqual(res_anom_feb30.json()["status"], "needs_clarification")
+        self.assertEqual(res_anom_feb30.json()["data_version"]["as_of_date"], "2026-12-05")
+
+        res_anom_rev = client.post(
+            "/v1/assistant/query",
+            json={
+                "thread_id": "thread-bad-date-anom-2",
+                "question": "How many anomalous orders from 2026-12-10 to 2026-11-01?",
+                "locale": "en",
+                "consent_ai_granted": True,
+                "page_context": {
+                    "screen_id": "SC-2",
+                    "merchant_id": "MCH-018",
+                    "as_of_date": "2026-12-06",
+                },
+            },
+        )
+        self.assertEqual(res_anom_rev.status_code, 200)
+        self.assertEqual(res_anom_rev.json()["status"], "needs_clarification")
+        self.assertEqual(res_anom_rev.json()["data_version"]["as_of_date"], "2026-12-06")
+
 
 if __name__ == "__main__":
     unittest.main()

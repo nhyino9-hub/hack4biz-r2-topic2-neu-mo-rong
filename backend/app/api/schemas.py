@@ -165,3 +165,180 @@ class ConsentWriteResponse(BaseModel):
     representative_name: str
     at: str
     purposes: dict[str, bool]
+
+
+# --- Package 3 Operations Schemas ---
+
+ApprovalPolicy = Literal["DUAL_CONTROL", "SOLE_OWNER_2STEP"]
+AlertChannel = Literal["zalo", "email"]
+
+
+class MerchantPolicyResponse(BaseModel):
+    merchant_id: str
+    business_type: BusinessType
+    approval_policy: ApprovalPolicy
+    updated_at: str
+    updated_by: str
+
+
+class MerchantPolicyUpdateRequest(BaseModel):
+    approval_policy: ApprovalPolicy
+
+
+class OrderApprovalRequest(BaseModel):
+    action: Literal["APPROVE", "REJECT"] = "APPROVE"
+    approver_1: str = ""
+    approver_2: str | None = None
+    step: Literal[1, 2] | None = None
+    expected_exposure_vnd: int
+    note: str = ""
+    idempotency_key: str | None = None
+
+
+class OrderApprovalRecord(BaseModel):
+    approval_id: str
+    order_id: str
+    merchant_id: str
+    approval_policy: ApprovalPolicy
+    step: int
+    status: ApprovalStatus
+    approver_1: str
+    approver_2: str | None
+    expected_exposure_vnd: int
+    note: str
+    idempotency_key: str | None
+    created_at: str
+    updated_at: str
+    audit_id: str | None = None
+    idempotent_replay: bool = False
+
+
+class ManualCloseRequest(BaseModel):
+    reason: str
+    confirmed_step2: bool = False
+    expected_exposure_vnd: int | None = None
+
+
+class ManualCloseRecord(BaseModel):
+    closure_id: str
+    order_id: str
+    merchant_id: str
+    root_cause_code: str
+    open_exposure_vnd: int
+    status: Literal["MANUALLY_CLOSED"]
+    reason: str
+    confirmed_step2: bool
+    closed_by: str
+    closed_at: str
+    audit_id: str | None = None
+    match_rate_unchanged: bool = True
+
+
+class OrderOpsStateResponse(BaseModel):
+    order_id: str
+    merchant_id: str
+    business_type: BusinessType
+    approval_policy: ApprovalPolicy
+    approval_status: ApprovalStatus
+    open_exposure_vnd: int
+    approval_level: ApprovalLevel
+    changes_books: bool
+    root_cause_code: str
+    manually_closed: bool
+    closure: ManualCloseRecord | None
+    approvals: list[OrderApprovalRecord]
+
+
+class DailySummaryTopAction(BaseModel):
+    order_id: str
+    channel_code: str
+    root_cause_code: str
+    priority: OrderPriority
+    open_exposure_vnd: int
+
+
+class DailySummaryResponse(BaseModel):
+    merchant_id: str
+    as_of_date: str
+    timezone: str
+    generated_at: str
+    cached: bool
+    total_orders: int
+    matched_orders: int
+    match_rate: float | None
+    p1_overpaid_count: int
+    p1_overpaid_vnd: int
+    overdue_discrepancy_count: int
+    overdue_discrepancy_vnd: int
+    in_transit_count: int
+    in_transit_vnd: int
+    manually_closed_count: int
+    simulated_order_count: int
+    simulated_exposure_vnd: int
+    is_simulated: bool
+    headline_vi: str
+    headline_en: str
+    top_actions: list[DailySummaryTopAction]
+    advisory_only: bool
+
+
+class SimulatedOrderItem(BaseModel):
+    order_id: str
+    merchant_id: str
+    channel_code: str
+    order_time: str
+    as_of_date: str
+    gmv_vnd: int
+    customer_payable_vnd: int
+    open_exposure_vnd: int
+    root_cause_code: str
+    is_exception: bool
+    priority: OrderPriority
+    approval_level: ApprovalLevel
+    approval_status: ApprovalStatus
+    changes_books: bool
+    owner_team: str
+    is_simulated: bool
+    batch_id: str
+    created_at: str
+
+
+class McpSyncRequest(BaseModel):
+    channel_code: str | None = None
+    as_of_date: str | None = None
+
+
+class McpSyncResponse(BaseModel):
+    merchant_id: str
+    batch_id: str
+    added_count: int
+    total_simulated_count: int
+    as_of_date: str
+    is_simulated: bool
+    orders: list[SimulatedOrderItem]
+
+
+class McpResetResponse(BaseModel):
+    merchant_id: str
+    removed_count: int
+    total_simulated_count: int
+    as_of_date: str
+    is_simulated: bool
+
+
+class AlertDispatchRequest(BaseModel):
+    channel: AlertChannel
+    dedupe_key: str | None = None
+    custom_note: str = ""
+
+
+class AlertDispatchResponse(BaseModel):
+    dispatch_id: str
+    merchant_id: str
+    channel: AlertChannel
+    dedupe_key: str
+    status: str
+    mode: str
+    deduplicated: bool
+    summary_text: str
+    dispatched_at: str

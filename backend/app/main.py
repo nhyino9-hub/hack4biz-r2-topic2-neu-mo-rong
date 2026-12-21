@@ -12,8 +12,10 @@ from app.application.errors import (
     AiServiceUnavailableError,
     AuthenticationError,
     AuthorizationError,
+    ConflictError,
     ResourceNotFoundError,
     StorageUnavailableError,
+    ValidationError,
 )
 from app.config import cors_origins_from_env
 from app.container import AppContainer
@@ -25,6 +27,18 @@ VERSION = "0.2"
 def create_app(container: AppContainer | None = None) -> FastAPI:
     app = FastAPI(title=TITLE, version=VERSION)
     app.state.container = container
+
+    @app.exception_handler(ValidationError)
+    def _handle_validation_error(
+        _request: Request, exc: ValidationError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(ConflictError)
+    def _handle_conflict_error(
+        _request: Request, exc: ConflictError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.exception_handler(AuthenticationError)
     def _handle_authentication_error(
@@ -75,7 +89,7 @@ def create_app(container: AppContainer | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins_from_env(),
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "OPTIONS"],
         allow_headers=["*"],
     )
     app.include_router(router)

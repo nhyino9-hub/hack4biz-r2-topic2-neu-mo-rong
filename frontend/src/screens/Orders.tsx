@@ -8,7 +8,9 @@ import {
   type OrderFilterPatch,
 } from '@/domain/assistantActions'
 import type {
+  ActorRole,
   ApprovalStatus,
+  Locale,
   Merchant,
   OrderPriority,
   OrderSummary,
@@ -76,6 +78,9 @@ const PRIORITY_OPTIONS: readonly OrderPriority[] = ['P1', 'P2', 'P3', 'NONE']
 
 interface OrdersProps {
   merchant: Merchant
+  actorRole?: ActorRole
+  actorDisplayName?: string
+  locale?: Locale
   orderOpenRequest?: OrderOpenRequest | null
   orderFilterRequest?: OrderFilterRequest | null
   navResetNonce?: number
@@ -86,6 +91,9 @@ interface OrdersProps {
 
 export function Orders({
   merchant,
+  actorRole = 'merchant_owner',
+  actorDisplayName = 'Chủ cửa hàng',
+  locale = 'vi',
   orderOpenRequest,
   orderFilterRequest,
   navResetNonce,
@@ -229,8 +237,13 @@ export function Orders({
       <OrderDetail
         key={selectedOrderId}
         orderId={selectedOrderId}
+        businessType={merchant.business_type}
+        actorRole={actorRole}
+        actorDisplayName={actorDisplayName}
+        locale={locale}
         onBack={() => setSelectedOrderId(null)}
         onOpenConsent={onOpenConsent}
+        onOrderMutated={() => setRetryCount((n) => n + 1)}
       />
     )
   }

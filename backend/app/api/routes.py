@@ -9,6 +9,7 @@ from app.api.dependencies import (
     get_ai_bridge_service,
     get_auth_service,
     get_consent_writer,
+    get_ops_service,
     get_optional_session,
     get_query_service,
     get_required_session,
@@ -16,6 +17,7 @@ from app.api.dependencies import (
 from app.application.ai_bridge_service import AiBridgeService
 from app.application.auth_service import AuthService, SessionClaims
 from app.application.errors import AiConsentDeniedError, AuthorizationError
+from app.application.ops_service import OperationsService
 from app.application.ports import ConsentWriteRepository
 from app.application.query_service import MerchantQueryService
 
@@ -281,4 +283,190 @@ def get_assistant_investigation(
 ) -> dict:
     return service.get_investigation(
         investigation_id, merchant_id=merchant_id, session=session
+    )
+
+
+# --- Package 3 Operations: Daily Summary, Policy, Approvals, Manual Close, MCP Sync & Alerts ---
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/daily-summary",
+    response_model=schemas.DailySummaryResponse,
+)
+def merchant_daily_summary(
+    merchant_id: str,
+    refresh: bool = Query(default=False),
+    ops: OperationsService = Depends(get_ops_service),
+    service: MerchantQueryService = Depends(get_query_service),
+    consent_writer: ConsentWriteRepository = Depends(get_consent_writer),
+    session: SessionClaims | None = Depends(get_optional_session),
+) -> dict:
+    if session is not None:
+        AuthService.require_merchant_access(session, merchant_id)
+        if session.actor_role == "rm_vpbank":
+            summary = consent_writer.get_purpose_consents(merchant_id)
+            if summary is not None:
+                vpbank_ok = (
+                    not summary.get("system_revoked")
+                    and bool((summary.get("purposes") or {}).get("vpbank_sharing"))
+                )
+            else:
+                consent_rec = service.get_consent(merchant_id)
+                purpose_text = str(consent_rec.get("purpose") or "").lower()
+                vpbank_ok = (
+                    str(consent_rec.get("status") or "").upper() == "GRANTED"
+                    and (
+                        "vpbank_sharing" in purpose_text
+                        or "vpbank" in purpose_text
+                        or "dòng tiền" in purpose_text
+                    )
+                )
+            if not vpbank_ok:
+                raise AiConsentDeniedError(
+                    "VPBank RM requires active vpbank_sharing consent to view merchant daily summary."
+                )
+    return ops.get_daily_summary(merchant_id, session=session, force_refresh=refresh)
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/policy",
+    response_model=schemas.MerchantPolicyResponse,
+)
+def get_merchant_policy(
+    merchant_id: str,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims | None = Depends(get_optional_session),
+) -> dict:
+    return ops.get_policy(merchant_id, session=session)
+
+
+@router.put(
+    "/api/merchants/{merchant_id}/policy",
+    response_model=schemas.MerchantPolicyResponse,
+)
+def update_merchant_policy(
+    merchant_id: str,
+    payload: schemas.MerchantPolicyUpdateRequest,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    return ops.update_policy(
+        merchant_id,
+        approval_policy=payload.approval_policy,
+        session=session,
+    )
+
+
+@router.get(
+    "/api/orders/{order_id}/approvals",
+    response_model=schemas.OrderOpsStateResponse,
+)
+def get_order_approvals(
+    order_id: str,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims | None = Depends(get_optional_session),
+) -> dict:
+    return ops.get_order_ops_state(order_id, session=session)
+
+
+@router.post(
+    "/api/orders/{order_id}/approvals",
+    response_model=schemas.OrderApprovalRecord,
+)
+def submit_order_approval(
+    order_id: str,
+    payload: schemas.OrderApprovalRequest,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    return ops.submit_approval(
+        order_id,
+        action=payload.action,
+        approver_1=payload.approver_1,
+        approver_2=payload.approver_2,
+        step=payload.step,
+        expected_exposure_vnd=payload.expected_exposure_vnd,
+        note=payload.note,
+        idempotency_key=payload.idempotency_key,
+        session=session,
+    )
+
+
+@router.post(
+    "/api/orders/{order_id}/manual-close",
+    response_model=schemas.ManualCloseRecord,
+)
+def manual_close_order(
+    order_id: str,
+    payload: schemas.ManualCloseRequest,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    return ops.manual_close_order(
+        order_id,
+        reason=payload.reason,
+        confirmed_step2=payload.confirmed_step2,
+        expected_exposure_vnd=payload.expected_exposure_vnd,
+        session=session,
+    )
+
+
+@router.post(
+    "/api/merchants/{merchant_id}/mcp-sync",
+    response_model=schemas.McpSyncResponse,
+)
+def mcp_sync_merchant(
+    merchant_id: str,
+    payload: schemas.McpSyncRequest = Body(default_factory=schemas.McpSyncRequest),
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    return ops.mcp_sync(
+        merchant_id,
+        channel_code=payload.channel_code,
+        as_of_date=payload.as_of_date,
+        session=session,
+    )
+
+
+@router.post(
+    "/api/merchants/{merchant_id}/mcp-reset",
+    response_model=schemas.McpResetResponse,
+)
+def mcp_reset_merchant(
+    merchant_id: str,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    return ops.mcp_reset(merchant_id, session=session)
+
+
+@router.get(
+    "/api/merchants/{merchant_id}/simulated-orders",
+    response_model=list[schemas.SimulatedOrderItem],
+)
+def list_merchant_simulated_orders(
+    merchant_id: str,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims | None = Depends(get_optional_session),
+) -> list[dict]:
+    return ops.list_simulated_orders(merchant_id, session=session)
+
+
+@router.post(
+    "/api/merchants/{merchant_id}/alerts/dispatch",
+    response_model=schemas.AlertDispatchResponse,
+)
+def dispatch_merchant_alert(
+    merchant_id: str,
+    payload: schemas.AlertDispatchRequest,
+    ops: OperationsService = Depends(get_ops_service),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    return ops.dispatch_alert(
+        merchant_id,
+        channel=payload.channel,
+        dedupe_key=payload.dedupe_key,
+        custom_note=payload.custom_note,
+        session=session,
     )

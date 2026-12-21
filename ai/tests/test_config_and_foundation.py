@@ -165,6 +165,189 @@ class AiConfigTests(unittest.TestCase):
         self.assertEqual(cfg_vendor_kept.slow_model, "openai/gpt-4o-mini")
         self.assertEqual(cfg_vendor_kept.model, "openai/gpt-4o-mini")
 
+        # Non-gemini bare slug must fail fast with ValueError on openrouter
+        with self.assertRaises(ValueError):
+            AiConfig.from_env(
+                env_file=None,
+                environ={
+                    "AI_PROVIDER": "openrouter",
+                    "AI_SLOW_MODEL": "gpt-4.1",
+                },
+            )
+        with self.assertRaises(ValueError):
+            AiConfig.from_env(
+                env_file=None,
+                environ={
+                    "AI_PROVIDER": "openrouter",
+                    "AI_FAST_MODEL": "claude-3-haiku",
+                },
+            )
+
+    def test_openrouter_http_400_falls_back_to_json_object_and_validates_required_keys(self) -> None:
+        import json as _json
+        import httpx
+        from app.infrastructure.openrouter_adapter import OpenRouterSlowAdapter
+
+        seen_response_formats: list[dict] = []
+
+        def _handler_ok(request: httpx.Request) -> httpx.Response:
+            body = _json.loads(request.content.decode("utf-8"))
+            seen_response_formats.append(body["response_format"])
+            if body["response_format"].get("type") == "json_schema":
+                return httpx.Response(400, json={"error": "json_schema unsupported"})
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {"message": {"content": _json.dumps({"what_happened": "OK", "why": "Checked"})}}
+                    ]
+                },
+            )
+
+        schema = {
+            "type": "object",
+            "properties": {"what_happened": {"type": "string"}, "why": {"type": "string"}},
+            "required": ["what_happened", "why"],
+        }
+        with httpx.Client(transport=httpx.MockTransport(_handler_ok)) as client:
+            adapter = OpenRouterSlowAdapter(
+                client=client,
+                base_url="https://openrouter.example/api/v1",
+                api_key="test-key",
+                model_name="openai/gpt-4.1",
+            )
+            result = adapter.generate_json(
+                "sys", "usr", schema, schema_name="explain", timeout_seconds=5.0
+            )
+            self.assertEqual(result, {"what_happened": "OK", "why": "Checked"})
+            self.assertEqual([rf["type"] for rf in seen_response_formats], ["json_schema", "json_object"])
+
+        # Fallback returns JSON missing a required key -> ProviderCallError
+        def _handler_missing_key(request: httpx.Request) -> httpx.Response:
+            body = _json.loads(request.content.decode("utf-8"))
+            if body["response_format"].get("type") == "json_schema":
+                return httpx.Response(400, json={"error": "json_schema unsupported"})
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": _json.dumps({"what_happened": "only one key"})}}]},
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(_handler_missing_key)) as client:
+            adapter = OpenRouterSlowAdapter(
+                client=client,
+                base_url="https://openrouter.example/api/v1",
+                api_key="test-key",
+                model_name="openai/gpt-4.1",
+            )
+            with self.assertRaises(app_errors.ProviderCallError) as ctx:
+                adapter.generate_json(
+                    "sys", "usr", schema, schema_name="explain", timeout_seconds=5.0
+                )
+            self.assertEqual(ctx.exception.reason, "invalid_json")
+
+    def test_openrouter_fast_adapter_malformed_fallback_raises_provider_call_error(self) -> None:
+        import json as _json
+        import httpx
+        from app.infrastructure.openrouter_adapter import OpenRouterFastAdapter
+
+        cases = [
+            ("noul_out_of_range", {"value": 9.5}),
+            ("noul_bool", {"value": True}),
+            ("choice_invalid_option", {"choice": "UNKNOWN", "probabilities": [{"label": "A", "probability": 1.0}]}),
+            ("choice_bad_probs", {"choice": "A", "probabilities": []}),
+            ("score_non_int", {"score": "high", "probabilities": [{"label": "1", "probability": 1.0}]}),
+            ("score_bool", {"score": True, "probabilities": [{"label": "1", "probability": 1.0}]}),
+        ]
+        for label, payload in cases:
+            with self.subTest(case=label):
+                def _handler(request: httpx.Request, body_obj: dict = payload) -> httpx.Response:
+                    req_body = _json.loads(request.content.decode("utf-8"))
+                    if req_body["response_format"].get("type") == "json_schema":
+                        return httpx.Response(400, json={"error": "json_schema unsupported"})
+                    return httpx.Response(
+                        200,
+                        json={"choices": [{"message": {"content": _json.dumps(body_obj)}}]},
+                    )
+
+                with httpx.Client(transport=httpx.MockTransport(_handler)) as client:
+                    fast = OpenRouterFastAdapter(
+                        client=client,
+                        base_url="https://openrouter.example/api/v1",
+                        api_key="test-key",
+                        model_name="openai/gpt-4.1",
+                    )
+                    with self.assertRaises(app_errors.ProviderCallError) as ctx:
+                        if label.startswith("noul"):
+                            fast.noul("ctx", "stmt", timeout_seconds=5.0)
+                        elif label.startswith("choice"):
+                            fast.choice("ctx", ["A", "B"], "pick", timeout_seconds=5.0)
+                        else:
+                            fast.score("ctx", "rubric", scale_min=1, scale_max=5, timeout_seconds=5.0)
+                    self.assertEqual(ctx.exception.reason, "invalid_json")
+
+        # Fallback returns non-JSON text -> ProviderCallError
+        def _handler_bad_json(request: httpx.Request) -> httpx.Response:
+            body = _json.loads(request.content.decode("utf-8"))
+            if body["response_format"].get("type") == "json_schema":
+                return httpx.Response(400, json={"error": "json_schema unsupported"})
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": "not valid json"}}]},
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(_handler_bad_json)) as client:
+            adapter = OpenRouterSlowAdapter(
+                client=client,
+                base_url="https://openrouter.example/api/v1",
+                api_key="test-key",
+                model_name="openai/gpt-4.1",
+            )
+            with self.assertRaises(app_errors.ProviderCallError) as ctx:
+                adapter.generate_json(
+                    "sys", "usr", schema, schema_name="explain", timeout_seconds=5.0
+                )
+            self.assertEqual(ctx.exception.reason, "invalid_json")
+
+    def test_openrouter_fast_adapter_malformed_fallback_raises_provider_call_error(self) -> None:
+        import json as _json
+        import httpx
+        from app.infrastructure.openrouter_adapter import OpenRouterFastAdapter
+
+        cases = [
+            ("noul_out_of_range", {"value": 9.5}),
+            ("noul_bool", {"value": True}),
+            ("choice_invalid_option", {"choice": "UNKNOWN", "probabilities": [{"label": "A", "probability": 1.0}]}),
+            ("choice_bad_probs", {"choice": "A", "probabilities": []}),
+            ("score_non_int", {"score": "high", "probabilities": [{"label": "1", "probability": 1.0}]}),
+            ("score_bool", {"score": True, "probabilities": [{"label": "1", "probability": 1.0}]}),
+        ]
+        for label, payload in cases:
+            with self.subTest(case=label):
+                def _handler(request: httpx.Request, body_obj: dict = payload) -> httpx.Response:
+                    req_body = _json.loads(request.content.decode("utf-8"))
+                    if req_body["response_format"].get("type") == "json_schema":
+                        return httpx.Response(400, json={"error": "json_schema unsupported"})
+                    return httpx.Response(
+                        200,
+                        json={"choices": [{"message": {"content": _json.dumps(body_obj)}}]},
+                    )
+
+                with httpx.Client(transport=httpx.MockTransport(_handler)) as client:
+                    fast = OpenRouterFastAdapter(
+                        client=client,
+                        base_url="https://openrouter.example/api/v1",
+                        api_key="test-key",
+                        model_name="openai/gpt-4.1",
+                    )
+                    with self.assertRaises(app_errors.ProviderCallError) as ctx:
+                        if label.startswith("noul"):
+                            fast.noul("ctx", "stmt", timeout_seconds=5.0)
+                        elif label.startswith("choice"):
+                            fast.choice("ctx", ["A", "B"], "pick", timeout_seconds=5.0)
+                        else:
+                            fast.score("ctx", "rubric", scale_min=1, scale_max=5, timeout_seconds=5.0)
+                    self.assertEqual(ctx.exception.reason, "invalid_json")
+
     def test_timeout_bounds_clamping(self) -> None:
         cases = {
             "0": 1,

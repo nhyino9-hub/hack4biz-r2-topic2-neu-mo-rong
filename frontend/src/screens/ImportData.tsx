@@ -3,18 +3,31 @@ import {
   CircleAlert,
   CircleCheck,
   Copy,
+  DatabaseZap,
   FileSpreadsheet,
   Info,
   Lock,
+  RotateCcw,
   ShieldCheck,
   Trash2,
   TriangleAlert,
   Upload,
 } from 'lucide-react'
 import { ApiError } from '@/application/errors'
-import { useConsentStorage, useRevenueRepository } from '@/di/context'
+import {
+  useConsentStorage,
+  useOperationsRepository,
+  useRevenueRepository,
+} from '@/di/context'
+import { DEFAULT_AS_OF_DATE, formatIsoDateToVn } from '@/domain/approval'
 import { t } from '@/domain/i18n'
-import type { Locale, Merchant, MerchantConsent } from '@/domain/types'
+import { formatVnd, rootCauseName } from '@/domain/rootCauses'
+import type {
+  Locale,
+  Merchant,
+  MerchantConsent,
+  SimulatedOrder,
+} from '@/domain/types'
 import { parseCsvContent, type CsvCheckResult } from '@/domain/csvCheck'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -78,17 +91,22 @@ function formatFileSize(bytes: number): string {
 export interface ImportDataProps {
   merchant: Merchant
   locale?: Locale
+  asOfDate?: string
   consentVersion?: number
+  onAsOfDateChange?: (asOfDate: string) => void
   onRequestDataConsent?: (onGranted?: () => void) => void
 }
 
 export function ImportData({
   merchant,
   locale = 'vi',
+  asOfDate = DEFAULT_AS_OF_DATE,
   consentVersion = 0,
+  onAsOfDateChange,
   onRequestDataConsent,
 }: ImportDataProps) {
   const revenueRepo = useRevenueRepository()
+  const opsRepo = useOperationsRepository()
   const consentStorage = useConsentStorage()
   const [existingOrderCount, setExistingOrderCount] = useState<number | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
@@ -108,6 +126,11 @@ export function ImportData({
   const [sessionFiles, setSessionFiles] = useState<string[]>(() =>
     Array.from(getSessionSet(merchant.merchant_id)),
   )
+
+  const [simOrders, setSimOrders] = useState<SimulatedOrder[]>([])
+  const [mcpBusy, setMcpBusy] = useState<'sync' | 'reset' | null>(null)
+  const [mcpNotice, setMcpNotice] = useState<string | null>(null)
+  const [mcpError, setMcpError] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const fileReadSeqRef = useRef<number>(0)
@@ -188,6 +211,75 @@ export function ImportData({
 
     return () => controller.abort()
   }, [revenueRepo, merchant.merchant_id, retryCount])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    opsRepo
+      .listSimulatedOrders(merchant.merchant_id, controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) {
+          setSimOrders(rows)
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setSimOrders([])
+        }
+      })
+    return () => controller.abort()
+  }, [opsRepo, merchant.merchant_id])
+
+  const handleMcpSync = async () => {
+    if (mcpBusy !== null) return
+    setMcpBusy('sync')
+    setMcpError(null)
+    setMcpNotice(null)
+    try {
+      const result = await opsRepo.runMcpSync(merchant.merchant_id, {
+        channel_code: merchant.channels[0],
+      })
+      setSimOrders(result.orders)
+      onAsOfDateChange?.(result.as_of_date)
+      setMcpNotice(
+        locale === 'en'
+          ? `Added ${result.added_count} isolated simulated orders (as_of_date: ${formatIsoDateToVn(result.as_of_date)}).`
+          : `Đã đồng bộ thêm ${result.added_count} đơn giả lập cách ly (mốc dữ liệu mới: ${formatIsoDateToVn(result.as_of_date)}).`,
+      )
+    } catch (err: unknown) {
+      setMcpError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể chạy đồng bộ MCP giả lập.',
+      )
+    } finally {
+      setMcpBusy(null)
+    }
+  }
+
+  const handleMcpReset = async () => {
+    if (mcpBusy !== null) return
+    setMcpBusy('reset')
+    setMcpError(null)
+    setMcpNotice(null)
+    try {
+      const result = await opsRepo.resetMcpSync(merchant.merchant_id)
+      setSimOrders([])
+      onAsOfDateChange?.(result.as_of_date)
+      setMcpNotice(
+        locale === 'en'
+          ? `Reset complete: removed ${result.removed_count} simulated orders and restored as_of_date to ${formatIsoDateToVn(result.as_of_date)}.`
+          : `Đã khôi phục sạch ${result.removed_count} đơn giả lập và đưa mốc dữ liệu về ${formatIsoDateToVn(result.as_of_date)}.`,
+      )
+    } catch (err: unknown) {
+      setMcpError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể khôi phục dữ liệu MCP giả lập.',
+      )
+    } finally {
+      setMcpBusy(null)
+    }
+  }
 
   const selectedKindLabel =
     FILE_KIND_OPTIONS.find((opt) => opt.value === fileKind)?.label ??
@@ -692,6 +784,142 @@ export function ImportData({
           )}
         </section>
       )}
+
+      {/* Isolated MCP Mock Sync & Reset Panel */}
+      <section
+        aria-label={t(locale, 'mcp.title')}
+        className={`${CARD_SURFACE} space-y-3.5 p-4 sm:p-5`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-8 items-center justify-center rounded-xl bg-status-info-bg text-status-info-fg"
+              >
+                <DatabaseZap className="size-4" strokeWidth={2} />
+              </span>
+              <h3 className="text-[15px] font-semibold text-ink">
+                {t(locale, 'mcp.title')}
+              </h3>
+              <Badge
+                variant="outline"
+                className="border-surface-border bg-status-info-bg text-[11px] font-semibold text-status-info-fg"
+              >
+                {t(locale, 'mcp.isolatedBadge')}
+              </Badge>
+            </div>
+            <p className="text-xs text-ink-muted">{t(locale, 'mcp.subtitle')}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={mcpBusy !== null}
+              onClick={() => void handleMcpSync()}
+              className="rounded-full"
+            >
+              <DatabaseZap className="size-3.5" aria-hidden="true" />
+              <span>
+                {mcpBusy === 'sync'
+                  ? t(locale, 'mcp.syncingBtn')
+                  : t(locale, 'mcp.syncBtn')}
+              </span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={mcpBusy !== null || simOrders.length === 0}
+              onClick={() => void handleMcpReset()}
+              className="rounded-full border-surface-border"
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              <span>
+                {mcpBusy === 'reset'
+                  ? t(locale, 'mcp.resettingBtn')
+                  : t(locale, 'mcp.resetBtn')}
+              </span>
+            </Button>
+          </div>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <div className="rounded-xl border border-surface-border-subtle bg-surface-subtle p-3">
+            <dt className="text-[11.5px] font-medium text-ink-muted">
+              {t(locale, 'mcp.currentAsOf')}
+            </dt>
+            <dd className="mt-0.5 font-mono text-base font-bold text-ink tabular-nums">
+              {formatIsoDateToVn(asOfDate)}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-surface-border-subtle bg-surface-subtle p-3">
+            <dt className="text-[11.5px] font-medium text-ink-muted">
+              {t(locale, 'mcp.simulatedCount')}
+            </dt>
+            <dd className="mt-0.5 text-base font-bold text-brand-dark tabular-nums">
+              {intFormatter.format(simOrders.length)}
+            </dd>
+          </div>
+        </dl>
+
+        {mcpError && (
+          <Alert variant="destructive" className="border-destructive/40 bg-card">
+            <CircleAlert aria-hidden="true" />
+            <AlertDescription className="text-xs">{mcpError}</AlertDescription>
+          </Alert>
+        )}
+        {mcpNotice && (
+          <Alert
+            role="status"
+            aria-live="polite"
+            className="border-surface-border bg-status-success-bg text-status-success-fg"
+          >
+            <CircleCheck className="size-4" aria-hidden="true" />
+            <AlertDescription className="text-xs font-medium">
+              {mcpNotice}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {simOrders.length === 0 ? (
+          <p className="text-xs text-ink-muted">{t(locale, 'mcp.emptySim')}</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Mã đơn giả lập</TableHead>
+                <TableHead scope="col">Kênh</TableHead>
+                <TableHead scope="col">Mốc ngày</TableHead>
+                <TableHead scope="col">Nguyên nhân</TableHead>
+                <TableHead scope="col" className="text-right">
+                  Sai lệch mở
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {simOrders.slice(-6).map((sim) => (
+                <TableRow key={sim.order_id}>
+                  <TableCell className="font-mono text-xs font-semibold text-ink tabular-nums">
+                    {sim.order_id}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">{sim.channel_code}</TableCell>
+                  <TableCell className="font-mono text-xs tabular-nums">
+                    {formatIsoDateToVn(sim.as_of_date)}
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    {rootCauseName(sim.root_cause_code)}
+                  </TableCell>
+                  <TableCell className="text-right text-xs font-semibold tabular-nums">
+                    {formatVnd(sim.open_exposure_vnd)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
 
       {/* Checked Files in Session */}
       {sessionFiles.length > 0 && (

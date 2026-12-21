@@ -3,7 +3,10 @@ import { ArrowLeft, CircleAlert, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import type {
+  ActorRole,
+  BusinessType,
   EvidenceSource,
+  Locale,
   OrderDetail as OrderDetailData,
 } from '@/domain/types'
 import { ownerTeamLabel } from '@/domain/ownerTeams'
@@ -39,14 +42,24 @@ const EVIDENCE_SOURCE_LABEL: Record<EvidenceSource, string> = {
 
 interface OrderDetailProps {
   orderId: string
+  businessType?: BusinessType
+  actorRole?: ActorRole
+  actorDisplayName?: string
+  locale?: Locale
   onBack: () => void
   onOpenConsent?: () => void
+  onOrderMutated?: () => void
 }
 
 export function OrderDetail({
   orderId,
+  businessType = 'household',
+  actorRole = 'merchant_owner',
+  actorDisplayName = 'Chủ cửa hàng',
+  locale = 'vi',
   onBack,
   onOpenConsent,
+  onOrderMutated,
 }: OrderDetailProps) {
   const revenueRepo = useRevenueRepository()
   const [order, setOrder] = useState<OrderDetailData | null>(null)
@@ -377,9 +390,17 @@ export function OrderDetail({
                   <AiBanner />
                   <ApprovalForm
                     key={order.order_id}
+                    orderId={order.order_id}
+                    merchantId={order.merchant_id}
+                    businessType={businessType}
+                    rootCauseCode={order.root_cause_code}
                     amount_vnd={order.open_exposure_vnd}
                     changes_books={order.changes_books}
                     approval_level={order.approval_level}
+                    actorRole={actorRole}
+                    actorDisplayName={actorDisplayName}
+                    locale={locale}
+                    onStateChanged={onOrderMutated}
                   />
                 </CardContent>
               </Card>

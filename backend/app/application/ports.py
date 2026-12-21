@@ -102,3 +102,111 @@ class AiAdvisorPort(Protocol):
     def assistant_query(self, query_payload: dict) -> dict: ...
 
     def get_investigation(self, investigation_id: str, *, merchant_id: str) -> dict | None: ...
+
+
+class NotificationPort(Protocol):
+    """Outbound notification adapter for Zalo/Email webhook or sandbox audit delivery."""
+
+    def send(
+        self,
+        *,
+        channel: str,
+        merchant_id: str,
+        subject: str,
+        message: str,
+        metadata: dict,
+    ) -> dict: ...
+
+
+class OpsWriteRepository(Protocol):
+    """Persistent operations port for policies, approvals, manual closures, MCP sim, and alerts."""
+
+    def get_merchant_meta(self, merchant_id: str) -> dict | None: ...
+
+    def get_policy(self, merchant_id: str) -> dict | None: ...
+
+    def set_policy(
+        self,
+        *,
+        merchant_id: str,
+        approval_policy: str,
+        updated_by: str,
+        updated_at: str,
+    ) -> dict: ...
+
+    def get_order_ops_snapshot(self, order_id: str) -> dict | None: ...
+
+    def find_approval_by_idempotency_key(self, idempotency_key: str) -> dict | None: ...
+
+    def list_order_approvals(self, order_id: str) -> list[dict]: ...
+
+    def record_approval(
+        self,
+        *,
+        approval_id: str,
+        order_id: str,
+        merchant_id: str,
+        approval_policy: str,
+        step: int,
+        status: str,
+        approver_1: str,
+        approver_2: str | None,
+        expected_exposure_vnd: int,
+        note: str,
+        idempotency_key: str | None,
+        at: str,
+        audit_actor: str,
+        audit_action: str,
+    ) -> dict: ...
+
+    def record_manual_close(
+        self,
+        *,
+        closure_id: str,
+        order_id: str,
+        merchant_id: str,
+        root_cause_code: str,
+        open_exposure_vnd: int,
+        reason: str,
+        confirmed_step2: bool,
+        closed_by: str,
+        closed_at: str,
+    ) -> dict: ...
+
+    def get_daily_summary_inputs(self, merchant_id: str) -> dict | None: ...
+
+    def append_simulated_orders(
+        self,
+        *,
+        merchant_id: str,
+        rows: list[dict],
+        actor: str,
+        at: str,
+    ) -> dict: ...
+
+    def reset_simulated_orders(
+        self,
+        *,
+        merchant_id: str,
+        actor: str,
+        at: str,
+    ) -> dict: ...
+
+    def list_simulated_orders(self, merchant_id: str) -> list[dict]: ...
+
+    def find_alert_by_dedupe_key(
+        self, merchant_id: str, dedupe_key: str
+    ) -> dict | None: ...
+
+    def record_alert_dispatch(
+        self,
+        *,
+        dispatch_id: str,
+        merchant_id: str,
+        channel: str,
+        dedupe_key: str,
+        status: str,
+        summary_text: str,
+        dispatched_at: str,
+        actor: str,
+    ) -> dict: ...

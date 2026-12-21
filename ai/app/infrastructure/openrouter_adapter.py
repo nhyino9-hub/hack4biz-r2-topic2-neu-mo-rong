@@ -17,6 +17,38 @@ from app.domain.models import (
 )
 
 
+def _parse_and_validate_json_response(
+    response: httpx.Response,
+    *,
+    json_schema: dict[str, Any],
+) -> dict[str, Any]:
+    try:
+        payload = response.json()
+        content = payload["choices"][0]["message"]["content"]
+        parsed = json.loads(content)
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise ProviderCallError(
+            "OpenRouter returned invalid JSON structure.",
+            provider="openrouter",
+            reason="invalid_json",
+        ) from exc
+    if not isinstance(parsed, dict):
+        raise ProviderCallError(
+            "OpenRouter JSON root must be an object.",
+            provider="openrouter",
+            reason="invalid_json",
+        )
+    required_keys = json_schema.get("required") or ()
+    missing = [key for key in required_keys if key not in parsed]
+    if missing:
+        raise ProviderCallError(
+            f"OpenRouter JSON missing required key(s): {', '.join(missing)}.",
+            provider="openrouter",
+            reason="invalid_json",
+        )
+    return parsed
+
+
 def _call_openrouter_json(
     *,
     client: httpx.Client,
@@ -44,7 +76,19 @@ def _call_openrouter_json(
     if site_url:
         headers["HTTP-Referer"] = site_url
 
-    body = {
+    def _post(body: dict[str, Any]) -> httpx.Response:
+        try:
+            return client.post(url, headers=headers, json=body, timeout=timeout_seconds)
+        except httpx.TimeoutException as exc:
+            raise ProviderCallError(
+                "OpenRouter request timed out.", provider="openrouter", reason="timeout"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderCallError(
+                "OpenRouter HTTP transport error.", provider="openrouter", reason="network_error"
+            ) from exc
+
+    strict_body = {
         "model": model_name,
         "temperature": temperature,
         "max_tokens": max_tokens,
@@ -61,16 +105,25 @@ def _call_openrouter_json(
             },
         },
     }
-    try:
-        response = client.post(url, headers=headers, json=body, timeout=timeout_seconds)
-    except httpx.TimeoutException as exc:
-        raise ProviderCallError(
-            "OpenRouter request timed out.", provider="openrouter", reason="timeout"
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise ProviderCallError(
-            "OpenRouter HTTP transport error.", provider="openrouter", reason="network_error"
-        ) from exc
+    response = _post(strict_body)
+
+    if response.status_code == 400:
+        fallback_system = (
+            f"{system_prompt}\n"
+            "Return ONLY a single valid JSON object conforming to this JSON schema: "
+            f"{json.dumps(json_schema, ensure_ascii=False)}"
+        )
+        fallback_body = {
+            "model": model_name,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "messages": [
+                {"role": "system", "content": fallback_system},
+                {"role": "user", "content": user_prompt},
+            ],
+            "response_format": {"type": "json_object"},
+        }
+        response = _post(fallback_body)
 
     if response.status_code >= 400:
         raise ProviderCallError(
@@ -80,19 +133,7 @@ def _call_openrouter_json(
             status_code=response.status_code,
         )
 
-    try:
-        payload = response.json()
-        content = payload["choices"][0]["message"]["content"]
-        parsed = json.loads(content)
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
-        raise ProviderCallError(
-            "OpenRouter returned invalid JSON structure.", provider="openrouter", reason="invalid_json"
-        ) from exc
-    if not isinstance(parsed, dict):
-        raise ProviderCallError(
-            "OpenRouter JSON root must be an object.", provider="openrouter", reason="invalid_json"
-        )
-    return parsed
+    return _parse_and_validate_json_response(response, json_schema=json_schema)
 
 
 class OpenRouterFastAdapter:
@@ -141,7 +182,21 @@ class OpenRouterFastAdapter:
             max_tokens=128,
             timeout_seconds=timeout_seconds,
         )
-        return NoulResult(value=float(data["value"]))
+        raw_val = data.get("value")
+        if isinstance(raw_val, bool):
+            raise ProviderCallError(
+                "OpenRouter noul returned boolean instead of numeric probability.",
+                provider="openrouter",
+                reason="invalid_json",
+            )
+        try:
+            return NoulResult(value=float(raw_val))
+        except (ValueError, TypeError) as exc:
+            raise ProviderCallError(
+                "OpenRouter noul returned invalid probability value.",
+                provider="openrouter",
+                reason="invalid_json",
+            ) from exc
 
     def choice(
         self,
@@ -189,9 +244,25 @@ class OpenRouterFastAdapter:
             max_tokens=256,
             timeout_seconds=timeout_seconds,
         )
-        probs = normalize_probabilities(data["probabilities"])
-        chosen = str(data["choice"]).strip()
-        return ChoiceResult(choice=chosen, probabilities=probs, confidence=probs.get(chosen, 0.5))
+        try:
+            probs = normalize_probabilities(data["probabilities"])
+            raw_choice = data["choice"]
+            if not isinstance(raw_choice, str):
+                raise TypeError("choice must be string")
+            chosen = raw_choice.strip()
+            if chosen not in cleaned:
+                raise ValueError(f"choice {chosen!r} is not in allowed options")
+            return ChoiceResult(
+                choice=chosen,
+                probabilities=probs,
+                confidence=probs.get(chosen, 0.5),
+            )
+        except (KeyError, ValueError, TypeError) as exc:
+            raise ProviderCallError(
+                "OpenRouter choice returned malformed fallback payload.",
+                provider="openrouter",
+                reason="invalid_json",
+            ) from exc
 
     def score(
         self,
@@ -240,9 +311,25 @@ class OpenRouterFastAdapter:
             max_tokens=256,
             timeout_seconds=timeout_seconds,
         )
-        probs = normalize_probabilities(data["probabilities"])
-        chosen = int(data["score"])
-        return ScoreResult(score=chosen, probabilities=probs, confidence=probs.get(str(chosen), 0.5))
+        try:
+            probs = normalize_probabilities(data["probabilities"])
+            raw_score = data["score"]
+            if isinstance(raw_score, bool):
+                raise TypeError("score must not be bool")
+            chosen = int(raw_score)
+            if chosen < scale_min or chosen > scale_max:
+                raise ValueError("score out of scale bounds")
+            return ScoreResult(
+                score=chosen,
+                probabilities=probs,
+                confidence=probs.get(str(chosen), 0.5),
+            )
+        except (KeyError, ValueError, TypeError) as exc:
+            raise ProviderCallError(
+                "OpenRouter score returned malformed fallback payload.",
+                provider="openrouter",
+                reason="invalid_json",
+            ) from exc
 
     def generate_fast_json(
         self,

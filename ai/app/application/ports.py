@@ -173,8 +173,10 @@ class SandboxRunnerPort(Protocol):
         self,
         snapshot: SnapshotData,
         sql: str,
+        params: Sequence[Any] = (),
         *,
         max_rows: int = 200,
+        timeout_seconds: float = 2.0,
     ) -> SandboxQueryResult: ...
 
     def verify_shadow_ledger(

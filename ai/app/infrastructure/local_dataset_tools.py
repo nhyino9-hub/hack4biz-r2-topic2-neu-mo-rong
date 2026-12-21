@@ -8,6 +8,7 @@ import json
 import sqlite3
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
@@ -32,21 +33,25 @@ def _default_repo_root() -> Path:
 
 
 def _safe_int(val: Any, default: int = 0) -> int:
-    if val is None or val == "":
-        return default
-    try:
-        return int(round(float(str(val).strip())))
-    except (ValueError, TypeError):
-        return default
+    parsed = _safe_opt_int(val)
+    return default if parsed is None else parsed
 
 
 def _safe_opt_int(val: Any) -> int | None:
-    if val is None or val == "":
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, int):
+        return val
+    text = str(val).strip()
+    if not text:
         return None
     try:
-        return int(round(float(str(val).strip())))
-    except (ValueError, TypeError):
+        dec = Decimal(text)
+    except InvalidOperation:
         return None
+    if not dec.is_finite():
+        return None
+    return int(dec.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def _parse_vn_timestamp(raw: str) -> datetime | None:

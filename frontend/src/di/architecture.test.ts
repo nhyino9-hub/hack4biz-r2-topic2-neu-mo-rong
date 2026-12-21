@@ -226,4 +226,130 @@ describe('Frontend DI container', () => {
     assert.equal(resolvedWithApi.vpbank_sharing, true)
     assert.equal(resolvedWithApi.ai_explanation, true)
   })
+
+  it('wires OperationsRepository with offline fallback and live X-Session-Token propagation', async () => {
+    const { HttpOpsRepository } = await import(
+      '../infrastructure/httpOpsRepository.ts'
+    )
+
+    // Offline mode supports MCP sync/reset, sole-owner 2-step approval, manual close & alert dedupe
+    const offlineOps = new HttpOpsRepository('')
+    const syncRes = await offlineOps.runMcpSync('MCH-018')
+    assert.equal(syncRes.is_simulated, true)
+    assert.equal(syncRes.added_count, 3)
+    assert.equal(syncRes.as_of_date, '2026-12-03')
+
+    const summary = await offlineOps.getDailySummary('MCH-018', {
+      fallbackOrders: [],
+    })
+    assert.equal(summary.as_of_date, '2026-12-03')
+    assert.equal(summary.match_rate, null)
+
+    const resetRes = await offlineOps.resetMcpSync('MCH-018')
+    assert.equal(resetRes.as_of_date, '2026-12-02')
+    assert.equal(resetRes.total_simulated_count, 0)
+
+    const alert1 = await offlineOps.dispatchAlert('MCH-018', {
+      channel: 'zalo',
+      dedupe_key: 'offline-key-1',
+      custom_note: 'Gọi 0912345678',
+    })
+    assert.equal(alert1.deduplicated, false)
+    assert.equal(alert1.summary_text.includes('0912345678'), false)
+
+    const alert2 = await offlineOps.dispatchAlert('MCH-018', {
+      channel: 'zalo',
+      dedupe_key: 'offline-key-1',
+    })
+    assert.equal(alert2.deduplicated, true)
+
+    // Offline dispatchAlert uses dynamic simulated as_of_date & merchant-scoped dedupe
+    await offlineOps.runMcpSync('MCH-018')
+    const dynAlert = await offlineOps.dispatchAlert('MCH-018', {
+      channel: 'email',
+    })
+    assert.equal(dynAlert.dedupe_key.endsWith(':2026-12-03'), true)
+
+    // Offline SOLE_OWNER_2STEP rejects duplicate step 1 (409) & clears stale step 1 after REJECT
+    const step1 = await offlineOps.submitApproval(
+      'ORD-OFF-1',
+      { step: 1, expected_exposure_vnd: 1_500_000, approver_1: 'Chủ tiệm' },
+      {
+        merchant_id: 'MCH-018',
+        business_type: 'household',
+        changes_books: false,
+        approval_level: 2,
+        root_cause_code: 'SETTLEMENT_LATE',
+      },
+    )
+    assert.equal(step1.status, 'PENDING_APPROVAL')
+
+    await assert.rejects(
+      offlineOps.submitApproval(
+        'ORD-OFF-1',
+        { step: 1, expected_exposure_vnd: 1_500_000, approver_1: 'Chủ tiệm' },
+        {
+          merchant_id: 'MCH-018',
+          business_type: 'household',
+          changes_books: false,
+          approval_level: 2,
+          root_cause_code: 'SETTLEMENT_LATE',
+        },
+      ),
+      (err: unknown) =>
+        err instanceof Error && 'status' in err && (err as { status: number }).status === 409,
+    )
+
+    await offlineOps.submitApproval(
+      'ORD-OFF-1',
+      { action: 'REJECT', expected_exposure_vnd: 1_500_000, approver_1: 'Chủ tiệm' },
+      {
+        merchant_id: 'MCH-018',
+        business_type: 'household',
+        changes_books: false,
+        approval_level: 2,
+        root_cause_code: 'SETTLEMENT_LATE',
+      },
+    )
+    await assert.rejects(
+      offlineOps.submitApproval(
+        'ORD-OFF-1',
+        { step: 2, expected_exposure_vnd: 1_500_000, approver_1: 'Chủ tiệm' },
+        {
+          merchant_id: 'MCH-018',
+          business_type: 'household',
+          changes_books: false,
+          approval_level: 2,
+          root_cause_code: 'SETTLEMENT_LATE',
+        },
+      ),
+      (err: unknown) =>
+        err instanceof Error && 'status' in err && (err as { status: number }).status === 409,
+    )
+
+    // Live mode forwards X-Session-Token header
+    let capturedToken: string | undefined
+    const fakeFetch: typeof fetch = async (_input, init) => {
+      const hdrs = (init?.headers ?? {}) as Record<string, string | undefined>
+      capturedToken = hdrs['X-Session-Token']
+      return new Response(
+        JSON.stringify({
+          merchant_id: 'MCH-018',
+          business_type: 'household',
+          approval_policy: 'SOLE_OWNER_2STEP',
+          updated_at: '',
+          updated_by: 'system_default',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    const liveOps = new HttpOpsRepository(
+      'https://api.example.test/api',
+      fakeFetch,
+      () => 'signed-token-p3',
+    )
+    const pol = await liveOps.getPolicy('MCH-018')
+    assert.equal(pol.approval_policy, 'SOLE_OWNER_2STEP')
+    assert.equal(capturedToken, 'signed-token-p3')
+  })
 })

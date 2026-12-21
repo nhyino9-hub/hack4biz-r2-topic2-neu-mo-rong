@@ -21,9 +21,11 @@ import { ApiError } from '@/application/errors'
 import {
   useAuthService,
   useConsentStorage,
+  useOperationsRepository,
   useRevenueRepository,
   useSessionStorage,
 } from '@/di/context'
+import { DEFAULT_AS_OF_DATE, formatIsoDateToVn } from '@/domain/approval'
 import {
   isSafeUiAction,
   navIdToScreenId,
@@ -129,6 +131,7 @@ interface ConsentModalRequest {
 
 function App() {
   const revenueRepo = useRevenueRepository()
+  const opsRepo = useOperationsRepository()
   const authService = useAuthService()
   const sessionStorage = useSessionStorage()
   const consentStorage = useConsentStorage()
@@ -167,6 +170,7 @@ function App() {
   const [assistantActionNotice, setAssistantActionNotice] = useState<
     string | null
   >(null)
+  const [asOfDate, setAsOfDate] = useState<string>(DEFAULT_AS_OF_DATE)
 
   // Sequential single-overlay gate state (never stack Login, Consent, and Onboarding)
   const [tourMode, setTourMode] = useState<'auto' | 'manual' | 'closed'>(() =>
@@ -211,6 +215,7 @@ function App() {
     setBellOpen(false)
     setConsentModal(null)
     setTourMode('closed')
+    setAsOfDate(DEFAULT_AS_OF_DATE)
     setLoading(false)
     setError(null)
   }
@@ -328,6 +333,46 @@ function App() {
       })
     return () => controller.abort()
   }, [revenueRepo, session, selectedId, consentVersion, retryCount])
+
+  // Sync dynamic as_of_date from OperationsRepository on merchant selection
+  // Gate RM calls on active vpbank_sharing consent so unconsented RM never fires 403 noise
+  useEffect(() => {
+    if (!session || !selectedId) return
+    if (session.actor_role === 'rm_vpbank') {
+      if (consentLoadedFor !== selectedId || consentLoadFailed) return
+      const resolved = consentStorage.resolve(
+        selectedId,
+        merchantApiConsent,
+        revenueRepo.isLiveMode(),
+      )
+      if (merchantApiConsent?.status === 'REVOKED' || !resolved.vpbank_sharing) {
+        return
+      }
+    }
+    const controller = new AbortController()
+    opsRepo
+      .getDailySummary(selectedId, { signal: controller.signal })
+      .then((summary) => {
+        if (!controller.signal.aborted && summary.as_of_date) {
+          setAsOfDate(summary.as_of_date)
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setAsOfDate(DEFAULT_AS_OF_DATE)
+        }
+      })
+    return () => controller.abort()
+  }, [
+    opsRepo,
+    consentStorage,
+    revenueRepo,
+    session,
+    selectedId,
+    consentLoadedFor,
+    consentLoadFailed,
+    merchantApiConsent,
+  ])
 
   useEffect(() => {
     if (!bellOpen) return
@@ -493,6 +538,7 @@ function App() {
     setAssistantActionNotice(null)
     setConsentModal(null)
     setBellOpen(false)
+    setAsOfDate(DEFAULT_AS_OF_DATE)
   }
 
   const handleOpenAssistant = () => {
@@ -777,14 +823,16 @@ function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Static Data Cut-off Label */}
+              {/* Dynamic Data Cut-off Label */}
               <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-subtle tabular-nums">
                 <Calendar
                   className="size-3.5 shrink-0 text-ink-muted"
                   aria-hidden="true"
                 />
                 <span className="whitespace-nowrap">
-                  {t(locale, 'shell.cutoffDate')}
+                  {t(locale, 'shell.cutoffDateDynamic', {
+                    date: formatIsoDateToVn(asOfDate),
+                  })}
                 </span>
               </span>
 
@@ -1060,6 +1108,9 @@ function App() {
                   <Overview
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
+                    locale={locale}
+                    asOfDate={asOfDate}
+                    onAsOfDateChange={setAsOfDate}
                     onNavigate={handleNavigate}
                     onOpenOrder={handleOpenOrder}
                   />
@@ -1068,6 +1119,9 @@ function App() {
                   <Orders
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
+                    actorRole={actorRole}
+                    actorDisplayName={session.display_name}
+                    locale={locale}
                     orderOpenRequest={orderOpenRequest}
                     orderFilterRequest={orderFilterRequest}
                     navResetNonce={navResetNonce}
@@ -1104,6 +1158,9 @@ function App() {
                   <Home
                     key={`${selectedMerchant.merchant_id}-${navResetNonce}`}
                     merchant={selectedMerchant}
+                    actorRole={actorRole}
+                    actorDisplayName={session.display_name}
+                    locale={locale}
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
@@ -1122,7 +1179,9 @@ function App() {
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
                     locale={locale}
+                    asOfDate={asOfDate}
                     consentVersion={consentVersion}
+                    onAsOfDateChange={setAsOfDate}
                     onRequestDataConsent={(onUnlocked) =>
                       openConsentGate('data_processing', onUnlocked)
                     }
@@ -1143,6 +1202,7 @@ function App() {
             activeOrderId={isRm ? null : activeOrderId}
             locale={locale}
             actorRole={actorRole}
+            asOfDate={asOfDate}
             consentVersion={consentVersion}
             onExecuteUiAction={handleExecuteUiAction}
             onResetNotice={() => setAssistantActionNotice(null)}

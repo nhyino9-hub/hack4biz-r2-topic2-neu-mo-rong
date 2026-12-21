@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, CircleAlert } from 'lucide-react'
 import { ApiError } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
-import type { Merchant, OrderSummary } from '@/domain/types'
+import type { ActorRole, Locale, Merchant, OrderSummary } from '@/domain/types'
 import { isActionNeededOrder } from '@/domain/overviewMetrics'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { MockNotice } from '@/components/MockNotice'
@@ -41,9 +41,15 @@ const RANK: Record<Kind, number> = { refund: 0, chase: 1, check: 2, transit: 3 }
 
 export function Home({
   merchant,
+  actorRole = 'merchant_owner',
+  actorDisplayName = 'Chủ cửa hàng',
+  locale = 'vi',
   onOpenConsent,
 }: {
   merchant: Merchant
+  actorRole?: ActorRole
+  actorDisplayName?: string
+  locale?: Locale
   onOpenConsent?: () => void
 }) {
   const revenueRepo = useRevenueRepository()
@@ -96,8 +102,13 @@ export function Home({
       <OrderDetail
         key={selectedOrderId}
         orderId={selectedOrderId}
+        businessType={merchant.business_type}
+        actorRole={actorRole}
+        actorDisplayName={actorDisplayName}
+        locale={locale}
         onBack={() => setSelectedOrderId(null)}
         onOpenConsent={onOpenConsent}
+        onOrderMutated={() => setRetryCount((n) => n + 1)}
       />
     )
   }

@@ -22,7 +22,9 @@ import {
 } from 'recharts'
 import { ApiError } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
+import { DEFAULT_AS_OF_DATE, formatIsoDateToVn } from '@/domain/approval'
 import type {
+  Locale,
   Merchant,
   MerchantDashboard,
   OrderSummary,
@@ -40,6 +42,7 @@ import {
 } from '@/domain/overviewMetrics'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { CHART_COLORS } from '@/lib/designTokens'
+import { DailySummaryCard } from '@/components/DailySummaryCard'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { StatusPill } from '@/components/ui/status-pill'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -48,6 +51,9 @@ import { Card, CardContent } from '@/components/ui/card'
 
 export interface OverviewProps {
   merchant: Merchant
+  locale?: Locale
+  asOfDate?: string
+  onAsOfDateChange?: (asOfDate: string) => void
   onNavigate: (target: 'orders' | 'reports') => void
   onOpenOrder: (orderId: string) => void
 }
@@ -174,7 +180,14 @@ function renderCashflowTooltip(props: TooltipContentProps) {
   )
 }
 
-export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
+export function Overview({
+  merchant,
+  locale = 'vi',
+  asOfDate = DEFAULT_AS_OF_DATE,
+  onAsOfDateChange,
+  onNavigate,
+  onOpenOrder,
+}: OverviewProps) {
   const revenueRepo = useRevenueRepository()
   const [dashboard, setDashboard] = useState<MerchantDashboard | null>(null)
   const [orders, setOrders] = useState<OrderSummary[]>([])
@@ -410,6 +423,15 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
 
   return (
     <div className="space-y-[14px]">
+      {/* Proactive Daily Summary & Zalo/Email Alerts */}
+      <DailySummaryCard
+        merchant={merchant}
+        orders={orders}
+        locale={locale}
+        onOpenOrder={onOpenOrder}
+        onAsOfDateChange={onAsOfDateChange}
+      />
+
       {/* Row 1: 4 KPI cards */}
       <section
         aria-label="Chỉ số tổng quan"
@@ -609,7 +631,7 @@ export function Overview({ merchant, onNavigate, onOpenOrder }: OverviewProps) {
             <div
               className="mt-1.5 h-[176px] w-full"
               role="img"
-              aria-label={`Biểu đồ dòng tiền theo tuần (${rangeLabel}), tính đến 02/12/2026, gồm ${weeklyCashflow.length} tuần`}
+              aria-label={`Biểu đồ dòng tiền theo tuần (${rangeLabel}), tính đến ${formatIsoDateToVn(asOfDate)}, gồm ${weeklyCashflow.length} tuần`}
             >
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart

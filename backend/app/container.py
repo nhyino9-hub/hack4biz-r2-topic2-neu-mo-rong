@@ -7,25 +7,44 @@ SQLite store, dataset loader) are wired into Application services.
 from __future__ import annotations
 
 import hashlib
+import threading
 from dataclasses import dataclass
+from typing import Any
 
 from app.application.ai_bridge_service import AiBridgeService
 from app.application.auth_service import AuthService
+from app.application.ops_service import OperationsService
 from app.application.pipeline_service import ReconciliationPipelineService
 from app.application.ports import (
     AiAdvisorPort,
     ConsentWriteRepository,
     DatasetSource,
     MerchantReadRepository,
+    NotificationPort,
+    OpsWriteRepository,
     ReconciliationWriter,
 )
 from app.application.query_service import MerchantQueryService
 from app.config import Config
 from app.infrastructure.ai_client import HttpAiClientAdapter
+from app.infrastructure.notifier import HttpNotificationAdapter
 from app.ingest.loader import DatasetLoader
 from app.persistence.consent_store import SqliteConsentStore
+from app.persistence.ops_store import SqliteOpsStore
 from app.persistence.queries import ReadQueries
 from app.persistence.store import ReconciliationStore
+
+_SHARED_OPS_REGISTRY_LOCK = threading.Lock()
+_SHARED_OPS_STATE_BY_DB: dict[str, dict[str, Any]] = {}
+
+
+def _get_shared_ops_state(db_key: str) -> dict[str, Any]:
+    with _SHARED_OPS_REGISTRY_LOCK:
+        state = _SHARED_OPS_STATE_BY_DB.get(db_key)
+        if state is None:
+            state = {}
+            _SHARED_OPS_STATE_BY_DB[db_key] = state
+        return state
 
 
 def compute_dataset_hash(config: Config) -> str:
@@ -43,6 +62,9 @@ class AppContainer:
     writer: ReconciliationWriter | None = None
     ai_advisor: AiAdvisorPort | None = None
     auth_service: AuthService | None = None
+    ops_store: OpsWriteRepository | None = None
+    notifier: NotificationPort | None = None
+    ops_service: OperationsService | None = None
 
     def get_read_repository(self) -> MerchantReadRepository:
         if self.read_repository is not None:
@@ -83,6 +105,35 @@ class AppContainer:
             consent_writer=self.get_consent_writer(),
         )
 
+    def get_ops_store(self) -> OpsWriteRepository:
+        if self.ops_store is not None:
+            return self.ops_store
+        return SqliteOpsStore(self.config.output_db)
+
+    def get_notifier(self) -> NotificationPort:
+        if self.notifier is not None:
+            return self.notifier
+        return HttpNotificationAdapter(
+            zalo_webhook_url=self.config.zalo_webhook_url,
+            email_webhook_url=self.config.email_webhook_url,
+            timeout_seconds=self.config.alert_webhook_timeout_seconds,
+        )
+
+    def get_ops_service(self) -> OperationsService:
+        if self.ops_service is not None:
+            return self.ops_service
+        db_key = (
+            f"custom:{id(self.ops_store)}"
+            if self.ops_store is not None
+            else str(self.config.output_db.resolve())
+        )
+        return OperationsService(
+            ops_store=self.get_ops_store(),
+            notifier=self.get_notifier(),
+            tz=self.config.timezone,
+            shared_state=_get_shared_ops_state(db_key),
+        )
+
     def get_dataset_source(self) -> DatasetSource:
         if self.dataset_source is not None:
             return self.dataset_source
@@ -111,6 +162,9 @@ def build_container(
     writer: ReconciliationWriter | None = None,
     ai_advisor: AiAdvisorPort | None = None,
     auth_service: AuthService | None = None,
+    ops_store: OpsWriteRepository | None = None,
+    notifier: NotificationPort | None = None,
+    ops_service: OperationsService | None = None,
 ) -> AppContainer:
     resolved_config = config if config is not None else Config.from_env()
     return AppContainer(
@@ -121,4 +175,7 @@ def build_container(
         writer=writer,
         ai_advisor=ai_advisor,
         auth_service=auth_service,
+        ops_store=ops_store,
+        notifier=notifier,
+        ops_service=ops_service,
     )

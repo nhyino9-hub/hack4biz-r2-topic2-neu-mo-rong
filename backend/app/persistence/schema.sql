@@ -163,3 +163,84 @@ CREATE TABLE IF NOT EXISTS ai_analyses (
     model        TEXT NOT NULL,
     payload_json TEXT NOT NULL
 );
+
+-- Package 3 persistent ops tables (NEVER wiped by ReconciliationStore.persist)
+CREATE TABLE IF NOT EXISTS merchant_policies (
+    merchant_id     TEXT PRIMARY KEY,
+    approval_policy TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    updated_by      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS order_approvals (
+    approval_id           TEXT PRIMARY KEY,
+    order_id              TEXT NOT NULL,
+    merchant_id           TEXT NOT NULL,
+    approval_policy       TEXT NOT NULL,
+    step                  INTEGER NOT NULL,
+    status                TEXT NOT NULL,
+    approver_1            TEXT NOT NULL,
+    approver_2            TEXT,
+    expected_exposure_vnd INTEGER NOT NULL,
+    note                  TEXT NOT NULL,
+    idempotency_key       TEXT UNIQUE,
+    created_at            TEXT NOT NULL,
+    updated_at            TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_approvals_order
+    ON order_approvals (merchant_id, order_id, created_at);
+
+CREATE TABLE IF NOT EXISTS order_case_closures (
+    closure_id        TEXT PRIMARY KEY,
+    order_id          TEXT NOT NULL UNIQUE,
+    merchant_id       TEXT NOT NULL,
+    root_cause_code   TEXT NOT NULL,
+    open_exposure_vnd INTEGER NOT NULL,
+    reason            TEXT NOT NULL,
+    confirmed_step2   INTEGER NOT NULL,
+    closed_by         TEXT NOT NULL,
+    closed_at         TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_case_closures_merchant
+    ON order_case_closures (merchant_id, closed_at);
+
+CREATE TABLE IF NOT EXISTS simulated_orders (
+    order_id             TEXT PRIMARY KEY,
+    merchant_id          TEXT NOT NULL,
+    channel_code         TEXT NOT NULL,
+    order_time           TEXT NOT NULL,
+    as_of_date           TEXT NOT NULL,
+    gmv_vnd              INTEGER NOT NULL,
+    customer_payable_vnd INTEGER NOT NULL,
+    open_exposure_vnd    INTEGER NOT NULL,
+    root_cause_code      TEXT NOT NULL,
+    is_exception         INTEGER NOT NULL,
+    priority             TEXT NOT NULL,
+    approval_level       INTEGER NOT NULL,
+    approval_status      TEXT NOT NULL,
+    changes_books        INTEGER NOT NULL,
+    owner_team           TEXT NOT NULL,
+    is_simulated         INTEGER NOT NULL DEFAULT 1,
+    batch_id             TEXT NOT NULL,
+    created_at           TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_simulated_orders_merchant
+    ON simulated_orders (merchant_id, as_of_date);
+
+CREATE TABLE IF NOT EXISTS alert_dispatches (
+    dispatch_id   TEXT PRIMARY KEY,
+    merchant_id   TEXT NOT NULL,
+    channel       TEXT NOT NULL,
+    dedupe_key    TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    summary_text  TEXT NOT NULL,
+    dispatched_at TEXT NOT NULL,
+    actor         TEXT NOT NULL,
+    UNIQUE (merchant_id, dedupe_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_alert_dispatches_merchant
+    ON alert_dispatches (merchant_id, dispatched_at);

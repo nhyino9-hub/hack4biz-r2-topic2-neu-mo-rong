@@ -1,22 +1,36 @@
 import type {
+  AlertChannel,
+  AlertDispatchResult,
+  ApprovalPolicy,
   AssistantQueryRequest,
   AssistantQueryResponse,
   AuditLogEntry,
   AuthProfile,
   AuthSession,
+  BusinessType,
   ConsentPurposeKey,
   ConsentState,
   ConsentWriteResponse,
+  DailySummary,
   DraftOption,
   DraftType,
   Locale,
+  ManualClosePayload,
+  ManualCloseRecord,
+  McpResetResult,
+  McpSyncResult,
   Merchant,
   MerchantConsent,
   MerchantDashboard,
+  MerchantPolicy,
+  OrderApprovalRecord,
   OrderDetail,
   OrderExplanation,
+  OrderOpsState,
   OrderSummary,
+  SimulatedOrder,
   StoredConsentMap,
+  SubmitApprovalPayload,
   VpbankSuggestionData,
 } from '../domain/types.ts'
 
@@ -103,4 +117,79 @@ export interface AssistantService {
     request: AssistantQueryRequest,
     signal?: AbortSignal,
   ): Promise<AssistantQueryResponse>
+}
+
+export interface OperationsRepository {
+  isLiveMode(): boolean
+  getDailySummary(
+    merchantId: string,
+    opts?: {
+      refresh?: boolean
+      fallbackOrders?: OrderSummary[]
+      signal?: AbortSignal
+    },
+  ): Promise<DailySummary>
+  getPolicy(
+    merchantId: string,
+    businessType?: BusinessType,
+    signal?: AbortSignal,
+  ): Promise<MerchantPolicy>
+  updatePolicy(
+    merchantId: string,
+    approvalPolicy: ApprovalPolicy,
+    signal?: AbortSignal,
+  ): Promise<MerchantPolicy>
+  getOrderOpsState(
+    orderId: string,
+    fallback?: {
+      merchant_id: string
+      business_type: BusinessType
+      open_exposure_vnd: number
+      approval_level: 0 | 1 | 2
+      changes_books: boolean
+      root_cause_code: string
+    },
+    signal?: AbortSignal,
+  ): Promise<OrderOpsState>
+  submitApproval(
+    orderId: string,
+    payload: SubmitApprovalPayload,
+    fallback?: {
+      merchant_id: string
+      business_type: BusinessType
+      changes_books: boolean
+      approval_level: 0 | 1 | 2
+      root_cause_code: string
+    },
+    signal?: AbortSignal,
+  ): Promise<OrderApprovalRecord>
+  manualCloseOrder(
+    orderId: string,
+    payload: ManualClosePayload,
+    fallback?: {
+      merchant_id: string
+      root_cause_code: string
+      open_exposure_vnd: number
+      actor_label?: string
+    },
+    signal?: AbortSignal,
+  ): Promise<ManualCloseRecord>
+  runMcpSync(
+    merchantId: string,
+    payload?: { channel_code?: string; as_of_date?: string },
+    signal?: AbortSignal,
+  ): Promise<McpSyncResult>
+  resetMcpSync(
+    merchantId: string,
+    signal?: AbortSignal,
+  ): Promise<McpResetResult>
+  listSimulatedOrders(
+    merchantId: string,
+    signal?: AbortSignal,
+  ): Promise<SimulatedOrder[]>
+  dispatchAlert(
+    merchantId: string,
+    payload: { channel: AlertChannel; dedupe_key?: string; custom_note?: string },
+    signal?: AbortSignal,
+  ): Promise<AlertDispatchResult>
 }
