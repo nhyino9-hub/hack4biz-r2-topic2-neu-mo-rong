@@ -185,6 +185,12 @@ class AuthService:
         self._clock = clock or (lambda: int(time.time()))
         self._google_verifier = google_verifier
 
+    def get_public_config(self) -> dict[str, Any]:
+        return {
+            "google_client_id": self._google_client_id,
+            "demo_enabled": self._demo_enabled,
+        }
+
     def _sign(self, payload_b64: str) -> str:
         digest = hmac.new(
             self._secret,

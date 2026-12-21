@@ -1,5 +1,5 @@
 import { ApiError } from '../application/errors.ts'
-import type { AuthService } from '../application/ports.ts'
+import type { AuthPublicConfig, AuthService } from '../application/ports.ts'
 import { buildOfflineDemoSession } from '../domain/auth.ts'
 import type { AuthProfile, AuthSession } from '../domain/types.ts'
 import { apiUrl } from './apiUrl.ts'
@@ -9,6 +9,13 @@ function readApiBase(): string {
     import.meta as ImportMeta & { env?: Record<string, string | undefined> }
   ).env
   return (env?.VITE_API_URL ?? '').trim()
+}
+
+function readEnvGoogleClientId(): string {
+  const env = (
+    import.meta as ImportMeta & { env?: Record<string, string | undefined> }
+  ).env
+  return (env?.VITE_GOOGLE_CLIENT_ID ?? '').trim()
 }
 
 async function readErrorDetail(response: Response): Promise<string> {
@@ -37,6 +44,36 @@ export class HttpAuthService implements AuthService {
 
   isLiveMode(): boolean {
     return this.baseUrl.length > 0
+  }
+
+  async getAuthConfig(signal?: AbortSignal): Promise<AuthPublicConfig> {
+    const envClientId = readEnvGoogleClientId()
+    if (!this.baseUrl) {
+      return { google_client_id: envClientId, demo_enabled: true }
+    }
+    try {
+      const url = apiUrl('auth/config', this.baseUrl)
+      const response = await this.fetchImpl(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal,
+      })
+      if (!response.ok) {
+        return { google_client_id: envClientId, demo_enabled: true }
+      }
+      const parsed = (await response.json()) as Partial<AuthPublicConfig>
+      return {
+        google_client_id:
+          envClientId ||
+          (typeof parsed.google_client_id === 'string'
+            ? parsed.google_client_id.trim()
+            : ''),
+        demo_enabled:
+          typeof parsed.demo_enabled === 'boolean' ? parsed.demo_enabled : true,
+      }
+    } catch {
+      return { google_client_id: envClientId, demo_enabled: true }
+    }
   }
 
   async loginDemo(

@@ -25,6 +25,7 @@ import {
   computeCashflowHealth,
   type HealthLevel,
 } from '@/domain/cashflowHealth'
+import { formatIsoDateToVn } from '@/domain/approval'
 import { formatVnd } from '@/domain/rootCauses'
 import { AiBanner } from '@/components/AiBanner'
 import { MockNotice } from '@/components/MockNotice'
@@ -110,10 +111,12 @@ function formatLocalTime(date: Date): string {
 export function CashflowHealth({
   merchant,
   actorRole = 'merchant_owner',
+  asOfDate = '2026-12-02',
   onOpenConsent,
 }: {
   merchant: Merchant
   actorRole?: ActorRole
+  asOfDate?: string
   onOpenConsent?: () => void
 }) {
   const revenueRepo = useRevenueRepository()
@@ -709,10 +712,9 @@ export function CashflowHealth({
                   <h3 className="mt-0.5 text-base font-bold text-[#12231d]">
                     {merchant.trade_name} ({merchant.merchant_id})
                   </h3>
-                  {/* shortcut: evaluation date hard-coded for the mock, use the data cut-off from the API later */}
                   <p className="mt-0.5 text-xs text-[#6b7a74]">
-                    Kỳ báo cáo: Toàn bộ đến 02/12/2026 · Ngày đánh giá:
-                    12/12/2026 · Số đơn đánh giá:{' '}
+                    Kỳ báo cáo: Toàn bộ đến {formatIsoDateToVn(asOfDate)} · Ngày đánh giá:{' '}
+                    {formatIsoDateToVn(asOfDate)} · Số đơn đánh giá:{' '}
                     <span className="tabular-nums">
                       {intFormatter.format(totalOrders)}
                     </span>

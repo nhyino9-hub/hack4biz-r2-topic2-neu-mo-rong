@@ -58,6 +58,13 @@ def auth_google_login(
     return issued.to_response_dict()
 
 
+@router.get("/api/auth/config", response_model=schemas.AuthConfigResponse)
+def auth_config(
+    auth_service: AuthService = Depends(get_auth_service),
+) -> dict:
+    return auth_service.get_public_config()
+
+
 @router.get("/api/auth/me", response_model=schemas.SessionMeResponse)
 def auth_me(
     session: SessionClaims = Depends(get_required_session),
@@ -156,6 +163,7 @@ def merchant_audit_logs(
     session: SessionClaims | None = Depends(get_optional_session),
 ) -> list[dict]:
     if session is not None:
+        AuthService.require_order_level_access(session)
         AuthService.require_merchant_access(session, merchant_id)
     return service.list_audit_logs(merchant_id)
 
@@ -299,32 +307,31 @@ def merchant_daily_summary(
     ops: OperationsService = Depends(get_ops_service),
     service: MerchantQueryService = Depends(get_query_service),
     consent_writer: ConsentWriteRepository = Depends(get_consent_writer),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
-    if session is not None:
-        AuthService.require_merchant_access(session, merchant_id)
-        if session.actor_role == "rm_vpbank":
-            summary = consent_writer.get_purpose_consents(merchant_id)
-            if summary is not None:
-                vpbank_ok = (
-                    not summary.get("system_revoked")
-                    and bool((summary.get("purposes") or {}).get("vpbank_sharing"))
+    AuthService.require_merchant_access(session, merchant_id)
+    if session.actor_role == "rm_vpbank":
+        summary = consent_writer.get_purpose_consents(merchant_id)
+        if summary is not None:
+            vpbank_ok = (
+                not summary.get("system_revoked")
+                and bool((summary.get("purposes") or {}).get("vpbank_sharing"))
+            )
+        else:
+            consent_rec = service.get_consent(merchant_id)
+            purpose_text = str(consent_rec.get("purpose") or "").lower()
+            vpbank_ok = (
+                str(consent_rec.get("status") or "").upper() == "GRANTED"
+                and (
+                    "vpbank_sharing" in purpose_text
+                    or "vpbank" in purpose_text
+                    or "dòng tiền" in purpose_text
                 )
-            else:
-                consent_rec = service.get_consent(merchant_id)
-                purpose_text = str(consent_rec.get("purpose") or "").lower()
-                vpbank_ok = (
-                    str(consent_rec.get("status") or "").upper() == "GRANTED"
-                    and (
-                        "vpbank_sharing" in purpose_text
-                        or "vpbank" in purpose_text
-                        or "dòng tiền" in purpose_text
-                    )
-                )
-            if not vpbank_ok:
-                raise AiConsentDeniedError(
-                    "VPBank RM requires active vpbank_sharing consent to view merchant daily summary."
-                )
+            )
+        if not vpbank_ok:
+            raise AiConsentDeniedError(
+                "VPBank RM requires active vpbank_sharing consent to view merchant daily summary."
+            )
     return ops.get_daily_summary(merchant_id, session=session, force_refresh=refresh)
 
 
@@ -335,7 +342,7 @@ def merchant_daily_summary(
 def get_merchant_policy(
     merchant_id: str,
     ops: OperationsService = Depends(get_ops_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return ops.get_policy(merchant_id, session=session)
 
@@ -364,7 +371,7 @@ def update_merchant_policy(
 def get_order_approvals(
     order_id: str,
     ops: OperationsService = Depends(get_ops_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return ops.get_order_ops_state(order_id, session=session)
 
@@ -448,7 +455,7 @@ def mcp_reset_merchant(
 def list_merchant_simulated_orders(
     merchant_id: str,
     ops: OperationsService = Depends(get_ops_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> list[dict]:
     return ops.list_simulated_orders(merchant_id, session=session)
 

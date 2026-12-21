@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   BellRing,
@@ -60,20 +60,30 @@ export function DailySummaryCard({
     null,
   )
   const [alertError, setAlertError] = useState<string | null>(null)
+  const ordersRef = useRef<OrderSummary[]>(orders)
+  const onAsOfDateChangeRef = useRef(onAsOfDateChange)
+
+  useEffect(() => {
+    ordersRef.current = orders
+  }, [orders])
+
+  useEffect(() => {
+    onAsOfDateChangeRef.current = onAsOfDateChange
+  }, [onAsOfDateChange])
 
   useEffect(() => {
     const controller = new AbortController()
     opsRepo
       .getDailySummary(merchant.merchant_id, {
         refresh: refreshTick > 0,
-        fallbackOrders: orders,
+        fallbackOrders: ordersRef.current,
         signal: controller.signal,
       })
       .then((data) => {
         if (controller.signal.aborted) return
         setSummary(data)
         setError(null)
-        onAsOfDateChange?.(data.as_of_date)
+        onAsOfDateChangeRef.current?.(data.as_of_date)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
@@ -90,8 +100,7 @@ export function DailySummaryCard({
       })
 
     return () => controller.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opsRepo, merchant.merchant_id, orders, refreshTick])
+  }, [opsRepo, merchant.merchant_id, orders.length, refreshTick])
 
   const handleDispatchAlert = async (channel: AlertChannel) => {
     if (dispatchingChannel !== null) return

@@ -147,10 +147,13 @@ export function AuditConsent({
 
   useEffect(() => {
     const controller = new AbortController()
+    const skipAuditLogs = actorRole === 'rm_vpbank'
 
     Promise.allSettled([
       revenueRepo.getConsent(merchant.merchant_id, controller.signal),
-      revenueRepo.getAuditLogs(merchant.merchant_id, controller.signal),
+      skipAuditLogs
+        ? Promise.resolve<AuditLogEntry[]>([])
+        : revenueRepo.getAuditLogs(merchant.merchant_id, controller.signal),
     ])
       .then(([consentResult, logsResult]) => {
         if (controller.signal.aborted) return
@@ -221,7 +224,7 @@ export function AuditConsent({
       })
 
     return () => controller.abort()
-  }, [revenueRepo, consentStorage, merchant.merchant_id, retryCount])
+  }, [revenueRepo, consentStorage, merchant.merchant_id, actorRole, retryCount])
 
   const isApiConsentRevoked = consent?.status === 'REVOKED'
   const isRmReadOnly = actorRole === 'rm_vpbank'
@@ -741,7 +744,18 @@ export function AuditConsent({
               </CardHeader>
 
               <CardContent className="space-y-3">
-                {logsError && (
+                {isRmReadOnly && (
+                  <Alert className="border-surface-border bg-surface-subtle">
+                    <ShieldCheck className="size-4 text-brand" aria-hidden="true" />
+                    <AlertDescription className="text-xs text-ink-secondary">
+                      {locale === 'en'
+                        ? 'VPBank RM role operates in aggregate-only read mode; order-level audit entries are hidden for merchant data protection.'
+                        : 'Vai trò RM VPBank hoạt động ở chế độ chỉ xem tổng hợp; nhật ký kiểm toán cấp từng đơn hàng được ẩn để bảo vệ dữ liệu chi tiết của cửa hàng.'}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {logsError && !isRmReadOnly && (
                   <Alert
                     variant="destructive"
                     className="border-destructive/40 bg-destructive/5"
@@ -767,13 +781,13 @@ export function AuditConsent({
                   </p>
                 )}
 
-                {!logsNotFound && !logsError && totalAuditCount === 0 && (
+                {!isRmReadOnly && !logsNotFound && !logsError && totalAuditCount === 0 && (
                   <p className="text-sm text-muted-foreground">
                     Chưa có bản ghi nhật ký kiểm toán nào cho cửa hàng này.
                   </p>
                 )}
 
-                {totalAuditCount > 0 && (
+                {!isRmReadOnly && totalAuditCount > 0 && (
                   <ol className="flex flex-col gap-3 border-l-2 border-border pl-4">
                     {localAuditLogs.map((entry) => (
                       <li

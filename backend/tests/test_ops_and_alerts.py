@@ -748,6 +748,64 @@ class Package3OpsAndAlertsTests(unittest.TestCase):
         self.assertEqual(fresh_s1.status_code, 200)
         self.assertEqual(fresh_s1.json()["status"], "PENDING_APPROVAL")
 
+    def test_approved_order_blocks_manual_close_exits_daily_summary_and_masks_email_in_audit(self) -> None:
+        # Unauthenticated Package 3 read endpoints fail closed with 401
+        for path in (
+            "/api/merchants/MCH-SME/daily-summary",
+            "/api/merchants/MCH-SME/policy",
+            "/api/orders/ORD-SME-L2/approvals",
+            "/api/merchants/MCH-SME/simulated-orders",
+        ):
+            with self.subTest(unauth_path=path):
+                self.assertEqual(self.client.get(path).status_code, 401)
+
+        sme_owner_hdr = self._login("sme_owner", ["MCH-SME"], "Giám đốc An")
+        before = self.client.get("/api/merchants/MCH-SME/daily-summary", headers=sme_owner_hdr).json()
+        self.assertEqual(before["overdue_discrepancy_count"], 1)
+        self.assertEqual(len(before["top_actions"]), 1)
+
+        # Approve ORD-SME-L2 with email PII in approver/note
+        ok = self.client.post(
+            "/api/orders/ORD-SME-L2/approvals",
+            headers=sme_owner_hdr,
+            json={
+                "approver_1": "ketoan@saoviet.vn",
+                "approver_2": "giamdoc@saoviet.vn",
+                "expected_exposure_vnd": 1800000,
+                "note": "Liên hệ boss@saoviet.vn nếu cần thêm chứng từ",
+            },
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["status"], "APPROVED")
+
+        # Manual close on an already APPROVED order must be rejected -> 409
+        mc_after_approved = self.client.post(
+            "/api/orders/ORD-SME-L2/manual-close",
+            headers=sme_owner_hdr,
+            json={
+                "reason": "Thử đóng thủ công sau khi đã duyệt chính thức",
+                "confirmed_step2": True,
+            },
+        )
+        self.assertEqual(mc_after_approved.status_code, 409)
+
+        # APPROVED order must no longer count as open overdue/discrepancy in daily summary,
+        # while match_rate remains completely unchanged
+        after = self.client.get("/api/merchants/MCH-SME/daily-summary", headers=sme_owner_hdr).json()
+        self.assertEqual(after["overdue_discrepancy_count"], 0)
+        self.assertEqual(after["overdue_discrepancy_vnd"], 0)
+        self.assertEqual(after["top_actions"], [])
+        self.assertEqual(after["match_rate"], before["match_rate"])
+
+        # Audit logs must mask all email addresses via mask_text()
+        audits = self.client.get("/api/merchants/MCH-SME/audit-logs", headers=sme_owner_hdr).json()
+        order_audits = [a for a in audits if a["order_id"] == "ORD-SME-L2"]
+        self.assertTrue(order_audits)
+        for entry in order_audits:
+            self.assertNotIn("ketoan@saoviet.vn", entry["actor"])
+            self.assertNotIn("giamdoc@saoviet.vn", entry["actor"])
+            self.assertNotIn("boss@saoviet.vn", entry["action"])
+
 
 if __name__ == "__main__":
     unittest.main()

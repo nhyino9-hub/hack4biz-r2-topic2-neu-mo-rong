@@ -182,4 +182,29 @@ describe('HttpAssistantService', () => {
     assert.match(orderRes.disclaimer, /advisory only/i)
     assert.equal(orderRes.ui_actions[0]?.label, 'Open order detail ORD-00373')
   })
+
+  it('preserves dynamic page_context.as_of_date across offline assistant responses', async () => {
+    const svc = new HttpAssistantService('')
+    const res = await svc.query({
+      ...SAMPLE_REQ,
+      page_context: {
+        ...SAMPLE_REQ.page_context,
+        as_of_date: '2026-12-05',
+      },
+    })
+    assert.equal(res.data_version.as_of_date, '2026-12-05')
+    assert.equal(res.investigation_report?.as_of_date, '2026-12-05')
+
+    const anomalyRes = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      question: 'Có bao nhiêu giao dịch bất thường?',
+      page_context: {
+        screen_id: 'SC-1',
+        merchant_id: 'MCH-011',
+        as_of_date: '2026-12-07',
+      },
+    })
+    assert.equal(anomalyRes.data_version.as_of_date, '2026-12-07')
+  })
 })

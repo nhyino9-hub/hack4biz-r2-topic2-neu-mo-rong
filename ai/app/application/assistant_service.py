@@ -287,10 +287,15 @@ def _has_period_attempt(query: AssistantQueryContext) -> bool:
     ):
         return True
     q = query.question
+    q_lower = q.lower()
     return (
         len(_ISO_DATE_RE.findall(q)) >= 2
         or len(_VN_DATE_RE.findall(q)) >= 2
         or bool(_MONTH_RE.search(q))
+        or any(
+            re.search(rf"\b{month_name}\b", q_lower)
+            for month_name in _EN_MONTH_NAMES
+        )
     )
 
 

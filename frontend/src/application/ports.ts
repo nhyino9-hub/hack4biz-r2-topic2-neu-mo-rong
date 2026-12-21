@@ -90,8 +90,14 @@ export interface ConsentWriter {
   ): Promise<ConsentWriteResponse>
 }
 
+export interface AuthPublicConfig {
+  readonly google_client_id: string
+  readonly demo_enabled: boolean
+}
+
 export interface AuthService {
   isLiveMode(): boolean
+  getAuthConfig?(signal?: AbortSignal): Promise<AuthPublicConfig>
   loginDemo(profile: AuthProfile, signal?: AbortSignal): Promise<AuthSession>
   loginGoogle(
     idToken: string,

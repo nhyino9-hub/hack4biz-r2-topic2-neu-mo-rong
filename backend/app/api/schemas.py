@@ -167,6 +167,11 @@ class ConsentWriteResponse(BaseModel):
     purposes: dict[str, bool]
 
 
+class AuthConfigResponse(BaseModel):
+    google_client_id: str
+    demo_enabled: bool
+
+
 # --- Package 3 Operations Schemas ---
 
 ApprovalPolicy = Literal["DUAL_CONTROL", "SOLE_OWNER_2STEP"]

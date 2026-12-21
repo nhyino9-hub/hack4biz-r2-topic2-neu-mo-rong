@@ -39,6 +39,7 @@ function buildOfflineAssistantResponse(
   const disclaimer = isEn ? ADVISORY_DISCLAIMER_EN : ADVISORY_DISCLAIMER
   const q = request.question.toLowerCase()
   const merchantId = request.page_context.merchant_id
+  const asOfDate = request.page_context.as_of_date?.trim() || '2026-12-02'
   const explicitOrderInQuestion =
     request.target_context?.order_id ??
     request.question.match(/\bORD-\d{5}\b/i)?.[0]?.toUpperCase() ??
@@ -58,7 +59,7 @@ function buildOfflineAssistantResponse(
         filters_used: { actor_role: 'rm_vpbank', screen_id: 'SC-7' },
         evidence_refs: [],
         ui_actions: [],
-        data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+        data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
         investigation_id: null,
         investigation_report: null,
         progress_events: [],
@@ -94,7 +95,7 @@ function buildOfflineAssistantResponse(
           requires_confirm: false,
         },
       ],
-      data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+      data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
       investigation_id: null,
       investigation_report: null,
       progress_events: [],
@@ -149,13 +150,13 @@ function buildOfflineAssistantResponse(
           requires_confirm: false,
         },
       ],
-      data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+      data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
       investigation_id: 'inv-offline-demo',
       investigation_report: {
         investigation_id: 'inv-offline-demo',
         snapshot_id: 'snap-offline-demo',
         rule_version: 'b1-v1',
-        as_of_date: '2026-12-02',
+        as_of_date: asOfDate,
         order_id: targetOrder,
         status: 'needs_review',
         consensus_ratio: '2/2',
@@ -272,7 +273,7 @@ function buildOfflineAssistantResponse(
           requires_confirm: false,
         },
       ],
-      data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+      data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
       investigation_id: null,
       investigation_report: null,
       progress_events: [],
@@ -318,7 +319,7 @@ function buildOfflineAssistantResponse(
           requires_confirm: false,
         },
       ],
-      data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+      data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
       investigation_id: null,
       investigation_report: null,
       progress_events: [],
@@ -358,7 +359,7 @@ function buildOfflineAssistantResponse(
           requires_confirm: false,
         },
       ],
-      data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+      data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
       investigation_id: null,
       investigation_report: null,
       progress_events: [],
@@ -401,7 +402,7 @@ function buildOfflineAssistantResponse(
         requires_confirm: false,
       },
     ],
-    data_version: { as_of_date: '2026-12-02', rule_version: 'b1-v1' },
+    data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
     investigation_id: null,
     investigation_report: null,
     progress_events: [],

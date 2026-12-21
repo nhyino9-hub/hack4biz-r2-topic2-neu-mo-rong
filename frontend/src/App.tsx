@@ -1135,6 +1135,7 @@ function App() {
                     key={selectedMerchant.merchant_id}
                     merchant={selectedMerchant}
                     actorRole={actorRole}
+                    asOfDate={asOfDate}
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
@@ -1144,6 +1145,7 @@ function App() {
                       key={`${selectedMerchant.merchant_id}-report`}
                       merchant={selectedMerchant}
                       actorRole={actorRole}
+                      asOfDate={asOfDate}
                       onOpenConsent={() => handleNavigate('documents')}
                     />
                     <div className="print:hidden">

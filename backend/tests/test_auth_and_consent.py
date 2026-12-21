@@ -409,9 +409,13 @@ class AuthAndConsentApiTests(unittest.TestCase):
             403,
         )
 
-        # RM blocked from order-level endpoints (SC-2 / SC-3 / investigations) & consent writes -> 403
+        # RM blocked from order-level endpoints (SC-2 / SC-3 / audit-logs / investigations) & consent writes -> 403
         self.assertEqual(
             self.client.get("/api/merchants/MCH-011/orders", headers=headers).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get("/api/merchants/MCH-011/audit-logs", headers=headers).status_code,
             403,
         )
         self.assertEqual(
@@ -616,6 +620,75 @@ class AuthAndConsentApiTests(unittest.TestCase):
         get_res2 = self.client.get("/api/merchants/MCH-018/consent", headers=owner_headers).json()
         self.assertEqual(get_res2["status"], "GRANTED")
         self.assertEqual(get_res2["purpose"], "data_processing")
+
+    def test_auth_config_and_google_tokeninfo_verifier(self) -> None:
+        import httpx
+        from app.infrastructure.google_verifier import GoogleTokenInfoVerifier
+
+        # Public auth config exposes client id & demo toggle without secrets
+        cfg_res = self.client.get("/api/auth/config")
+        self.assertEqual(cfg_res.status_code, 200)
+        self.assertEqual(
+            cfg_res.json(),
+            {
+                "google_client_id": "google-test-client.apps.googleusercontent.com",
+                "demo_enabled": True,
+            },
+        )
+
+        now = 1_760_000_000
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            token = request.url.params.get("id_token", "")
+            if token == "a.b.good":
+                return httpx.Response(
+                    200,
+                    json={
+                        "sub": "1122334455",
+                        "aud": "google-test-client.apps.googleusercontent.com",
+                        "iss": "https://accounts.google.com",
+                        "exp": str(now + 3600),
+                        "name": "Huy Mai",
+                        "email": "huy@gmail.com",
+                    },
+                )
+            if token == "a.b.wrongaud":
+                return httpx.Response(
+                    200,
+                    json={
+                        "sub": "1122334455",
+                        "aud": "other.apps.googleusercontent.com",
+                        "iss": "https://accounts.google.com",
+                        "exp": str(now + 3600),
+                    },
+                )
+            if token == "a.b.expired":
+                return httpx.Response(
+                    200,
+                    json={
+                        "sub": "1122334455",
+                        "aud": "google-test-client.apps.googleusercontent.com",
+                        "iss": "https://accounts.google.com",
+                        "exp": str(now - 10),
+                    },
+                )
+            return httpx.Response(400, json={"error_description": "Invalid Value"})
+
+        with httpx.Client(transport=httpx.MockTransport(_handler)) as mock_http:
+            verifier = GoogleTokenInfoVerifier(
+                expected_client_id="google-test-client.apps.googleusercontent.com",
+                client=mock_http,
+                clock=lambda: now,
+            )
+            claims = verifier("a.b.good")
+            self.assertEqual(claims["sub"], "1122334455")
+            self.assertEqual(claims["name"], "Huy Mai")
+            self.assertNotIn("email", claims)
+
+            for bad_tok in ("a.b.wrongaud", "a.b.expired", "a.b.rejected", "not-a-jwt"):
+                with self.subTest(bad_tok=bad_tok):
+                    with self.assertRaises(AuthenticationError):
+                        verifier(bad_tok)
 
 
 if __name__ == "__main__":

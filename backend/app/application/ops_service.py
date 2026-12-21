@@ -462,6 +462,11 @@ class OperationsService:
         if snap["closure"] is not None:
             raise ConflictError("Đơn hàng đã được đóng thủ công trước đó.")
 
+        if str(snap.get("approval_status") or "").upper() == "APPROVED":
+            raise ConflictError(
+                "Đơn hàng đã được phê duyệt (APPROVED); không thể đóng thủ công đè lên trạng thái đã duyệt."
+            )
+
         exposure_vnd = int(snap["open_exposure_vnd"])
         if abs(exposure_vnd) > MAKER_CHECKER_THRESHOLD_VND and not confirmed_step2:
             raise ConflictError(
@@ -558,6 +563,9 @@ class OperationsService:
 
             if oid in closed_ids:
                 manually_closed_count += 1
+                continue
+
+            if str(row.get("approval_status") or "").upper() == "APPROVED":
                 continue
 
             if is_exc:

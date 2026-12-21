@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Building2,
   Calculator,
@@ -61,6 +61,39 @@ const PROFILE_OPTIONS: readonly ProfileOption[] = [
   },
 ]
 
+interface GoogleCredentialResponse {
+  credential?: string
+}
+
+interface GoogleIdentityAccountsId {
+  initialize: (config: {
+    client_id: string
+    callback: (response: GoogleCredentialResponse) => void
+  }) => void
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: 'outline' | 'filled_blue' | 'filled_black'
+      size?: 'large' | 'medium' | 'small'
+      shape?: 'rectangular' | 'pill' | 'circle' | 'square'
+      text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin'
+      locale?: string
+      width?: number
+    },
+  ) => void
+}
+
+interface GoogleWindow extends Window {
+  google?: {
+    accounts?: {
+      id?: GoogleIdentityAccountsId
+    }
+  }
+}
+
+const GIS_SCRIPT_ID = 'dosana-google-gsi-script'
+const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client'
+
 export interface LoginGateProps {
   locale: Locale
   onLocaleChange: (locale: Locale) => void
@@ -75,9 +108,135 @@ export function LoginGate({
   const authService = useAuthService()
   const [selectedProfile, setSelectedProfile] =
     useState<AuthProfile>('merchant_owner')
+  const [googleClientId, setGoogleClientId] = useState<string>('')
+  const [demoEnabled, setDemoEnabled] = useState<boolean>(true)
+  const [gisReady, setGisReady] = useState<boolean>(false)
+  const [gisFailed, setGisFailed] = useState<boolean>(false)
   const [googleToken, setGoogleToken] = useState<string>('')
   const [busyMode, setBusyMode] = useState<'demo' | 'google' | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const googleBtnRef = useRef<HTMLDivElement | null>(null)
+  const selectedProfileRef = useRef<AuthProfile>(selectedProfile)
+  const onAuthenticatedRef = useRef(onAuthenticated)
+  const localeRef = useRef<Locale>(locale)
+
+  useEffect(() => {
+    selectedProfileRef.current = selectedProfile
+  }, [selectedProfile])
+
+  useEffect(() => {
+    onAuthenticatedRef.current = onAuthenticated
+  }, [onAuthenticated])
+
+  useEffect(() => {
+    localeRef.current = locale
+  }, [locale])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const loadConfig = authService.getAuthConfig?.(controller.signal)
+    if (!loadConfig) return () => controller.abort()
+
+    loadConfig
+      .then((cfg) => {
+        if (controller.signal.aborted) return
+        setGoogleClientId(cfg.google_client_id.trim())
+        setDemoEnabled(cfg.demo_enabled)
+      })
+      .catch(() => {
+        // Keep safe defaults on config fetch failure
+      })
+    return () => controller.abort()
+  }, [authService])
+
+  useEffect(() => {
+    if (!googleClientId) return
+    const win = window as GoogleWindow
+    let cancelled = false
+
+    const renderGoogleButton = () => {
+      if (cancelled) return
+      const gsi = win.google?.accounts?.id
+      const container = googleBtnRef.current
+      if (!gsi || !container) return
+
+      gsi.initialize({
+        client_id: googleClientId,
+        callback: (response: GoogleCredentialResponse) => {
+          const credential = response.credential?.trim()
+          if (!credential) {
+            setError(t(localeRef.current, 'login.errGoogleFailed'))
+            return
+          }
+          setBusyMode('google')
+          setError(null)
+          authService
+            .loginGoogle(credential, selectedProfileRef.current)
+            .then((session) => {
+              onAuthenticatedRef.current(session)
+            })
+            .catch((err: unknown) => {
+              setError(
+                err instanceof Error
+                  ? err.message
+                  : t(localeRef.current, 'login.errGoogleFailed'),
+              )
+            })
+            .finally(() => {
+              setBusyMode(null)
+            })
+        },
+      })
+
+      container.innerHTML = ''
+      gsi.renderButton(container, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        locale: locale === 'en' ? 'en' : 'vi',
+        width: 280,
+      })
+      setGisReady(true)
+      setGisFailed(false)
+    }
+
+    if (win.google?.accounts?.id) {
+      const timer = window.setTimeout(renderGoogleButton, 0)
+      return () => {
+        cancelled = true
+        window.clearTimeout(timer)
+      }
+    }
+
+    let script = document.getElementById(
+      GIS_SCRIPT_ID,
+    ) as HTMLScriptElement | null
+    const onLoad = () => renderGoogleButton()
+    const onError = () => {
+      if (!cancelled) {
+        setGisFailed(true)
+      }
+    }
+
+    if (!script) {
+      script = document.createElement('script')
+      script.id = GIS_SCRIPT_ID
+      script.src = GIS_SCRIPT_SRC
+      script.async = true
+      script.defer = true
+      document.head.appendChild(script)
+    }
+    script.addEventListener('load', onLoad)
+    script.addEventListener('error', onError)
+
+    return () => {
+      cancelled = true
+      script?.removeEventListener('load', onLoad)
+      script?.removeEventListener('error', onError)
+    }
+  }, [authService, googleClientId, locale])
 
   const handleDemoLogin = async () => {
     setBusyMode('demo')
@@ -283,44 +442,89 @@ export function LoginGate({
               </span>
             </div>
 
-            {/* Google ID Token Section */}
-            <form
-              onSubmit={(e) => void handleGoogleLogin(e)}
-              className="space-y-2.5 border-t border-surface-border-subtle pt-4"
-            >
-              <Label
-                htmlFor="google-id-token-input"
-                className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary"
-              >
-                <KeyRound className="size-3.5 text-brand" aria-hidden="true" />
-                <span>{t(locale, 'login.googleDivider')}</span>
-              </Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  id="google-id-token-input"
-                  type="password"
-                  value={googleToken}
-                  onChange={(e) => setGoogleToken(e.target.value)}
-                  placeholder={t(locale, 'login.googlePlaceholder')}
-                  disabled={busyMode !== null}
-                  className="h-9 flex-1 rounded-lg border-surface-border bg-surface-subtle font-mono text-xs"
-                />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  disabled={busyMode !== null}
-                  className="h-9 shrink-0 rounded-lg border-surface-border text-xs font-semibold text-ink hover:bg-surface-hover"
-                >
-                  {busyMode === 'google' ? (
-                    <LoaderCircle
-                      className="size-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span>{t(locale, 'login.googleBtn')}</span>
-                </Button>
+            {/* Google Sign-In (Google Identity Services Popup + Optional Advanced Fallback) */}
+            <div className="space-y-3 border-t border-surface-border-subtle pt-4">
+              <div className="space-y-1">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                  <KeyRound className="size-3.5 text-brand" aria-hidden="true" />
+                  <span>{t(locale, 'login.googleDivider')}</span>
+                </p>
+                <p className="text-[11.5px] text-ink-muted">
+                  {t(locale, 'login.googleRoleHint')}
+                </p>
               </div>
-            </form>
+
+              {googleClientId ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <div
+                    ref={googleBtnRef}
+                    className="min-h-[42px]"
+                    aria-label={t(locale, 'login.googleBtn')}
+                  />
+                  {!gisReady && !gisFailed && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                      <LoaderCircle
+                        className="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>{t(locale, 'login.googleLoadingSdk')}</span>
+                    </span>
+                  )}
+                  {busyMode === 'google' && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand">
+                      <LoaderCircle
+                        className="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>{t(locale, 'login.demoBusy')}</span>
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="rounded-lg border border-surface-border-subtle bg-surface-subtle px-3 py-2 text-xs text-ink-muted">
+                  {t(locale, 'login.googleNotConfigured')}
+                </p>
+              )}
+
+              {demoEnabled && (
+                <details className="rounded-lg border border-surface-border-subtle bg-surface-subtle/60 px-3 py-2">
+                  <summary className="cursor-pointer text-[11.5px] font-medium text-ink-muted hover:text-ink">
+                    {t(locale, 'login.googleManualToggle')}
+                  </summary>
+                  <form
+                    onSubmit={(e) => void handleGoogleLogin(e)}
+                    className="mt-2.5 flex flex-col gap-2 sm:flex-row"
+                  >
+                    <Label htmlFor="google-id-token-input" className="sr-only">
+                      {t(locale, 'login.googleBtn')}
+                    </Label>
+                    <Input
+                      id="google-id-token-input"
+                      type="password"
+                      value={googleToken}
+                      onChange={(e) => setGoogleToken(e.target.value)}
+                      placeholder={t(locale, 'login.googlePlaceholder')}
+                      disabled={busyMode !== null}
+                      className="h-9 flex-1 rounded-lg border-surface-border bg-card font-mono text-xs"
+                    />
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      disabled={busyMode !== null}
+                      className="h-9 shrink-0 rounded-lg border-surface-border text-xs font-semibold text-ink hover:bg-surface-hover"
+                    >
+                      {busyMode === 'google' ? (
+                        <LoaderCircle
+                          className="size-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span>{t(locale, 'login.googleBtn')}</span>
+                    </Button>
+                  </form>
+                </details>
+              )}
+            </div>
 
             {/* Advisory-Only Footer */}
             <div className="flex items-start gap-2 rounded-xl border border-surface-border-subtle bg-surface-tint px-3.5 py-2.5 text-xs text-ink-secondary">

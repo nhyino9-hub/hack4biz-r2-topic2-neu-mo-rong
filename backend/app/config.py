@@ -126,12 +126,14 @@ class Config:
     auth_secret: str = _DEFAULT_EPHEMERAL_AUTH_SECRET
     auth_demo_enabled: bool = True
     google_client_id: str = ""
+    google_verify_online: bool = False
     zalo_webhook_url: str = ""
     email_webhook_url: str = ""
     alert_webhook_timeout_seconds: float = DEFAULT_ALERT_WEBHOOK_TIMEOUT_SECONDS
 
     @classmethod
     def from_env(cls) -> "Config":
+        google_client_id = _env_or_dotenv("GOOGLE_CLIENT_ID", "")
         return cls(
             dataset_dir=_env_path("B1_DATASET_DIR", DEFAULT_DATASET_DIR),
             output_db=_env_path("B1_OUTPUT_DB", DEFAULT_OUTPUT_DB),
@@ -146,7 +148,10 @@ class Config:
                 "AUTH_SESSION_SECRET", _DEFAULT_EPHEMERAL_AUTH_SECRET
             ),
             auth_demo_enabled=_env_bool("AUTH_DEMO_ENABLED", True),
-            google_client_id=_env_or_dotenv("GOOGLE_CLIENT_ID", ""),
+            google_client_id=google_client_id,
+            google_verify_online=_env_bool(
+                "GOOGLE_VERIFY_ONLINE", bool(google_client_id)
+            ),
             zalo_webhook_url=_env_or_dotenv("ZALO_WEBHOOK_URL", ""),
             email_webhook_url=_env_or_dotenv("EMAIL_WEBHOOK_URL", ""),
             alert_webhook_timeout_seconds=_env_float(

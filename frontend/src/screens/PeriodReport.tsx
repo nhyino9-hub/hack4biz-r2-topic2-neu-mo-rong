@@ -20,6 +20,7 @@ import type {
   MerchantDashboard,
   OrderSummary,
 } from '@/domain/types'
+import { formatIsoDateToVn } from '@/domain/approval'
 import { summarizePeriodOpenIssues } from '@/domain/periodReport'
 import { formatVnd } from '@/domain/rootCauses'
 import { AiBanner } from '@/components/AiBanner'
@@ -58,36 +59,40 @@ const percentFormatter = new Intl.NumberFormat('vi-VN', {
 
 type PeriodKey = '2026-09' | '2026-10' | '2026-11' | 'all'
 
-const PERIOD_OPTIONS: readonly {
+function buildPeriodOptions(asOfDate: string): readonly {
   value: PeriodKey
   label: string
   disabled?: boolean
-}[] = [
-  { value: 'all', label: 'Toàn bộ đến 02/12/2026' },
-  {
-    value: '2026-09',
-    label: 'Tháng 9/2026 — Chờ Backend có số liệu theo kỳ',
-    disabled: true,
-  },
-  {
-    value: '2026-10',
-    label: 'Tháng 10/2026 — Chờ Backend có số liệu theo kỳ',
-    disabled: true,
-  },
-  {
-    value: '2026-11',
-    label: 'Tháng 11/2026 — Chờ Backend có số liệu theo kỳ',
-    disabled: true,
-  },
-]
+}[] {
+  return [
+    { value: 'all', label: `Toàn bộ đến ${formatIsoDateToVn(asOfDate)}` },
+    {
+      value: '2026-09',
+      label: 'Tháng 9/2026 — Chờ Backend có số liệu theo kỳ',
+      disabled: true,
+    },
+    {
+      value: '2026-10',
+      label: 'Tháng 10/2026 — Chờ Backend có số liệu theo kỳ',
+      disabled: true,
+    },
+    {
+      value: '2026-11',
+      label: 'Tháng 11/2026 — Chờ Backend có số liệu theo kỳ',
+      disabled: true,
+    },
+  ]
+}
 
 export function PeriodReport({
   merchant,
   actorRole = 'merchant_owner',
+  asOfDate = '2026-12-02',
   onOpenConsent,
 }: {
   merchant: Merchant
   actorRole?: ActorRole
+  asOfDate?: string
   onOpenConsent?: () => void
 }) {
   const revenueRepo = useRevenueRepository()
@@ -205,9 +210,10 @@ export function PeriodReport({
     )
   }, [consentStorage, merchant.merchant_id])
 
+  const periodOptions = buildPeriodOptions(asOfDate)
   const periodLabel =
-    PERIOD_OPTIONS.find((opt) => opt.value === period)?.label ??
-    'Toàn bộ đến 02/12/2026'
+    periodOptions.find((opt) => opt.value === period)?.label ??
+    `Toàn bộ đến ${formatIsoDateToVn(asOfDate)}`
 
   const channels = dashboard?.channels ?? []
   const totalRevenueVnd = channels.reduce((sum, ch) => sum + ch.gross_vnd, 0)
@@ -338,7 +344,7 @@ export function PeriodReport({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
-                {PERIOD_OPTIONS.map((opt) => (
+                {periodOptions.map((opt) => (
                   <SelectItem
                     key={opt.value}
                     value={opt.value}

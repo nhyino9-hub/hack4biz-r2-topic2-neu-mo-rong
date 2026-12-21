@@ -27,6 +27,7 @@ from app.application.ports import (
 from app.application.query_service import MerchantQueryService
 from app.config import Config
 from app.infrastructure.ai_client import HttpAiClientAdapter
+from app.infrastructure.google_verifier import GoogleTokenInfoVerifier
 from app.infrastructure.notifier import HttpNotificationAdapter
 from app.ingest.loader import DatasetLoader
 from app.persistence.consent_store import SqliteConsentStore
@@ -79,11 +80,17 @@ class AppContainer:
     def get_auth_service(self) -> AuthService:
         if self.auth_service is not None:
             return self.auth_service
+        verifier = (
+            GoogleTokenInfoVerifier(expected_client_id=self.config.google_client_id)
+            if (self.config.google_client_id and self.config.google_verify_online)
+            else None
+        )
         return AuthService(
             secret=self.config.auth_secret,
             demo_enabled=self.config.auth_demo_enabled,
             google_client_id=self.config.google_client_id,
             repository=self.get_read_repository(),
+            google_verifier=verifier,
         )
 
     def get_query_service(self) -> MerchantQueryService:
