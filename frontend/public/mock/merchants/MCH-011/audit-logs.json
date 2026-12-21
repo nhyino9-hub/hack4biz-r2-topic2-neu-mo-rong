@@ -1,0 +1,37 @@
+[
+  {
+    "at": "2026-09-17T10:15:00+07:00",
+    "actor": "Phạm Thị D (mock)",
+    "action": "Lập đề xuất hoàn lần thu trùng TXN-000363 và ghi nhận TK 3387 (cấp 2)",
+    "order_id": "ORD-00373",
+    "source_record_ids": [
+      "ORD-00373",
+      "PAY-000368",
+      "PAY-000369",
+      "STL-00203",
+      "BNK-000512",
+      "JNL-00373"
+    ]
+  },
+  {
+    "at": "2026-10-02T15:00:00+07:00",
+    "actor": "Hoàng Văn E (mock)",
+    "action": "Ghi nhận chênh lệch tỷ lệ hoa hồng sàn SHOPEE và tạo yêu cầu kiểm tra",
+    "order_id": "ORD-00504",
+    "source_record_ids": [
+      "OMS-20260929-00504",
+      "STL-SHOPEE-20261001-11"
+    ]
+  },
+  {
+    "at": "2026-10-16T09:45:00+07:00",
+    "actor": "Vũ Thị F (mock)",
+    "action": "Phê duyệt cấp 2 (Maker–Checker) yêu cầu truy thu thiếu hụt COD",
+    "order_id": "ORD-00618",
+    "source_record_ids": [
+      "OMS-20261012-00618",
+      "COD-20261014-6180",
+      "BNK-20261015-4410"
+    ]
+  }
+]

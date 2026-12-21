@@ -1,0 +1,94 @@
+[
+  {
+    "doc_id": "VPB-2026-08-QR",
+    "shelf": "vpbank_official",
+    "source_name": "VPBank — Biểu phí dịch vụ chấp nhận thanh toán (hiệu lực 01/08/2026, chưa VAT)",
+    "effective_date": "2026-08-01",
+    "content": "MerchantQR VPBank: VietQR Pay mức phí niêm yết 0,3%; VietQR Global 0,6%; QR thẻ quốc tế 0,6%–2,2% (phát hành trong nước) hoặc 1,5%–3,8% (phát hành nước ngoài), chưa VAT. Không phát sinh phí thuê máy POS cố định. Phù hợp giao dịch QR động gắn mã đơn tại quầy hoặc website để tự đối soát.",
+    "unpublished_notes": [
+      "Biểu phí chính thức 01/08/2026 chưa công bố thời gian tiền về tài khoản (SLA).",
+      "Phí niêm yết chưa bao gồm VAT."
+    ],
+    "scope_constraints": [
+      "Không thay thế trực tiếp luồng thu hộ COD hoặc quyết toán của sàn TMĐT.",
+      "Chỉ nêu mức phí niêm yết chính thức; không nêu ưu đãi đã hết hạn."
+    ],
+    "metadata": {
+      "service_name": "MerchantQR",
+      "channels": ["POS", "WEB", "TRANSFER", "QR"],
+      "fee_text": "VietQR Pay 0,3%; VietQR Global 0,6%; QR thẻ quốc tế 0,6%–2,2% (trong nước) / 1,5%–3,8% (nước ngoài) — chưa VAT; không có phí thuê thiết bị POS.",
+      "settlement_time_text": "Cần VPBank xác nhận [GIẢ ĐỊNH — biểu phí 01/08/2026 không nêu SLA]",
+      "source_text": "Biểu phí dịch vụ chấp nhận thanh toán VPBank, hiệu lực 01/08/2026 (chưa VAT).",
+      "allowed_vnd_amounts": [0],
+      "waiver_thresholds": []
+    }
+  },
+  {
+    "doc_id": "VPB-2026-08-ECOMPAY",
+    "shelf": "vpbank_official",
+    "source_name": "VPBank — Biểu phí dịch vụ chấp nhận thanh toán (hiệu lực 01/08/2026, chưa VAT)",
+    "effective_date": "2026-08-01",
+    "content": "EcomPay VPBank (thanh toán trực tuyến website): Thẻ nội địa 0,7% + 1.500 ₫/GD; thẻ quốc tế 1,4%–2,2% (trong nước) hoặc 3,5%–3,8% (nước ngoài) cộng phí xử lý cổng quốc tế 2.500 ₫/GD (MPGS) hoặc 3.000 ₫/GD (CYBS) và phí duy trì cổng quốc tế 700.000 ₫/MID/tháng (chưa VAT).",
+    "unpublished_notes": [
+      "Biểu phí chính thức 01/08/2026 chưa công bố SLA quyết toán cho EcomPay.",
+      "Phí ví điện tử và cấu hình QR qua EcomPay cần xác nhận trực tiếp từ VPBank."
+    ],
+    "scope_constraints": [
+      "Áp dụng cho doanh thu thanh toán trực tuyến trên website của cửa hàng.",
+      "Luồng sàn TMĐT (Shopee/TikTok) và COD chỉ hỗ trợ gói bằng chứng."
+    ],
+    "metadata": {
+      "service_name": "EcomPay",
+      "channels": ["WEB", "ECOM", "CARD"],
+      "fee_text": "Thẻ nội địa 0,7% + 1.500 ₫/GD; thẻ quốc tế 1,4%–2,2% (trong nước) / 3,5%–3,8% (nước ngoài) + 2.500 ₫/GD (MPGS) hoặc 3.000 ₫/GD (CYBS); phí duy trì cổng quốc tế 700.000 ₫/MID/tháng (chưa VAT).",
+      "settlement_time_text": "Cần VPBank xác nhận [GIẢ ĐỊNH — biểu phí 01/08/2026 không nêu SLA]",
+      "source_text": "Biểu phí dịch vụ chấp nhận thanh toán VPBank, hiệu lực 01/08/2026 (chưa VAT).",
+      "allowed_vnd_amounts": [1500, 2500, 3000, 700000],
+      "waiver_thresholds": []
+    }
+  },
+  {
+    "doc_id": "VPB-2026-08-POS",
+    "shelf": "vpbank_official",
+    "source_name": "VPBank — Biểu phí dịch vụ chấp nhận thanh toán (hiệu lực 01/08/2026, chưa VAT)",
+    "effective_date": "2026-08-01",
+    "content": "POS / SmartPOS VPBank (chấp nhận thẻ tại quầy): Thẻ ghi nợ nội địa 0,7%; thẻ quốc tế 1,2%–2,2% (trong nước) hoặc 3,5%–3,8% (nước ngoài). Phí thuê POS 3G 160.000 ₫/tháng, SmartPOS 200.000 ₫/tháng (chưa VAT), được miễn nếu doanh số giao dịch qua máy từ 60.000.000 ₫/tháng trở lên.",
+    "unpublished_notes": [
+      "Biểu phí chính thức 01/08/2026 chưa nêu thời gian tiền về tài khoản (SLA)."
+    ],
+    "scope_constraints": [
+      "Chỉ khuyến nghị lắp máy POS trả phí cố định khi doanh số thẻ tại quầy đủ lớn (>= 60.000.000 ₫/tháng)."
+    ],
+    "metadata": {
+      "service_name": "POS/SmartPOS",
+      "channels": ["POS", "CARD"],
+      "fee_text": "Thẻ ghi nợ nội địa 0,7%; thẻ quốc tế 1,2%–2,2% (trong nước) / 3,5%–3,8% (nước ngoài); thuê POS 3G 160.000 ₫/tháng hoặc SmartPOS 200.000 ₫/tháng (miễn nếu doanh số >= 60.000.000 ₫/tháng) — chưa VAT.",
+      "settlement_time_text": "Cần VPBank xác nhận [GIẢ ĐỊNH — biểu phí 01/08/2026 không nêu SLA]",
+      "source_text": "Biểu phí dịch vụ chấp nhận thanh toán VPBank, hiệu lực 01/08/2026 (chưa VAT).",
+      "allowed_vnd_amounts": [160000, 200000, 60000000],
+      "waiver_thresholds": [60000000]
+    }
+  },
+  {
+    "doc_id": "VPB-2026-08-SOFTPOS",
+    "shelf": "vpbank_official",
+    "source_name": "VPBank — Biểu phí dịch vụ chấp nhận thanh toán (hiệu lực 01/08/2026, chưa VAT)",
+    "effective_date": "2026-08-01",
+    "content": "SoftPOS VPBank (chấp nhận thẻ không tiếp xúc trên điện thoại NFC): Thẻ ghi nợ nội địa 0,7%; thẻ quốc tế 1,2%–2,2% (trong nước) hoặc 3,5%–3,8% (nước ngoài). Phí duy trì 50.000 ₫/tháng (chưa VAT), được miễn nếu doanh số giao dịch từ 100.000.000 ₫/tháng trở lên.",
+    "unpublished_notes": [
+      "Biểu phí chính thức 01/08/2026 chưa công bố SLA tiền về tài khoản."
+    ],
+    "scope_constraints": [
+      "Cần cân nhắc phí cố định 50.000 ₫/tháng nếu doanh số thẻ dưới ngưỡng miễn 100.000.000 ₫/tháng."
+    ],
+    "metadata": {
+      "service_name": "SoftPOS",
+      "channels": ["POS", "NFC", "CARD"],
+      "fee_text": "Thẻ ghi nợ nội địa 0,7%; thẻ quốc tế 1,2%–2,2% (trong nước) / 3,5%–3,8% (nước ngoài); phí duy trì 50.000 ₫/tháng (miễn nếu doanh số >= 100.000.000 ₫/tháng) — chưa VAT.",
+      "settlement_time_text": "Cần VPBank xác nhận [GIẢ ĐỊNH — biểu phí 01/08/2026 không nêu SLA]",
+      "source_text": "Biểu phí dịch vụ chấp nhận thanh toán VPBank, hiệu lực 01/08/2026 (chưa VAT).",
+      "allowed_vnd_amounts": [50000, 100000000],
+      "waiver_thresholds": [100000000]
+    }
+  }
+]

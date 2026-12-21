@@ -1,0 +1,46 @@
+[
+  {
+    "order_id": "ORD-00373",
+    "channel_code": "WEB",
+    "order_time": "2026-09-14T11:11:56+07:00",
+    "customer_payable_vnd": 931000,
+    "root_cause_code": "DUPLICATE_CAPTURE",
+    "priority": "P1",
+    "open_exposure_vnd": -922807,
+    "approval_level": 2,
+    "approval_status": "PENDING_APPROVAL"
+  },
+  {
+    "order_id": "ORD-00504",
+    "channel_code": "SHOPEE",
+    "order_time": "2026-09-29T13:10:00+07:00",
+    "customer_payable_vnd": 745000,
+    "root_cause_code": "FEE_OVERCHARGE",
+    "priority": "P2",
+    "open_exposure_vnd": 22350,
+    "approval_level": 1,
+    "approval_status": "PROPOSED"
+  },
+  {
+    "order_id": "ORD-00618",
+    "channel_code": "TIKTOK",
+    "order_time": "2026-10-12T19:25:00+07:00",
+    "customer_payable_vnd": 590000,
+    "root_cause_code": "COD_NOT_REMITTED",
+    "priority": "P1",
+    "open_exposure_vnd": 590000,
+    "approval_level": 2,
+    "approval_status": "APPROVED"
+  },
+  {
+    "order_id": "ORD-00791",
+    "channel_code": "SHOPEE",
+    "order_time": "2026-11-20T08:50:00+07:00",
+    "customer_payable_vnd": 320000,
+    "root_cause_code": "IN_TRANSIT",
+    "priority": "NONE",
+    "open_exposure_vnd": 0,
+    "approval_level": 0,
+    "approval_status": "NONE"
+  }
+]

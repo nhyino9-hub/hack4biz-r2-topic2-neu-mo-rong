@@ -1,0 +1,49 @@
+
+######## DONG CHINH: KHONG THU PHI ########
+
+== Tep muc tieu N = 10,000 (Phu luc B 20/50/80) ==
+Thap   loi ich/shop=  109,200 (phi       0) CM= -240,800 | B= 1.64 C=14.95 ROI= -89.0% NPV=-11.12 | CF[-3.00 -2.84 -3.10 -4.37] | FTE=1330 thu_hoi=13.5 ty
+Co so  loi ich/shop=  684,500 (phi       0) CM=  384,500 | B=10.27 C=12.45 ROI= -17.5% NPV=-2.45 | CF[-2.50 -1.13 +0.37 +1.08] | FTE=1330 thu_hoi=27.0 ty
+Cao    loi ich/shop=1,310,300 (phi       0) CM=1,060,300 | B=19.65 C=10.25 ROI= +91.8% NPV=+6.56 | CF[-2.00 +0.58 +4.00 +6.82] | FTE=1330 thu_hoi=54.0 ty
+  Hoa von ca du an: loi ich/shop >= 897,914
+  Cong cuoi nam 1 (nhin ve truoc, thi diem da chi): loi ich tang them/shop >= 648,494 (CM >= 348,494)
+  Dung o cong: Thap -4.64; Co so -2.80
+
+== Tep muc tieu N = 2,500 (Phu luc B 20/50/80) ==
+Thap   loi ich/shop=  109,200 (phi       0) CM= -240,800 | B= 0.41 C= 8.99 ROI= -95.4% NPV=-7.50 | CF[-3.00 -2.21 -1.53 -1.84] | FTE=332 thu_hoi=3.4 ty
+Co so  loi ich/shop=  684,500 (phi       0) CM=  384,500 | B= 2.57 C= 7.39 ROI= -65.3% NPV=-4.46 | CF[-2.50 -1.48 -0.51 -0.33] | FTE=332 thu_hoi=6.8 ty
+Cao    loi ich/shop=1,310,300 (phi       0) CM=1,060,300 | B= 4.91 C= 6.09 ROI= -19.3% NPV=-1.52 | CF[-2.00 -0.83 +0.48 +1.18] | FTE=332 thu_hoi=13.5 ty
+  Hoa von ca du an: loi ich/shop >= 2,241,657
+  Cong cuoi nam 1 (nhin ve truoc, thi diem da chi): loi ich tang them/shop >= 1,243,976 (CM >= 943,976)
+  Dung o cong: Thap -4.08; Co so -3.11
+  Tep hoa von: {'Thap': 'khong', 'Co so': '19,101', 'Cao': '3,911'}
+
+######## GIA THUYET PHI CO DIEU KIEN (mien khi chuyen dong tien ve VPBank; -10% cua hang) ########
+
+== Tep muc tieu N = 10,000 (Phu luc B 20/50/80) ==
+Thap   loi ich/shop=  224,400 (phi 115,200) CM= -125,600 | B= 3.03 C=14.15 ROI= -78.6% NPV=-9.45 | CF[-3.00 -2.55 -2.38 -3.20] | FTE=1197 thu_hoi=12.2 ty
+Co so  loi ich/shop=  876,500 (phi 192,000) CM=  576,500 | B=11.83 C=11.78 ROI=  +0.5% NPV=-0.73 | CF[-2.50 -0.83 +1.12 +2.27] | FTE=1197 thu_hoi=24.3 ty
+Cao    loi ich/shop=1,612,700 (phi 302,400) CM=1,362,700 | B=21.77 C= 9.70 ROI=+124.6% NPV=+8.61 | CF[-2.00 +0.94 +4.89 +8.25] | FTE=1197 thu_hoi=48.6 ty
+  Hoa von ca du an: loi ich/shop >= 947,682
+  Cong cuoi nam 1 (nhin ve truoc, thi diem da chi): loi ich tang them/shop >= 648,494 (CM >= 348,494)
+  Dung o cong: Thap -4.38; Co so -2.53
+
+== Tep muc tieu N = 2,500 (Phu luc B 20/50/80) ==
+Thap   loi ich/shop=  224,400 (phi 115,200) CM= -125,600 | B= 0.76 C= 8.79 ROI= -91.4% NPV=-7.08 | CF[-3.00 -2.14 -1.34 -1.55] | FTE=299 thu_hoi=3.0 ty
+Co so  loi ich/shop=  876,500 (phi 192,000) CM=  576,500 | B= 2.96 C= 7.22 ROI= -59.0% NPV=-4.04 | CF[-2.50 -1.41 -0.32 -0.03] | FTE=299 thu_hoi=6.1 ty
+Cao    loi ich/shop=1,612,700 (phi 302,400) CM=1,362,700 | B= 5.44 C= 5.95 ROI=  -8.5% NPV=-1.01 | CF[-2.00 -0.74 +0.70 +1.54] | FTE=299 thu_hoi=12.2 ty
+  Hoa von ca du an: loi ich/shop >= 2,440,730
+  Cong cuoi nam 1 (nhin ve truoc, thi diem da chi): loi ich tang them/shop >= 1,243,976 (CM >= 943,976)
+  Dung o cong: Thap -4.02; Co so -3.04
+  Tep hoa von: {'Thap': 'khong', 'Co so': '11,669', 'Cao': '3,288'}
+
+== Do nhay Co so, N=10.000, khong phi ==
+  Spread 2,5%                  NPV=-4.45
+  Ty le chuyen CASA 40%        NPV=-3.85
+  So du tang them 25 trieu     NPV=-4.45
+  CapEx thi diem 3,2 ty        NPV=-3.15
+  Bien phi 200k                NPV=-1.30
+
+== Vi sao 7 ty (ty dong) ==
+  Phuong an nhung (chon): thi diem 2,5 + mo rong 0,8 = 3,3
+  Phuong an doc lap, thue ngoai (loai): 5.1 - 7.8 (27 MM x 115-170 trieu + ha tang/bao mat rieng + kiem thu, phap ly + ket noi + trien khai)

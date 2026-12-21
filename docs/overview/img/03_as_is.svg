@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1318" height="672" viewBox="0 0 1318 672" role="img" aria-label="Quy trình As-Is 8 giai đoạn của merchant: ai làm, công cụ thủ công và điểm đau theo mã ND; DOSANA phủ giai đoạn 3 đến 7, giai đoạn 8 thuộc lộ trình" font-family="Segoe UI, Arial, sans-serif">
+<title>Quy trình As-Is 8 giai đoạn của merchant: ai làm, công cụ thủ công và điểm đau theo mã ND; DOSANA phủ giai đoạn 3 đến 7, giai đoạn 8 thuộc lộ trình</title>
+<defs><marker id="ah475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1318" height="672" fill="#ffffff"/>
+
+<rect x="434" y="8" width="732" height="612" rx="8" fill="#f3f6fb" stroke="#94a3b8" stroke-dasharray="5 4"/>
+<text x="800" y="27" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="middle">DOSANA (MVP) phủ giai đoạn 3–7</text>
+<text x="289" y="27" font-size="12.5" fill="#475569" text-anchor="middle">Cung cấp dữ liệu đầu vào</text>
+<text x="1238" y="27" font-size="12.5" font-weight="700" fill="#475569" text-anchor="middle">Lộ trình</text>
+<line x1="14" y1="106" x2="1306" y2="106" stroke="#cbd5e1" stroke-width="1"/>
+<line x1="14" y1="196" x2="1306" y2="196" stroke="#cbd5e1" stroke-width="1"/>
+<line x1="14" y1="308" x2="1306" y2="308" stroke="#cbd5e1" stroke-width="1"/>
+<line x1="14" y1="400" x2="1306" y2="400" stroke="#cbd5e1" stroke-width="1"/>
+<line x1="14" y1="462" x2="1306" y2="462" stroke="#cbd5e1" stroke-width="1"/>
+<line x1="14" y1="612" x2="1306" y2="612" stroke="#cbd5e1" stroke-width="1"/>
+<path d="M216,183 L216,334" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M508,334 L508,268" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M800,268 L800,334" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<path d="M946,268 L946,334" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#ah475569)"/>
+<polygon points="144,44 276,44 288,69 276,94 144,94" fill="#334155"/>
+<polygon points="290,44 422,44 434,69 422,94 290,94 302,69" fill="#334155"/>
+<polygon points="436,44 568,44 580,69 568,94 436,94 448,69" fill="#334155"/>
+<polygon points="582,44 714,44 726,69 714,94 582,94 594,69" fill="#334155"/>
+<polygon points="728,44 860,44 872,69 860,94 728,94 740,69" fill="#334155"/>
+<polygon points="874,44 1006,44 1018,69 1006,94 874,94 886,69" fill="#334155"/>
+<polygon points="1020,44 1152,44 1164,69 1152,94 1020,94 1032,69" fill="#334155"/>
+<polygon points="1166,44 1298,44 1310,69 1298,94 1166,94 1178,69" fill="#94a3b8"/>
+<rect x="14" y="110" width="122" height="82" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="14" y="200" width="122" height="104" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="14" y="312" width="122" height="84" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="14" y="404" width="122" height="54" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="14" y="466" width="122" height="142" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="148" y="119" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="294" y="119" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="440" y="204" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="586" y="204" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="732" y="204" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="878" y="204" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1024" y="204" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="1170" y="204" width="136" height="64" rx="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<rect x="148" y="334" width="136" height="58" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="440" y="334" width="136" height="58" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="732" y="334" width="136" height="58" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="878" y="334" width="136" height="58" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="148" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="294" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="440" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="586" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="732" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="878" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="1024" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="1170" y="409" width="136" height="44" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="148" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="294" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="440" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="586" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="732" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="878" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="1024" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<rect x="1170" y="470" width="136" height="134" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="210" y="73.38" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">1. Bán và thu tiền</text>
+<text x="362" y="73.38" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">2. Chốt cuối ngày</text>
+<text x="508" y="73.38" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">3. Đối soát</text>
+<text x="654" y="65.13" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">4. Phát hiện</text><text x="654" y="81.63" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">chênh lệch</text>
+<text x="800" y="65.13" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">5. Tìm</text><text x="800" y="81.63" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">nguyên nhân</text>
+<text x="946" y="73.38" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">6. Xử lý</text>
+<text x="1092" y="65.13" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">7. Theo dõi</text><text x="1092" y="81.63" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">và đóng</text>
+<text x="1238" y="73.38" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">8. Báo cáo, thuế</text>
+<text x="75" y="147.13" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Thu ngân /</text><text x="75" y="163.63" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">chủ cửa hàng</text>
+<text x="75" y="256.38" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Kế toán</text>
+<text x="75" y="341.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Bên thứ ba</text><text x="75" y="358.38" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">(ngân hàng, cổng,</text><text x="75" y="374.88" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">sàn, hãng COD)</text>
+<text x="75" y="427.13" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">Công cụ</text><text x="75" y="443.63" font-size="12.5" font-weight="700" fill="#1f2937" text-anchor="middle">thủ công</text>
+<text x="75" y="541.38" font-size="12.5" font-weight="700" fill="#b91c1c" text-anchor="middle">Điểm đau</text>
+<text x="216" y="147.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Ghi đơn trên POS,</text><text x="216" y="163.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">phần mềm, sàn</text>
+<text x="362" y="147.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Đếm tiền mặt; xem</text><text x="362" y="163.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">báo có ngân hàng</text>
+<text x="508" y="223.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Ghép đơn, đợt trả</text><text x="508" y="240.38" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">với sao kê</text><text x="508" y="256.88" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">(tuần hoặc tháng)</text>
+<text x="654" y="232.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Thấy lệch khi</text><text x="654" y="248.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">chốt ngày, đối soát</text>
+<text x="800" y="232.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Hỏi từng bên</text><text x="800" y="248.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">vì sao thiếu tiền</text>
+<text x="946" y="232.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Khiếu nại, hoàn tiền,</text><text x="946" y="248.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">chỉnh sổ</text>
+<text x="1092" y="232.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Theo dõi khiếu nại</text><text x="1092" y="248.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">còn mở</text>
+<text x="1238" y="232.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Kê khai</text><text x="1238" y="248.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">doanh thu, thuế</text>
+<text x="216" y="359.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Giữ tiền: ngân hàng,</text><text x="216" y="375.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">ví, sàn, hãng</text>
+<text x="508" y="359.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Trả tiền gộp,</text><text x="508" y="375.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">không chi tiết đơn</text>
+<text x="800" y="359.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Trả lời chậm,</text><text x="800" y="375.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">mỗi bên một kênh</text>
+<text x="946" y="359.13" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Xử lý khiếu nại,</text><text x="946" y="375.63" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">hoàn tiền</text>
+<text x="216" y="427.28" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">POS, phần mềm</text><text x="216" y="443.12" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">bán hàng</text>
+<text x="362" y="427.28" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">Đếm tay,</text><text x="362" y="443.12" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">app ngân hàng</text>
+<text x="508" y="427.28" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">Excel, ~6 giờ</text><text x="508" y="443.12" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">mỗi cửa hàng/tuần</text>
+<text x="654" y="435.2" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">Excel</text>
+<text x="800" y="435.2" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">Gọi điện · Zalo</text>
+<text x="946" y="427.28" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">Email · phiếu</text><text x="946" y="443.12" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">nhóm Zalo</text>
+<text x="1092" y="435.2" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">Excel · ghi nhớ</text>
+<text x="1238" y="435.2" font-size="12" font-weight="400" fill="#334155" text-anchor="middle">Sổ sách kế toán</text>
+<text x="216" y="517.44" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Mỗi kênh một mã đơn,</text><text x="216" y="533.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">một lịch trả; ngân hàng</text><text x="216" y="549.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">chỉ thấy tiền</text><text x="216" y="564.96" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-06 · ND-07</text>
+<text x="362" y="509.52" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Chỉ kiểm ngay được</text><text x="362" y="525.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tiền mặt, chuyển khoản</text><text x="362" y="541.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tức thời; tiền tự nạp</text><text x="362" y="557.04" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lẫn tiền bán</text><text x="362" y="572.88" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-11</text>
+<text x="508" y="509.52" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Tiền về gộp; mã lệch</text><text x="508" y="525.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">giữa các hệ thống;</text><text x="508" y="541.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">phí đổi theo kỳ</text><text x="508" y="557.04" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-03 · ND-04</text><text x="508" y="572.88" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-06 · ND-08</text>
+<text x="654" y="517.44" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Phát hiện muộn;</text><text x="654" y="533.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tiền đang về</text><text x="654" y="549.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">bị coi là mất</text><text x="654" y="564.96" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-02</text>
+<text x="800" y="517.44" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Chậm, dựa vào trí nhớ;</text><text x="800" y="533.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">lỡ hạn phản hồi</text><text x="800" y="549.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tranh chấp</text><text x="800" y="564.96" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-01 · ND-05</text>
+<text x="946" y="517.44" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Không rõ ai làm;</text><text x="946" y="533.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">bằng chứng gom tay;</text><text x="946" y="549.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">khách chờ hoàn tiền</text><text x="946" y="564.96" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-09 · ND-10</text>
+<text x="1092" y="517.44" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Đóng khi mới gửi</text><text x="1092" y="533.28" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">khiếu nại; khoản thiếu</text><text x="1092" y="549.12" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">biến khỏi danh sách</text><text x="1092" y="564.96" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-12</text>
+<text x="1238" y="525.36" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">Sổ lệch tiền làm</text><text x="1238" y="541.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">doanh thu, GTGT sai</text><text x="1238" y="557.04" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">ND-11</text>
+<rect x="176.92" y="248.58" width="78.17" height="19.84" rx="2" fill="#ffffff"/>
+<text x="216" y="262.7" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tiền khách trả</text>
+<rect x="475.1" y="291.08" width="65.8" height="19.84" rx="2" fill="#ffffff"/>
+<text x="508" y="305.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">tiền về gộp</text>
+<rect x="772.31" y="291.08" width="55.38" height="19.84" rx="2" fill="#ffffff"/>
+<text x="800" y="305.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">gọi, nhắn</text>
+<rect x="908.93" y="291.08" width="74.14" height="19.84" rx="2" fill="#ffffff"/>
+<text x="946" y="305.2" font-size="12" font-weight="400" fill="#1f2937" text-anchor="middle">gửi khiếu nại</text>
+<rect x="14" y="636" width="26" height="16" rx="3" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="46" y="648.5" font-size="12" fill="#1f2937">Người làm thủ công</text>
+<rect x="170.464" y="636" width="26" height="16" rx="3" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="202.464" y="648.5" font-size="12" fill="#1f2937">Bên thứ ba</text>
+<rect x="278.06399999999996" y="636" width="26" height="16" rx="3" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="310.06399999999996" y="648.5" font-size="12" fill="#1f2937">Điểm đau (mã ND trong BRD mục 2.4)</text>
+<rect x="529.856" y="636" width="26" height="16" rx="3" fill="#f3f6fb" stroke="#94a3b8" stroke-dasharray="4 3"/><text x="561.856" y="648.5" font-size="12" fill="#1f2937">Phạm vi MVP DOSANA</text>
+</svg>

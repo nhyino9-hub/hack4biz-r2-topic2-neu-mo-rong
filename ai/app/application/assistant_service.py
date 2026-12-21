@@ -1,0 +1,1863 @@
+"""V2 Contextual AI Assistant orchestrating cross-screen Q&A, safe UI actions, and Agent Harness."""
+
+from __future__ import annotations
+
+import calendar
+import re
+import time
+from collections.abc import Mapping
+from datetime import date
+from typing import Any
+
+from app.application.advisor_service import OrderAdvisorService
+from app.application.errors import ConsentRequiredError
+from app.application.harness import FastSlowHarness
+from app.application.ports import (
+    InvestigationRuntimePort,
+    KnowledgeRetrieverPort,
+    ToolGatewayPort,
+)
+from app.application.vpbank_service import VpbankAdvisorService
+from app.domain.guardrails import (
+    detect_response_locale,
+    mask_output_text,
+    resolve_ai_consent,
+    resolve_bank_consent,
+    validate_assistant_output,
+    validate_ui_actions,
+)
+from app.domain.models import (
+    ADVISORY_DISCLAIMER,
+    ADVISORY_DISCLAIMER_EN,
+    AssistantQueryContext,
+    AssistantResponse,
+    DraftType,
+    HarnessTelemetry,
+    InvestigationReport,
+    Locale,
+    ProgressEvent,
+    UiAction,
+    VpbankAdvisoryRequestContext,
+    check_draft_allowed,
+    format_vnd,
+)
+
+_ORDER_ID_RE = re.compile(r"\bORD-\d{5}\b", re.IGNORECASE)
+_ISO_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+_VN_DATE_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?\b")
+_MONTH_RE = re.compile(
+    r"(?:tháng|month)\s*(\d{1,2})(?:\s*/?\s*(20\d{2}))?",
+    re.IGNORECASE,
+)
+_EN_MONTH_NAMES: dict[str, int] = {
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
+}
+
+_ROOT_CAUSE_LABELS_VI: dict[str, str] = {
+    "FEE_NOT_ACCRUED": "Chưa hạch toán phí cổng",
+    "FEE_OVERCHARGE": "Phí cao hơn hợp đồng",
+    "STALE_FEE_SCHEDULE": "Nội bộ đang dùng biểu phí cũ",
+    "SETTLEMENT_LATE": "Payout quá hạn",
+    "REFUND_NOT_SYNCED": "Đã hoàn tiền nhưng sổ chưa đảo",
+    "COD_NOT_REMITTED": "COD đã thu nhưng chưa nộp về",
+    "TRANSFER_UNMATCHED": "Báo có chưa gắn được vào đơn",
+    "DUPLICATE_CAPTURE": "Bị trừ tiền hai lần",
+    "PARTIAL_PAYMENT": "Khách thanh toán thiếu",
+    "PLATFORM_SUBSIDY_MISSING": "Chưa ghi trợ giá sàn",
+    "COMMISSION_NOT_ACCRUED": "Chưa hạch toán hoa hồng sàn",
+    "PROVIDER_HOLD": "Nhà cung cấp đang giữ tiền",
+    "SHIPPING_OMITTED": "Payout thiếu tiền ship",
+    "CHARGEBACK": "Bị ghi nợ tranh chấp thẻ",
+    "CANCEL_NOT_REFUNDED": "Đơn hủy nhưng chưa hoàn khách",
+    "ORDER_MAPPING_ERROR": "Gắn nhầm mã đơn",
+    "FALSE_PAYMENT_SUCCESS": "POS báo thành công nhưng không có tiền",
+    "CASH_DRAWER_SHORT": "Tiền mặt cuối ca bị thiếu",
+    "WITHHOLDING_NOT_ACCRUED": "Chưa ghi khoản khấu trừ trên payout",
+    "PAYOUT_NETTING": "Bị phạt payout dù giao đúng hạn",
+}
+
+_ROOT_CAUSE_LABELS_EN: dict[str, str] = {
+    "FEE_NOT_ACCRUED": "Gateway fee not accrued",
+    "FEE_OVERCHARGE": "Fee charged above contract",
+    "STALE_FEE_SCHEDULE": "Internal schedule uses stale fee rate",
+    "SETTLEMENT_LATE": "Settlement payout overdue",
+    "REFUND_NOT_SYNCED": "Refund issued but books not reversed",
+    "COD_NOT_REMITTED": "COD collected but not remitted",
+    "TRANSFER_UNMATCHED": "Bank transfer credit unmatched to order",
+    "DUPLICATE_CAPTURE": "Duplicate payment capture",
+    "PARTIAL_PAYMENT": "Partial customer payment",
+    "PLATFORM_SUBSIDY_MISSING": "Platform subsidy not recorded",
+    "COMMISSION_NOT_ACCRUED": "Marketplace commission not accrued",
+    "PROVIDER_HOLD": "Funds held by payment provider",
+    "SHIPPING_OMITTED": "Shipping amount omitted from payout",
+    "CHARGEBACK": "Card dispute chargeback",
+    "CANCEL_NOT_REFUNDED": "Cancelled order not refunded to customer",
+    "ORDER_MAPPING_ERROR": "Incorrect order ID mapping",
+    "FALSE_PAYMENT_SUCCESS": "POS reported success without settlement funds",
+    "CASH_DRAWER_SHORT": "End-of-shift cash drawer shortfall",
+    "WITHHOLDING_NOT_ACCRUED": "Payout withholding not accrued",
+    "PAYOUT_NETTING": "Payout penalty deducted despite on-time delivery",
+    "IN_TRANSIT": "In-transit within settlement SLA",
+    "NONE": "Matched (no discrepancy)",
+}
+
+_APPROVAL_STATUS_LABELS_VI: dict[str, str] = {
+    "NONE": "Không cần duyệt",
+    "PROPOSED": "Đã đề xuất",
+    "PENDING_APPROVAL": "Chờ phê duyệt",
+    "APPROVED": "Đã duyệt",
+    "REJECTED": "Từ chối",
+}
+
+_APPROVAL_STATUS_LABELS_EN: dict[str, str] = {
+    "NONE": "No approval required",
+    "PROPOSED": "Proposed",
+    "PENDING_APPROVAL": "Pending approval",
+    "APPROVED": "Approved",
+    "REJECTED": "Rejected",
+}
+
+_KNOWN_ROOT_CAUSE_CODES: tuple[str, ...] = tuple(_ROOT_CAUSE_LABELS_VI.keys())
+
+_ROOT_CAUSE_PHRASE_MAP: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("thu trùng", "trừ tiền hai lần", "trừ hai lần", "duplicate capture", "charged twice", "double charged"), "DUPLICATE_CAPTURE"),
+    (("cod chưa nộp", "chưa nộp cod", "shipper chưa nộp", "cod not remitted", "unremitted cod"), "COD_NOT_REMITTED"),
+    (("phí cao hơn", "lệch phí", "thu thừa phí", "fee overcharge", "overcharged fee"), "FEE_OVERCHARGE"),
+    (("payout quá hạn", "chậm payout", "quá hạn quyết toán", "settlement late", "late payout", "overdue payout"), "SETTLEMENT_LATE"),
+    (("tranh chấp thẻ", "chargeback"), "CHARGEBACK"),
+    (("hủy chưa hoàn", "chưa hoàn khách", "cancel not refunded", "cancelled not refunded"), "CANCEL_NOT_REFUNDED"),
+    (("thanh toán thiếu", "trả thiếu", "partial payment"), "PARTIAL_PAYMENT"),
+    (("báo có chưa gắn", "chuyển khoản chưa khớp", "unmatched transfer"), "TRANSFER_UNMATCHED"),
+    (("hoàn tiền chưa đảo", "sổ chưa đảo", "refund not synced"), "REFUND_NOT_SYNCED"),
+    (("giữ tiền", "tạm giữ", "provider hold", "funds held"), "PROVIDER_HOLD"),
+)
+
+
+def _rc_label(code: str, locale: Locale) -> str:
+    if locale == "en":
+        return _ROOT_CAUSE_LABELS_EN.get(code, code)
+    return _ROOT_CAUSE_LABELS_VI.get(code, code)
+
+
+def _approval_label(status: str, locale: Locale) -> str:
+    if locale == "en":
+        return _APPROVAL_STATUS_LABELS_EN.get(status, status)
+    return _APPROVAL_STATUS_LABELS_VI.get(status, status)
+
+
+def _disclaimer(locale: Locale) -> str:
+    return ADVISORY_DISCLAIMER_EN if locale == "en" else ADVISORY_DISCLAIMER
+
+
+def _lock_reason_en(order_root_cause: str, draft_type: DraftType, exposure_vnd: int, changes_books: bool) -> str:
+    if order_root_cause == "IN_TRANSIT":
+        return "Order is still within settlement SLA — cannot file a claim yet."
+    if order_root_cause == "NONE":
+        return "Order is already matched (0 ₫) — no action draft is required."
+    if draft_type == "claim" and exposure_vnd <= 0:
+        return "Claim drafts are only enabled when the merchant has positive receivable exposure (> 0 ₫)."
+    if draft_type == "refund" and exposure_vnd >= 0:
+        return "Refund drafts are only enabled when customer overpayment exists (open exposure < 0 ₫)."
+    if draft_type == "journal" and not changes_books:
+        return "This order does not require an accounting journal adjustment."
+    return "Draft creation is locked for this order."
+
+
+def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
+    """Extract normalized, validated order filter criteria from question & target_context."""
+    q = ctx.question.lower()
+    q_upper = ctx.question.upper()
+    tc = ctx.target_context
+
+    channel_code: str | None = tc.channel_code.strip().upper() if (tc and tc.channel_code) else None
+    if not channel_code:
+        if "shopeefood" in q or "shopee food" in q or re.search(r"\bsfood\b", q):
+            channel_code = "SFOOD"
+        elif "shopee" in q:
+            channel_code = "SHOPEE"
+        elif "tiktok" in q:
+            channel_code = "TIKTOK"
+        elif "lazada" in q:
+            channel_code = "LAZADA"
+        elif "grab" in q:
+            channel_code = "GRAB"
+        elif re.search(r"\bwebsite\b|\bweb\b", q):
+            channel_code = "WEB"
+        elif re.search(r"\bpos\b", q) or "tại quầy" in q:
+            channel_code = "POS"
+
+    candidate_rc = tc.root_cause_code.strip().upper() if (tc and tc.root_cause_code) else None
+    root_cause_code: str | None = (
+        candidate_rc if candidate_rc in _KNOWN_ROOT_CAUSE_CODES else None
+    )
+    if not root_cause_code:
+        for code in _KNOWN_ROOT_CAUSE_CODES:
+            if code in q_upper:
+                root_cause_code = code
+                break
+    if not root_cause_code:
+        for phrases, code in _ROOT_CAUSE_PHRASE_MAP:
+            if any(p in q for p in phrases):
+                root_cause_code = code
+                break
+
+    priority: str | None = None
+    if (
+        re.search(r"\bp1\b", q)
+        or "rủi ro cao" in q
+        or "ưu tiên cao" in q
+        or "khẩn cấp" in q
+        or "nghiêm trọng" in q
+        or "high risk" in q
+        or "high-risk" in q
+        or "high priority" in q
+        or "urgent" in q
+        or "critical" in q
+    ):
+        priority = "P1"
+    elif re.search(r"\bp2\b", q) or "ưu tiên trung bình" in q or "medium priority" in q:
+        priority = "P2"
+    elif re.search(r"\bp3\b", q) or "ưu tiên thấp" in q or "low priority" in q:
+        priority = "P3"
+
+    approval_status: str | None = None
+    if (
+        "pending_approval" in q
+        or "chờ duyệt" in q
+        or "chờ phê duyệt" in q
+        or "pending approval" in q
+        or "awaiting approval" in q
+    ):
+        approval_status = "PENDING_APPROVAL"
+    elif "proposed" in q or "đã đề xuất" in q:
+        approval_status = "PROPOSED"
+    elif "approved" in q or "đã duyệt" in q:
+        approval_status = "APPROVED"
+    elif "rejected" in q or "từ chối" in q:
+        approval_status = "REJECTED"
+
+    return {
+        "channel_code": channel_code,
+        "root_cause_code": root_cause_code,
+        "priority": priority,
+        "approval_status": approval_status,
+        "only_anomalies": True,
+    }
+
+
+def _validate_iso_range(d1: str, d2: str) -> tuple[str | None, str | None]:
+    try:
+        start = date.fromisoformat(d1[:10])
+        end = date.fromisoformat(d2[:10])
+    except ValueError:
+        return None, None
+    if start > end:
+        return None, None
+    return start.isoformat(), end.isoformat()
+
+
+def _resolve_as_of_date(
+    ctx: AssistantQueryContext,
+    summary: Mapping[str, Any] | None = None,
+) -> str:
+    if summary:
+        raw_summary_date = str(summary.get("as_of_date") or "").strip()
+        if raw_summary_date:
+            return raw_summary_date
+    raw_ctx_date = str(ctx.page_context.as_of_date or "").strip()
+    if raw_ctx_date:
+        return raw_ctx_date
+    return "2026-12-02"
+
+
+def _has_period_attempt(query: AssistantQueryContext) -> bool:
+    if query.target_context and (
+        query.target_context.period_from or query.target_context.period_to
+    ):
+        return True
+    q = query.question
+    q_lower = q.lower()
+    return (
+        len(_ISO_DATE_RE.findall(q)) >= 2
+        or len(_VN_DATE_RE.findall(q)) >= 2
+        or bool(_MONTH_RE.search(q))
+        or any(
+            re.search(rf"\b{month_name}\b", q_lower)
+            for month_name in _EN_MONTH_NAMES
+        )
+    )
+
+
+def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | None]:
+    if query.target_context and query.target_context.period_from and query.target_context.period_to:
+        return _validate_iso_range(
+            query.target_context.period_from,
+            query.target_context.period_to,
+        )
+
+    q = query.question
+    iso_dates = _ISO_DATE_RE.findall(q)
+    if len(iso_dates) >= 2:
+        return _validate_iso_range(iso_dates[0], iso_dates[1])
+
+    vn_dates = _VN_DATE_RE.findall(q)
+    if len(vn_dates) >= 2:
+        y1 = vn_dates[0][2] or vn_dates[1][2] or "2026"
+        y2 = vn_dates[1][2] or y1
+        d1 = f"{y1}-{int(vn_dates[0][1]):02d}-{int(vn_dates[0][0]):02d}"
+        d2 = f"{y2}-{int(vn_dates[1][1]):02d}-{int(vn_dates[1][0]):02d}"
+        return _validate_iso_range(d1, d2)
+
+    m = _MONTH_RE.search(q)
+    if m:
+        month = int(m.group(1))
+        year = int(m.group(2) or "2026")
+        if 1 <= month <= 12:
+            last_day = calendar.monthrange(year, month)[1]
+            return f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"
+
+    q_lower = q.lower()
+    for month_name, month_num in _EN_MONTH_NAMES.items():
+        if re.search(rf"\b{month_name}\b", q_lower):
+            year_match = re.search(r"\b(20\d{2})\b", q_lower)
+            year = int(year_match.group(1)) if year_match else 2026
+            last_day = calendar.monthrange(year, month_num)[1]
+            return f"{year}-{month_num:02d}-01", f"{year}-{month_num:02d}-{last_day:02d}"
+
+    return None, None
+
+
+def _resolve_target_order_id(query: AssistantQueryContext) -> str | None:
+    if query.target_context and query.target_context.order_id:
+        return query.target_context.order_id.upper()
+    explicit = _ORDER_ID_RE.search(query.question)
+    if explicit:
+        return explicit.group(0).upper()
+    if query.page_context.order_id:
+        return query.page_context.order_id.upper()
+    # Check most recent turn in same merchant scope only
+    for turn in reversed(query.history):
+        if turn.merchant_id == query.page_context.merchant_id and turn.order_id:
+            return turn.order_id.upper()
+    return None
+
+
+def _classify_intent(query: AssistantQueryContext) -> str:
+    if query.actor_role == "rm_vpbank":
+        return "rm_portfolio"
+
+    q = query.question.lower()
+    if query.explicit_reinvestigate or any(
+        kw in q
+        for kw in (
+            "kiểm tra lại",
+            "điều tra lại",
+            "tính lại",
+            "nghi ngờ",
+            "ghép nhầm",
+            "đã hoàn rồi",
+            "chắc đã chọn đúng tuyến",
+            "kiểm tra giúp",
+            "reinvestigate",
+            "re-investigate",
+            "double check",
+            "recheck",
+            "re-check",
+            "verify again",
+            "recompute",
+            "wrong card rail",
+            "system 2",
+        )
+    ):
+        return "reinvestigate"
+
+    if any(
+        kw in q
+        for kw in (
+            "bao nhiêu hồ sơ",
+            "hồ sơ mới",
+            "đã giải quyết",
+            "đã đóng",
+            "còn mở",
+            "how many cases",
+            "new cases",
+            "resolved cases",
+            "closed cases",
+            "open cases",
+            "case stats",
+            "case lifecycle",
+        )
+    ):
+        return "case_stats"
+
+    if any(
+        kw in q
+        for kw in (
+            "soạn nháp",
+            "điền nháp",
+            "bản nháp",
+            "nháp hoàn",
+            "nháp khiếu nại",
+            "nháp bút toán",
+            "prefill draft",
+            "prepare draft",
+            "advisory draft",
+            "draft for order",
+            "prepare an advisory",
+            "refund draft",
+            "claim draft",
+            "journal draft",
+            "draft a ",
+            "create draft",
+        )
+    ):
+        return "prefill_draft"
+
+    if any(
+        kw in q
+        for kw in (
+            "vpbank",
+            "biểu phí",
+            "kênh này phù hợp",
+            "chấm kênh",
+            "sc-5",
+            "ecompay",
+            "merchantqr",
+            "fee schedule",
+            "channel recommendation",
+            "channel advisory",
+        )
+    ):
+        return "vpbank_advisory"
+
+    if any(
+        kw in q
+        for kw in (
+            "tắt chia sẻ",
+            "đồng ý",
+            "consent",
+            "rm sẽ xem được",
+            "sc-6",
+            "disable sharing",
+            "revoke sharing",
+            "what can rm see",
+        )
+    ):
+        return "consent_guide"
+
+    has_explicit_single_order = (
+        bool(_ORDER_ID_RE.search(query.question))
+        or "đơn này" in q
+        or "this order" in q
+    )
+    asks_period_overview = any(
+        kw in q
+        for kw in (
+            "tổng quan",
+            "doanh thu",
+            "đang về",
+            "bên nào đang giữ",
+            "overview",
+            "revenue",
+            "in transit",
+            "in-transit",
+        )
+    )
+    if (
+        not has_explicit_single_order
+        and not asks_period_overview
+        and any(
+            kw in q
+            for kw in (
+                "bất thường",
+                "rủi ro cao",
+                "đơn lệch",
+                "giao dịch lệch",
+                "sai lệch",
+                "ngoại lệ",
+                "đơn p1",
+                "đơn p2",
+                "đơn p3",
+                "ưu tiên p1",
+                "anomal",
+                "high risk",
+                "high-risk",
+                "discrepan",
+                "exception",
+                "mismatch",
+                "p1 orders",
+                "p2 orders",
+                "p3 orders",
+            )
+        )
+    ):
+        return "anomaly_query"
+
+    if any(
+        kw in q
+        for kw in (
+            "cấp duyệt",
+            "hai người",
+            "2 người",
+            "hàng chờ duyệt",
+            "phê duyệt",
+            "approval level",
+            "two approvers",
+            "approval queue",
+            "approval status",
+        )
+    ):
+        return "approval_status"
+
+    if any(
+        kw in q
+        for kw in (
+            "quá hạn",
+            "tổng quan",
+            "doanh thu",
+            "kỳ này",
+            "tháng này",
+            "bên nào đang giữ",
+            "overdue",
+            "overview",
+            "revenue",
+            "this period",
+            "this month",
+            "summary",
+        )
+    ):
+        return "period_metrics"
+
+    if _resolve_target_order_id(query) is not None or any(
+        kw in q
+        for kw in (
+            "đơn này",
+            "vì sao",
+            "tại sao",
+            "thiếu tiền",
+            "hoàn",
+            "phí",
+            "this order",
+            "why",
+            "explain",
+            "shortfall",
+            "missing money",
+            "refund",
+            "fee",
+        )
+    ):
+        return "order_explain"
+
+    return "clarify"
+
+
+def _detect_draft_type(question: str, exposure_vnd: int, changes_books: bool) -> DraftType:
+    q = question.lower()
+    if "hoàn" in q or "refund" in q:
+        return "refund"
+    if "bút toán" in q or "sổ" in q or "journal" in q:
+        return "journal"
+    if "khiếu nại" in q or "claim" in q:
+        return "claim"
+    if exposure_vnd < 0:
+        return "refund"
+    if changes_books:
+        return "journal"
+    return "claim"
+
+
+class AssistantService:
+    """V2 Contextual AI Assistant with safe UI actions, RBAC/Consent scope checks & Agent Harness."""
+
+    def __init__(
+        self,
+        *,
+        harness: FastSlowHarness,
+        tool_gateway: ToolGatewayPort,
+        investigation_runtime: InvestigationRuntimePort,
+        order_advisor: OrderAdvisorService,
+        vpbank_advisor: VpbankAdvisorService,
+        knowledge_retriever: KnowledgeRetrieverPort,
+    ) -> None:
+        self._harness = harness
+        self._tools = tool_gateway
+        self._investigator = investigation_runtime
+        self._order_advisor = order_advisor
+        self._vpbank_advisor = vpbank_advisor
+        self._rag = knowledge_retriever
+        self._investigations: dict[str, tuple[str, InvestigationReport]] = {}
+        self._thread_merchants: dict[str, str] = {}
+
+    def get_investigation(
+        self, investigation_id: str, *, merchant_id: str
+    ) -> InvestigationReport | None:
+        record = self._investigations.get(investigation_id)
+        if record is None:
+            return None
+        owner_merchant_id, report = record
+        if owner_merchant_id != merchant_id:
+            return None
+        return report
+
+    def _finalize_answer(
+        self,
+        answer: str,
+        *,
+        locale: Locale,
+        fallback_answer: str,
+        allowlist: tuple[str, ...] = (),
+        approval_level: int | None = None,
+        fallback_used: bool = False,
+    ) -> tuple[str, bool]:
+        masked = mask_output_text(answer, allowlist=allowlist)
+        report = validate_assistant_output([masked], approval_level=approval_level)
+        if not report.passed:
+            return mask_output_text(fallback_answer, allowlist=allowlist), True
+        return masked, fallback_used
+
+    def query(self, ctx: AssistantQueryContext) -> AssistantResponse:
+        t0 = time.monotonic()
+        merchant_id = ctx.page_context.merchant_id
+        loc = detect_response_locale(ctx.question, ctx.locale)
+        disclaimer = _disclaimer(loc)
+        events: list[ProgressEvent] = []
+
+        def _push(step: str, stage: str, detail: str) -> None:
+            events.append(
+                ProgressEvent(
+                    step=step,
+                    stage=stage,
+                    detail=detail,
+                    elapsed_ms=int((time.monotonic() - t0) * 1000),
+                )
+            )
+
+        # 1. Fail-closed Consent & RBAC scope checks (V2 §4.1 & §7.1)
+        if ctx.actor_role == "rm_vpbank":
+            if not resolve_bank_consent(ctx.consent):
+                raise ConsentRequiredError(
+                    "RM requires dual consent (ai_explanation=true and vpbank_sharing=true) before querying."
+                    if loc == "en"
+                    else "RM cần đồng ý kép (ai_explanation=true và vpbank_sharing=true) để truy vấn."
+                )
+        else:
+            if not resolve_ai_consent(ctx.consent):
+                raise ConsentRequiredError(
+                    "AI explanation consent is required before using the DOSANA Assistant."
+                    if loc == "en"
+                    else "Cần bật đồng ý AI trước khi sử dụng Trợ lý DOSANA."
+                )
+
+        if ctx.authorized_merchant_ids and merchant_id not in ctx.authorized_merchant_ids:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="denied",
+                answer=(
+                    f"The current session is not authorized to access data for merchant {merchant_id}."
+                    if loc == "en"
+                    else f"Phiên hiện tại không có quyền truy cập dữ liệu của cửa hàng {merchant_id}."
+                ),
+                filters_used={"merchant_id": merchant_id},
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+                fallback_used=False,
+            )
+
+        # Reset thread memory scope if merchant changed mid-conversation
+        prev_merchant = self._thread_merchants.get(ctx.thread_id)
+        scope_reset_note = ""
+        if prev_merchant is not None and prev_merchant != merchant_id:
+            scope_reset_note = (
+                f"(Conversation context reset after switching from {prev_merchant} to {merchant_id}.) "
+                if loc == "en"
+                else f"(Đã làm mới ngữ cảnh hội thoại khi chuyển từ {prev_merchant} sang {merchant_id}.) "
+            )
+        self._thread_merchants[ctx.thread_id] = merchant_id
+
+        intent = _classify_intent(ctx)
+        _push(
+            "step-0",
+            "route",
+            f"Detected screen {ctx.page_context.screen_id} and intent '{intent}'."
+            if loc == "en"
+            else f"Đã nhận diện ngữ cảnh {ctx.page_context.screen_id} và ý định '{intent}'.",
+        )
+
+        # 2. Dispatch across structured internal tools / V1 services / V2 Harness
+        if intent == "rm_portfolio":
+            return self._handle_rm_portfolio(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "reinvestigate":
+            return self._handle_reinvestigate(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "case_stats":
+            return self._handle_case_stats(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "approval_status":
+            return self._handle_approval_status(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "prefill_draft":
+            return self._handle_prefill_draft(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "vpbank_advisory":
+            return self._handle_vpbank_advisory(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "consent_guide":
+            return self._handle_consent_guide(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "anomaly_query":
+            return self._handle_anomaly_query(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "period_metrics":
+            return self._handle_period_metrics(ctx, events, scope_reset_note, t0, loc)
+
+        if intent == "order_explain":
+            return self._handle_order_explain(ctx, events, scope_reset_note, t0, loc)
+
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="needs_clarification",
+            answer=(
+                f"{scope_reset_note}Which order ID would you like to inspect, or which period's revenue/case metrics for merchant {merchant_id}?"
+                if loc == "en"
+                else (
+                    f"{scope_reset_note}Bạn muốn tra cứu mã đơn hàng cụ thể nào, hay xem thống kê "
+                    f"hồ sơ/doanh thu trong khoảng thời gian nào của cửa hàng {merchant_id}?"
+                )
+            ),
+            filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
+            progress_events=tuple(events),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+            fallback_used=False,
+        )
+
+    def _safe_actions(self, actions: list[UiAction]) -> tuple[UiAction, ...]:
+        report = validate_ui_actions(actions)
+        if not report.passed:
+            return ()
+        return tuple(actions)
+
+    def _handle_rm_portfolio(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        # Strict aggregate-only RM guard: reject requests targeting an individual order detail
+        if _ORDER_ID_RE.search(ctx.question) or (ctx.target_context and ctx.target_context.order_id):
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="denied",
+                answer=(
+                    "The RM perspective (SC-7) only allows aggregate metrics for assigned merchants "
+                    "with vpbank_sharing enabled and does not expose order-level details."
+                    if loc == "en"
+                    else (
+                        "Góc nhìn RM (SC-7) chỉ được xem chỉ số tổng hợp của các cửa hàng được phân công "
+                        "và đã bật chia sẻ vpbank_sharing, không truy xuất chi tiết từng đơn hàng."
+                    )
+                ),
+                filters_used={"actor_role": "rm_vpbank", "screen_id": "SC-7"},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+                fallback_used=False,
+            )
+
+        scope_ids = ctx.authorized_merchant_ids or (ctx.page_context.merchant_id,)
+        portfolio = self._tools.get_rm_portfolio_summary(scope_ids)
+        if loc == "en":
+            summary_lines = [
+                f"{m['merchant_id']}: {m['open_discrepancies']} open discrepancies, open exposure {format_vnd(m['open_exposure_vnd'])}"
+                for m in portfolio[:5]
+            ]
+            answer = (
+                f"{prefix}Authorized RM portfolio summary across {len(portfolio)} merchants: "
+                + ("; ".join(summary_lines) if summary_lines else "no aggregate metrics available yet.")
+            )
+            nav_label = "Open RM Cashflow View (SC-7)"
+        else:
+            summary_lines = [
+                f"{m['merchant_id']}: {m['open_discrepancies']} đơn lệch, sai lệch mở {format_vnd(m['open_exposure_vnd'])}"
+                for m in portfolio[:5]
+            ]
+            answer = (
+                f"{prefix}Tổng hợp danh mục {len(portfolio)} cửa hàng trong phạm vi RM được cấp quyền: "
+                + ("; ".join(summary_lines) if summary_lines else "chưa có dữ liệu tổng hợp.")
+            )
+            nav_label = "Mở góc nhìn RM (SC-7)"
+
+        ui_actions = self._safe_actions(
+            [UiAction(type="navigate", label=nav_label, params={"screen_id": "SC-7"})]
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=mask_output_text(answer, allowlist=scope_ids),
+            facts={"portfolio": portfolio, "merchant_count": len(portfolio)},
+            filters_used={"actor_role": "rm_vpbank", "authorized_merchants": list(scope_ids)},
+            ui_actions=ui_actions,
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+            fallback_used=False,
+        )
+
+    def _handle_reinvestigate(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        order_id = _resolve_target_order_id(ctx)
+        if not order_id:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    "Which order ID should System 2 Multi-Agent reinvestigate?"
+                    if loc == "en"
+                    else "Bạn muốn chạy phiên điều tra lại (System 2 Multi-Agent) cho mã đơn hàng nào?"
+                ),
+                filters_used={"merchant_id": merchant_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        deadline = self._harness.start_deadline()
+        remaining = min(max(self._harness.remaining(deadline), 1.0), 25.0)
+        report = self._investigator.investigate(
+            merchant_id=merchant_id,
+            order_id=order_id,
+            question=ctx.question,
+            as_of_date=ctx.page_context.as_of_date,
+            timeout_seconds=remaining,
+        )
+        self._investigations[report.investigation_id] = (merchant_id, report)
+
+        status: Any = "needs_review" if report.status in ("needs_review", "discrepancy_found") else "answered"
+        all_events = tuple([*events, *report.progress_events])
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="open_order",
+                    label=f"Open order {order_id}" if loc == "en" else f"Mở chi tiết đơn {order_id}",
+                    params={"screen_id": "SC-3", "merchant_id": merchant_id, "order_id": order_id},
+                ),
+                UiAction(
+                    type="highlight_evidence",
+                    label="Highlight investigation evidence" if loc == "en" else "Đánh dấu chứng từ điều tra",
+                    params={"order_id": order_id, "evidence_ids": list(report.evidence_refs[:8])},
+                ),
+            ]
+        )
+
+        proof_facts = [
+            {
+                "metric_name": p.metric_name,
+                "backend_value_vnd": p.backend_value_vnd,
+                "recomputed_value_vnd": p.recomputed_value_vnd,
+                "delta_vnd": p.delta_vnd,
+                "snapshot_id": p.snapshot_id,
+                "evidence_ids": list(p.evidence_ids),
+                "verified_by_code": p.verified_by_code,
+                "note": p.note,
+            }
+            for p in report.proofs
+        ]
+
+        if loc == "en":
+            raw_answer = (
+                f"{prefix}System 2 reinvestigation result for {order_id} (consensus {report.consensus_ratio}, "
+                f"status: {report.status}): verified across {len(report.evidence_refs)} evidence records "
+                f"on read-only snapshot {report.snapshot_id}. "
+                + (
+                    f"Missing evidence ({len(report.missing_evidence)}): please attach provider confirmation before human approval."
+                    if report.missing_evidence
+                    else "Next step: review the Shadow-Ledger proofs and submit for human approval."
+                )
+            )
+            fallback_answer = (
+                f"{prefix}System 2 reinvestigation for {order_id} completed ({report.consensus_ratio}). "
+                "Please review evidence records manually before any approval."
+            )
+        else:
+            raw_answer = (
+                f"{prefix}Kết quả điều tra System 2 cho {order_id} ({report.consensus_ratio}): "
+                f"{report.summary} Bước tiếp theo: {report.recommended_next_step}"
+            )
+            fallback_answer = (
+                f"{prefix}Phiên điều tra System 2 cho {order_id} đã hoàn tất ({report.consensus_ratio}). "
+                "Vui lòng kiểm tra chứng từ đối soát trước khi trình người phụ trách phê duyệt."
+            )
+
+        final_answer, fb_used = self._finalize_answer(
+            raw_answer,
+            locale=loc,
+            fallback_answer=fallback_answer,
+            allowlist=(merchant_id, order_id, *report.evidence_refs),
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status=status,
+            answer=final_answer,
+            facts={
+                "order_id": order_id,
+                "investigation_status": report.status,
+                "consensus_ratio": report.consensus_ratio,
+                "proofs": proof_facts,
+                "missing_evidence": list(report.missing_evidence),
+            },
+            filters_used={"merchant_id": merchant_id, "order_id": order_id, "mode": ctx.page_context.mode},
+            evidence_refs=report.evidence_refs,
+            ui_actions=ui_actions,
+            data_version={
+                "snapshot_id": report.snapshot_id,
+                "as_of_date": report.as_of_date,
+                "rule_version": report.rule_version,
+            },
+            investigation_id=report.investigation_id,
+            investigation_report=report,
+            progress_events=all_events,
+            telemetry=report.telemetry,
+            disclaimer=disclaimer,
+            model=self._harness.effective_slow_model(),
+            fallback_used=fb_used,
+        )
+
+    def _handle_case_stats(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        p_from, p_to = _extract_period(ctx)
+        if (not p_from or not p_to) and _has_period_attempt(ctx):
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    f"{prefix}Invalid date range provided. Please specify valid calendar dates with start date <= end date."
+                    if loc == "en"
+                    else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
+                ),
+                filters_used={"merchant_id": merchant_id},
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+        if not p_from or not p_to:
+            p_from, p_to = "2026-11-01", "2026-11-30"
+
+        tc = ctx.target_context
+        stats = self._tools.get_case_stats(
+            merchant_id,
+            period_from=p_from,
+            period_to=p_to,
+            channel_code=tc.channel_code if tc else None,
+            root_cause_code=tc.root_cause_code if tc else None,
+            owner_team=tc.owner_team if tc else None,
+            mode=ctx.page_context.mode,
+        )
+
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="navigate",
+                    label="Open Discrepancy Orders (SC-2)" if loc == "en" else "Mở Danh sách đơn lệch (SC-2)",
+                    params={"screen_id": "SC-2", "merchant_id": merchant_id},
+                ),
+                UiAction(
+                    type="apply_filter",
+                    label=f"Filter period {p_from} → {p_to}" if loc == "en" else f"Lọc kỳ {p_from} → {p_to}",
+                    params={"screen_id": "SC-2", "period_from": p_from, "period_to": p_to},
+                ),
+            ]
+        )
+
+        if not stats.coverage_sufficient:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_review",
+                answer=(
+                    f"{prefix}Insufficient case lifecycle history for merchant {merchant_id} "
+                    f"(period {p_from} to {p_to}, timezone +07:00)."
+                    if loc == "en"
+                    else f"{prefix}{stats.coverage_note} (Kỳ {p_from} đến {p_to}, múi giờ +07:00)."
+                ),
+                facts={
+                    "period_from": p_from,
+                    "period_to": p_to,
+                    "timezone": stats.timezone,
+                    "coverage_sufficient": False,
+                    "new_created": None,
+                    "resolved": None,
+                    "open_at_end": None,
+                },
+                filters_used=stats.filters_applied,
+                ui_actions=ui_actions,
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                progress_events=tuple(events),
+                telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        if loc == "en":
+            answer = (
+                f"{prefix}Case lifecycle stats for merchant {merchant_id} from {p_from} to {p_to} (+07:00): "
+                f"{stats.new_created} newly created, {stats.resolved} resolved (Closed), "
+                f"and {stats.open_at_end} still open at period end."
+            )
+        else:
+            answer = (
+                f"{prefix}Thống kê vòng đời hồ sơ cửa hàng {merchant_id} từ {p_from} đến {p_to} (+07:00): "
+                f"{stats.new_created} hồ sơ mới tạo, {stats.resolved} hồ sơ đã giải quyết (Đã đóng), "
+                f"và {stats.open_at_end} hồ sơ còn mở cuối kỳ."
+            )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=answer,
+            facts={
+                "period_from": p_from,
+                "period_to": p_to,
+                "timezone": stats.timezone,
+                "coverage_sufficient": True,
+                "new_created": stats.new_created,
+                "resolved": stats.resolved,
+                "open_at_end": stats.open_at_end,
+            },
+            filters_used=stats.filters_applied,
+            ui_actions=ui_actions,
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+        )
+
+    def _handle_approval_status(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        order_id = _resolve_target_order_id(ctx)
+        if not order_id:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    "Which order ID would you like to check approval status for?"
+                    if loc == "en"
+                    else "Bạn muốn kiểm tra trạng thái phê duyệt cho mã đơn hàng nào?"
+                ),
+                filters_used={"merchant_id": merchant_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+        info = self._tools.get_approval_status(merchant_id, order_id)
+        if info is None:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_review",
+                answer=(
+                    f"Order {order_id} was not found in merchant {merchant_id}."
+                    if loc == "en"
+                    else f"Không tìm thấy đơn {order_id} trong phạm vi cửa hàng {merchant_id}."
+                ),
+                filters_used={"merchant_id": merchant_id, "order_id": order_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+        level = info["approval_level"]
+        reasons_str = "; ".join(info["reasons"])
+        if loc == "en":
+            answer = (
+                f"{prefix}Order {order_id} requires approval level {level} "
+                f"(status: {_approval_label(str(info.get('approval_status', 'NONE')), 'en')})."
+                if level > 0
+                else f"{prefix}Order {order_id} does not require approval."
+            )
+            nav_label = "Open Approval Queue (SC-4)"
+        else:
+            answer = (
+                f"{prefix}Đơn {order_id} yêu cầu duyệt cấp {level} ({reasons_str})."
+                if level > 0
+                else f"{prefix}Đơn {order_id} không cần phê duyệt ({reasons_str})."
+            )
+            nav_label = "Mở Hàng chờ duyệt (SC-4)"
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="navigate",
+                    label=nav_label,
+                    params={"screen_id": "SC-4", "merchant_id": merchant_id, "order_id": order_id},
+                )
+            ]
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=answer,
+            facts=info,
+            filters_used={"merchant_id": merchant_id, "order_id": order_id},
+            ui_actions=ui_actions,
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+        )
+
+    def _handle_prefill_draft(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        order_id = _resolve_target_order_id(ctx)
+        if not order_id:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    "Which order ID would you like to prefill an advisory draft for?"
+                    if loc == "en"
+                    else "Bạn muốn điền sẵn bản nháp xử lý cho mã đơn hàng nào?"
+                ),
+                filters_used={"merchant_id": merchant_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+        order = self._tools.get_order_context(merchant_id, order_id)
+        if order is None:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_review",
+                answer=(
+                    f"Order {order_id} was not found under merchant {merchant_id}."
+                    if loc == "en"
+                    else f"Không tìm thấy đơn {order_id} thuộc cửa hàng {merchant_id}."
+                ),
+                filters_used={"merchant_id": merchant_id, "order_id": order_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        draft_type = _detect_draft_type(ctx.question, order.open_exposure_vnd, order.changes_books)
+        lock_reason = check_draft_allowed(order, draft_type)
+        if lock_reason is not None:
+            loc_reason = (
+                _lock_reason_en(
+                    order.root_cause_code,
+                    draft_type,
+                    order.open_exposure_vnd,
+                    order.changes_books,
+                )
+                if loc == "en"
+                else lock_reason
+            )
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="denied",
+                answer=(
+                    f"{prefix}Cannot create '{draft_type}' draft for {order_id}: {loc_reason}"
+                    if loc == "en"
+                    else f"{prefix}Không thể tạo bản nháp '{draft_type}' cho {order_id}: {lock_reason}"
+                ),
+                facts={"order_id": order_id, "draft_type": draft_type, "lock_reason": loc_reason},
+                filters_used={"merchant_id": merchant_id, "order_id": order_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        draft = self._order_advisor.generate_draft(order, draft_type)
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="open_order",
+                    label=f"Open order {order_id}" if loc == "en" else f"Mở đơn {order_id}",
+                    params={"screen_id": "SC-3", "merchant_id": merchant_id, "order_id": order_id},
+                ),
+                UiAction(
+                    type="prefill_draft",
+                    label=(
+                        f"Prefill {draft_type} draft (for human review)"
+                        if loc == "en"
+                        else f"Điền sẵn bản nháp {draft_type} (chờ duyệt)"
+                    ),
+                    params={
+                        "order_id": order_id,
+                        "draft_type": draft_type,
+                        "content": draft.content,
+                    },
+                    requires_confirm=True,
+                ),
+            ]
+        )
+        answer = (
+            f"{prefix}Prepared an advisory '{draft_type}' draft for {order_id} ready for your review "
+            "before manual submission (DOSANA never executes refunds, claims, or ledger entries automatically)."
+            if loc == "en"
+            else (
+                f"{prefix}Đã chuẩn bị bản nháp '{draft_type}' cho {order_id} và sẵn sàng điền vào biểu mẫu "
+                "để bạn kiểm tra trước khi trình duyệt (hệ thống không tự gửi/hoàn tiền)."
+            )
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=answer,
+            facts={
+                "order_id": order_id,
+                "draft_type": draft_type,
+                "draft_content": draft.content,
+                "approval_level": order.approval_level,
+            },
+            filters_used={"merchant_id": merchant_id, "order_id": order_id},
+            evidence_refs=tuple(ev.record_id for ev in order.evidence),
+            ui_actions=ui_actions,
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=2, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model=draft.model,
+            fallback_used=draft.fallback_used,
+        )
+
+    def _handle_vpbank_advisory(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        evals = self._tools.get_channel_evaluations(merchant_id)
+        if not evals:
+            chunks = self._rag.retrieve("vpbank_official", query=ctx.question, top_k=2)
+            answer = (
+                f"{prefix}VPBank official fee schedule effective 01/08/2026 (excl. VAT) — see SC-5 for channel breakdown and published fee notes."
+                if loc == "en"
+                else (
+                    f"{prefix}Thông tin biểu phí VPBank hiệu lực 01/08/2026 (chưa VAT): "
+                    + " | ".join(c.content for c in chunks)
+                )
+            )
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="answered",
+                answer=answer,
+                facts={"effective_date": "2026-08-01", "criteria_count": 7},
+                filters_used={"merchant_id": merchant_id, "screen_id": "SC-5"},
+                evidence_refs=tuple(c.doc_id for c in chunks),
+                ui_actions=self._safe_actions(
+                    [
+                        UiAction(
+                            type="navigate",
+                            label=(
+                                "Open Channel & VPBank Advisory (SC-5)"
+                                if loc == "en"
+                                else "Mở Đề xuất kênh & VPBank (SC-5)"
+                            ),
+                            params={"screen_id": "SC-5", "merchant_id": merchant_id},
+                        )
+                    ]
+                ),
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        adv = self._vpbank_advisor.advise_merchant_channels(
+            VpbankAdvisoryRequestContext(
+                merchant_id=merchant_id,
+                business_type="sme",
+                channels=tuple(evals),
+                consent=ctx.consent,
+            )
+        )
+        if loc == "en":
+            lines = [
+                f"{r.channel_code}: {r.recommended_service or 'Evidence-only support'}"
+                for r in adv.recommendations
+            ]
+            raw_answer = (
+                f"{prefix}7-criteria BRD v1.1 channel assessment (VPBank fee schedule effective 01/08/2026, excl. VAT): "
+                + "; ".join(lines)
+                + ". Open SC-5 to inspect detailed fee terms and scope notes."
+            )
+            fallback_answer = (
+                f"{prefix}Channel advisory for {merchant_id} is ready in SC-5 based on the VPBank fee schedule effective 01/08/2026 (excl. VAT)."
+            )
+            nav_label = "Open Channel & VPBank Advisory (SC-5)"
+        else:
+            lines = [
+                f"{r.channel_code}: {r.recommended_service or 'Chỉ hỗ trợ gói bằng chứng'} — {r.reason}"
+                for r in adv.recommendations
+            ]
+            raw_answer = (
+                f"{prefix}Đánh giá theo 7 tiêu chí BRD v1.1 (biểu phí VPBank hiệu lực 01/08/2026, chưa VAT): "
+                + " ".join(lines)
+            )
+            fallback_answer = (
+                f"{prefix}Đánh giá kênh thanh toán cho {merchant_id} đã sẵn sàng tại màn hình SC-5 theo biểu phí VPBank hiệu lực 01/08/2026 (chưa VAT)."
+            )
+            nav_label = "Mở màn hình Đề xuất kênh & VPBank (SC-5)"
+
+        final_answer, fb_used = self._finalize_answer(
+            raw_answer,
+            locale=loc,
+            fallback_answer=fallback_answer,
+            allowlist=(merchant_id,),
+            fallback_used=adv.fallback_used,
+        )
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="navigate",
+                    label=nav_label,
+                    params={"screen_id": "SC-5", "merchant_id": merchant_id},
+                )
+            ]
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=final_answer,
+            facts={
+                "merchant_id": merchant_id,
+                "criteria_count": 7,
+                "effective_date": "2026-08-01",
+                "recommendations": [
+                    {
+                        "channel_code": r.channel_code,
+                        "recommendation_mode": r.recommendation_mode,
+                        "recommended_service": r.recommended_service,
+                        "fee_text": r.fee_text,
+                        "settlement_time_text": r.settlement_time_text,
+                    }
+                    for r in adv.recommendations
+                ],
+            },
+            filters_used={"merchant_id": merchant_id, "screen_id": "SC-5"},
+            ui_actions=ui_actions,
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=2, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model=adv.model,
+            fallback_used=fb_used,
+        )
+
+    def _handle_consent_guide(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        if loc == "en":
+            answer = (
+                f"{prefix}If VPBank data sharing (vpbank_sharing=false) is disabled, VPBank RMs cannot view "
+                "your cashflow health summary or aggregate metrics (the backend enforces HTTP 403 fail-closed). "
+                "You can still enable ai_explanation separately for internal reconciliation assistance."
+            )
+            nav_label = "Open Consent & Audit Management (SC-6)"
+        else:
+            answer = (
+                f"{prefix}Nếu tắt chia sẻ dữ liệu (vpbank_sharing=false), RM VPBank sẽ không xem được "
+                "báo cáo sức khỏe dòng tiền hay chỉ số tổng hợp của cửa hàng (hệ thống chặn 403 fail-closed). "
+                "Bạn vẫn có thể bật riêng ai_explanation để dùng trợ lý đối soát nội bộ."
+            )
+            nav_label = "Mở quản lý Đồng ý chia sẻ (SC-6)"
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="navigate",
+                    label=nav_label,
+                    params={"screen_id": "SC-6", "merchant_id": merchant_id},
+                )
+            ]
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=answer,
+            facts={
+                "consent_ai_granted": resolve_ai_consent(ctx.consent),
+                "consent_vpbank_granted": resolve_bank_consent(ctx.consent),
+            },
+            filters_used={"merchant_id": merchant_id, "screen_id": "SC-6"},
+            ui_actions=ui_actions,
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+        )
+
+    def _handle_anomaly_query(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        p_from, p_to = _extract_period(ctx)
+        if (not p_from or not p_to) and _has_period_attempt(ctx):
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    f"{prefix}Invalid date range provided. Please specify valid calendar dates with start date <= end date."
+                    if loc == "en"
+                    else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
+                ),
+                filters_used={"merchant_id": merchant_id, "only_anomalies": True},
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+        extracted = _extract_anomaly_filters(ctx)
+        channel_code = extracted["channel_code"]
+        root_cause_code = extracted["root_cause_code"]
+        priority = extracted["priority"]
+        approval_status = extracted["approval_status"]
+
+        summary = self._tools.get_anomaly_summary(
+            merchant_id,
+            channel_code=channel_code,
+            root_cause_code=root_cause_code,
+            priority=priority,
+            approval_status=approval_status,
+            period_from=p_from,
+            period_to=p_to,
+        )
+        if summary is None:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_review",
+                answer=(
+                    f"{prefix}No reconciliation data is available to summarize anomalies for merchant {merchant_id}."
+                    if loc == "en"
+                    else (
+                        f"{prefix}Chưa có dữ liệu đối soát để thống kê giao dịch bất thường "
+                        f"cho cửa hàng {merchant_id}."
+                    )
+                ),
+                filters_used={"merchant_id": merchant_id, "only_anomalies": True},
+                progress_events=tuple(events),
+                telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        total_anomalies = int(summary["total_anomalies"])
+        total_orders = int(summary["total_orders"])
+        in_transit_excluded = int(summary["in_transit_excluded"])
+        total_exposure = int(summary["total_open_exposure_vnd"])
+        by_priority: dict[str, dict[str, int]] = summary["by_priority"]
+        by_root_cause: list[dict[str, Any]] = summary["by_root_cause"]
+
+        filter_desc_parts: list[str] = []
+        if priority:
+            filter_desc_parts.append(f"priority {priority}" if loc == "en" else f"mức ưu tiên {priority}")
+        if channel_code:
+            filter_desc_parts.append(f"channel {channel_code}" if loc == "en" else f"kênh {channel_code}")
+        if root_cause_code:
+            rc_label = _rc_label(root_cause_code, loc)
+            filter_desc_parts.append(f"root cause {rc_label}" if loc == "en" else f"nguyên nhân {rc_label}")
+        if approval_status:
+            ap_label = _approval_label(approval_status, loc)
+            filter_desc_parts.append(
+                f"approval status {ap_label}" if loc == "en" else f"trạng thái duyệt {ap_label}"
+            )
+        if p_from and p_to:
+            filter_desc_parts.append(f"period {p_from} → {p_to}" if loc == "en" else f"kỳ {p_from} → {p_to}")
+        scope_desc = f" ({', '.join(filter_desc_parts)})" if filter_desc_parts else ""
+
+        if loc == "en":
+            if total_anomalies == 0:
+                answer = (
+                    f"{prefix}Merchant {merchant_id} currently has 0 anomalous transactions{scope_desc} "
+                    f"out of {total_orders} orders (excluding matched orders and "
+                    f"{in_transit_excluded} in-transit orders within SLA)."
+                )
+            else:
+                priority_bits = [
+                    f"{prio}: {info['count']} orders ({format_vnd(int(info['open_exposure_vnd']))})"
+                    for prio, info in by_priority.items()
+                ]
+                top_rc_bits = [
+                    f"{_rc_label(str(item['root_cause_code']), 'en')} "
+                    f"({item['count']} orders, {format_vnd(int(item['open_exposure_vnd']))})"
+                    for item in by_root_cause[:3]
+                ]
+                answer = (
+                    f"{prefix}Merchant {merchant_id} has {total_anomalies} anomalous transactions{scope_desc} "
+                    f"out of {total_orders} orders (excluding matched orders and {in_transit_excluded} in-transit orders), "
+                    f"with net open exposure of {format_vnd(total_exposure)}."
+                )
+                if priority_bits:
+                    answer += f" By priority: {'; '.join(priority_bits)}."
+                if top_rc_bits:
+                    answer += f" Top root causes: {', '.join(top_rc_bits)}."
+        else:
+            if total_anomalies == 0:
+                answer = (
+                    f"{prefix}Cửa hàng {merchant_id} hiện ghi nhận 0 giao dịch bất thường{scope_desc} "
+                    f"trong tổng số {total_orders} đơn (đã loại trừ đơn khớp và "
+                    f"{in_transit_excluded} đơn đang trong hạn quyết toán)."
+                )
+            else:
+                priority_bits = [
+                    f"{prio}: {info['count']} đơn ({format_vnd(int(info['open_exposure_vnd']))})"
+                    for prio, info in by_priority.items()
+                ]
+                top_rc_bits = [
+                    f"{_rc_label(str(item['root_cause_code']), 'vi')} "
+                    f"({item['count']} đơn, {format_vnd(int(item['open_exposure_vnd']))})"
+                    for item in by_root_cause[:3]
+                ]
+                answer = (
+                    f"{prefix}Cửa hàng {merchant_id} có {total_anomalies} giao dịch bất thường{scope_desc} "
+                    f"trên tổng {total_orders} đơn (không tính đơn khớp và {in_transit_excluded} đơn đang trong hạn quyết toán), "
+                    f"tổng sai lệch mở ròng {format_vnd(total_exposure)}."
+                )
+                if priority_bits:
+                    answer += f" Phân theo ưu tiên: {'; '.join(priority_bits)}."
+                if top_rc_bits:
+                    answer += f" Nguyên nhân nổi bật: {', '.join(top_rc_bits)}."
+
+        filter_params: dict[str, Any] = {
+            "screen_id": "SC-2",
+            "merchant_id": merchant_id,
+            "only_anomalies": True,
+        }
+        if channel_code:
+            filter_params["channel_code"] = channel_code
+        if root_cause_code:
+            filter_params["root_cause_code"] = root_cause_code
+        if priority:
+            filter_params["priority"] = priority
+        if approval_status:
+            filter_params["approval_status"] = approval_status
+
+        filter_label_parts = ["Anomalies only" if loc == "en" else "Chỉ đơn bất thường"]
+        if priority:
+            filter_label_parts.append(priority)
+        if channel_code:
+            filter_label_parts.append(channel_code)
+        if root_cause_code:
+            filter_label_parts.append(_rc_label(root_cause_code, loc))
+        if approval_status:
+            filter_label_parts.append(_approval_label(approval_status, loc))
+
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="apply_filter",
+                    label=(
+                        f"Filter orders: {' · '.join(filter_label_parts)}"
+                        if loc == "en"
+                        else f"Lọc đơn: {' · '.join(filter_label_parts)}"
+                    ),
+                    params=filter_params,
+                ),
+            ]
+        )
+
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=mask_output_text(answer, allowlist=[merchant_id]),
+            facts={
+                "merchant_id": merchant_id,
+                "total_orders": total_orders,
+                "total_anomalies": total_anomalies,
+                "in_transit_excluded": in_transit_excluded,
+                "total_open_exposure_vnd": total_exposure,
+                "total_abs_exposure_vnd": int(summary["total_abs_exposure_vnd"]),
+                "overpaid_count": int(summary["overpaid_count"]),
+                "underpaid_count": int(summary["underpaid_count"]),
+                "by_priority": by_priority,
+                "by_root_cause": by_root_cause,
+                "by_channel": summary["by_channel"],
+            },
+            filters_used={
+                k: v
+                for k, v in {
+                    "merchant_id": merchant_id,
+                    "channel_code": channel_code,
+                    "root_cause_code": root_cause_code,
+                    "priority": priority,
+                    "approval_status": approval_status,
+                    "only_anomalies": True,
+                    "period_from": p_from,
+                    "period_to": p_to,
+                }.items()
+                if v is not None
+            },
+            ui_actions=ui_actions,
+            data_version={
+                "as_of_date": _resolve_as_of_date(ctx, summary),
+                "rule_version": str(summary.get("rule_version") or "b1-v1"),
+            },
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+            fallback_used=False,
+        )
+
+    def _handle_period_metrics(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        p_from, p_to = _extract_period(ctx)
+        if (not p_from or not p_to) and _has_period_attempt(ctx):
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    f"{prefix}Invalid date range provided. Please specify valid calendar dates with start date <= end date."
+                    if loc == "en"
+                    else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
+                ),
+                filters_used={"merchant_id": merchant_id},
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+        channel = ctx.target_context.channel_code if ctx.target_context else None
+        metrics = self._tools.get_period_metrics(
+            merchant_id, period_from=p_from, period_to=p_to, channel_code=channel
+        )
+        if metrics is None:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_review",
+                answer=(
+                    f"{prefix}No aggregate metrics are available for merchant {merchant_id} in the requested scope."
+                    if loc == "en"
+                    else f"{prefix}Chưa có số liệu tổng hợp cho cửa hàng {merchant_id} trong phạm vi truy vấn."
+                ),
+                filters_used={"merchant_id": merchant_id, "period_from": p_from, "period_to": p_to},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+        if loc == "en":
+            answer = (
+                f"{prefix}Overview for merchant {merchant_id}: {metrics.total_orders} orders, "
+                f"GMV {format_vnd(metrics.gmv_vnd)}, match rate {metrics.match_rate * 100:.1f}%, "
+                f"in-transit {format_vnd(metrics.in_transit_vnd)}, "
+                f"open exposure {format_vnd(metrics.open_exposure_vnd)} ({metrics.open_discrepancies} discrepant orders)."
+            )
+            nav_label = "Open Cashflow Overview (SC-1)"
+        else:
+            answer = (
+                f"{prefix}Tổng quan cửa hàng {merchant_id}: {metrics.total_orders} đơn, "
+                f"GMV {format_vnd(metrics.gmv_vnd)}, tỷ lệ khớp {metrics.match_rate * 100:.1f}%, "
+                f"tiền đang về {format_vnd(metrics.in_transit_vnd)}, "
+                f"sai lệch mở {format_vnd(metrics.open_exposure_vnd)} ({metrics.open_discrepancies} đơn lệch)."
+            )
+            nav_label = "Mở Tổng quan dòng tiền (SC-1)"
+
+        ui_actions = self._safe_actions(
+            [
+                UiAction(
+                    type="navigate",
+                    label=nav_label,
+                    params={"screen_id": "SC-1", "merchant_id": merchant_id},
+                )
+            ]
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=answer,
+            facts={
+                "total_orders": metrics.total_orders,
+                "gmv_vnd": metrics.gmv_vnd,
+                "match_rate": metrics.match_rate,
+                "open_exposure_vnd": metrics.open_exposure_vnd,
+                "in_transit_vnd": metrics.in_transit_vnd,
+                "open_discrepancies": metrics.open_discrepancies,
+            },
+            filters_used={"merchant_id": merchant_id, "period_from": p_from, "period_to": p_to, "channel_code": channel},
+            ui_actions=ui_actions,
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+        )
+
+    def _handle_order_explain(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        order_id = _resolve_target_order_id(ctx)
+        if not order_id:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    "Which order ID are you asking about? Please provide an order ID (e.g. ORD-00373) or open Order Detail."
+                    if loc == "en"
+                    else "Bạn đang hỏi về mã đơn hàng nào? Hãy nêu mã đơn (vd. ORD-00373) hoặc mở trang Chi tiết đơn."
+                ),
+                filters_used={"merchant_id": merchant_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        order = self._tools.get_order_context(merchant_id, order_id)
+        if order is None:
+            return AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_review",
+                answer=(
+                    f"Order {order_id} was not found in merchant {merchant_id}."
+                    if loc == "en"
+                    else f"Không tìm thấy đơn {order_id} trong phạm vi cửa hàng {merchant_id}."
+                ),
+                filters_used={"merchant_id": merchant_id, "order_id": order_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+            )
+
+        exp = self._order_advisor.explain_order(order)
+        ev_ids = tuple(ev.record_id for ev in order.evidence)
+        actions = [
+            UiAction(
+                type="open_order",
+                label=f"Open order detail {order_id}" if loc == "en" else f"Mở chi tiết đơn {order_id}",
+                params={"screen_id": "SC-3", "merchant_id": merchant_id, "order_id": order_id},
+            )
+        ]
+        if ev_ids:
+            actions.append(
+                UiAction(
+                    type="highlight_evidence",
+                    label="Inspect reconciliation evidence" if loc == "en" else "Xem chứng từ đối soát",
+                    params={"order_id": order_id, "evidence_ids": list(ev_ids[:6])},
+                )
+            )
+
+        rc_en = _rc_label(order.root_cause_code, "en")
+        approval_note_en = (
+            f"Approval level {order.approval_level} is required before execution."
+            if order.approval_level > 0
+            else "No approval action is required."
+        )
+        fallback_en = (
+            f"{prefix}Order {order.order_id} ({order.channel_code}) is classified as '{rc_en}' "
+            f"with open exposure {format_vnd(order.open_exposure_vnd)}. "
+            f"Next step: inspect linked evidence records and submit for human review. {approval_note_en}"
+        )
+        fallback_vi = (
+            f"{prefix}Đơn {order.order_id} ({order.channel_code}) có nguyên nhân '{_rc_label(order.root_cause_code, 'vi')}' "
+            f"với sai lệch mở {format_vnd(order.open_exposure_vnd)}. "
+            "Bước tiếp theo: kiểm tra chứng từ đối soát và trình người phụ trách phê duyệt."
+        )
+
+        raw_answer = (
+            fallback_en
+            if loc == "en"
+            else f"{prefix}{exp.what_happened} {exp.why} Bước tiếp theo: {exp.next_step}"
+        )
+        final_answer, fb_used = self._finalize_answer(
+            raw_answer,
+            locale=loc,
+            fallback_answer=fallback_en if loc == "en" else fallback_vi,
+            allowlist=(merchant_id, order_id, *ev_ids),
+            approval_level=order.approval_level,
+            fallback_used=exp.fallback_used,
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=final_answer,
+            facts={
+                "order_id": order.order_id,
+                "root_cause_code": order.root_cause_code,
+                "open_exposure_vnd": order.open_exposure_vnd,
+                "customer_payable_vnd": order.customer_payable_vnd,
+                "approval_level": order.approval_level,
+                "confidence": exp.confidence,
+            },
+            filters_used={"merchant_id": merchant_id, "order_id": order_id, "screen_id": ctx.page_context.screen_id},
+            evidence_refs=ev_ids,
+            ui_actions=self._safe_actions(actions),
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(tool_calls=2, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model=exp.model,
+            fallback_used=fb_used,
+        )

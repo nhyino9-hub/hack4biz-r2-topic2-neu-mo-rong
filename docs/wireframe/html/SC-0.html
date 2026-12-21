@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng nhập và chọn cửa hàng · DOSANA</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <style>
+    .app.app-single { grid-template-columns: minmax(0, 1fr); }
+    .main.main-center { align-items: center; padding-top: 40px; }
+    .auth-wrap { width: 540px; max-width: 100%; display: flex; flex-direction: column; gap: 16px; }
+    .auth-head { text-align: center; }
+    .auth-title { font-size: 20px; font-weight: 700; color: var(--text); }
+    .auth-sub { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+    .session-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .session-col { display: flex; flex-direction: column; gap: 2px; min-width: 160px; }
+    .rm-list { display: flex; flex-direction: column; gap: 10px; }
+    .rm-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-alt); }
+    .rm-item .rm-note { margin-left: auto; }
+  </style>
+</head>
+<body>
+  <div class="app app-single">
+
+    <!-- Thanh trên chung -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="wordmark" href="SC-0.html" aria-label="DOSANA">
+          <span class="wordmark-mark" aria-hidden="true">D</span>
+          <span>DOSANA</span>
+        </a>
+      </div>
+
+      <div class="topbar-right">
+        <button class="selector" type="button" aria-label="Chọn ngày đánh giá">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
+            <path d="M3.5 10h17"/>
+            <path d="M8 3v4"/>
+            <path d="M16 3v4"/>
+          </svg>
+          <span class="sel-prefix">Ngày đánh giá:</span>
+          <span>02/12/2026</span>
+          <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+
+        <span class="sim-badge" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7.5V12l3 2"/>
+          </svg>
+          Mô phỏng
+        </span>
+      </div>
+    </header>
+
+    <!-- Vùng nội dung -->
+    <main class="main main-center">
+
+      <div class="auth-wrap">
+
+        <div class="auth-head">
+          <h1 class="auth-title">Đăng nhập và chọn cửa hàng</h1>
+          <p class="auth-sub">Tài khoản nội bộ của cửa hàng hoặc ngân hàng</p>
+        </div>
+
+        <!-- Khối đăng nhập -->
+        <section class="card" aria-label="Đăng nhập">
+          <div class="card-head">
+            <h2 class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="10.5" width="14" height="10" rx="2"/>
+                <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>
+              </svg>
+              <span>Đăng nhập</span>
+            </h2>
+          </div>
+
+          <div class="alert alert-warn mb-12" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7.5V12l3 2"/>
+            </svg>
+            <span>Phiên đã hết, đăng nhập lại</span>
+          </div>
+
+          <form>
+            <div class="form-row">
+              <label class="form-label" for="login-account">Tài khoản</label>
+              <input class="input" id="login-account" name="account" type="text" placeholder="Tài khoản nội bộ của cửa hàng hoặc ngân hàng" autocomplete="username">
+            </div>
+            <div class="form-row">
+              <label class="form-label" for="login-password">Mật khẩu</label>
+              <input class="input" id="login-password" name="password" type="password" value="demo-password" autocomplete="current-password">
+            </div>
+            <button class="btn btn-primary btn-lg btn-block mt-8" type="button">Đăng nhập</button>
+          </form>
+        </section>
+
+        <!-- Khối cửa hàng theo phiên -->
+        <section class="card" aria-label="Cửa hàng theo phiên">
+          <div class="card-head">
+            <h2 class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 10 5.5 4.5h13L20 10"/>
+                <path d="M4 10h16v9.5H4z"/>
+                <path d="M9.5 19.5v-6h5v6"/>
+              </svg>
+              <span>Cửa hàng theo phiên</span>
+            </h2>
+          </div>
+
+          <div class="session-row">
+            <div class="session-col">
+              <span class="side-label">Cửa hàng</span>
+              <span class="strong">MCH-018</span>
+            </div>
+            <div class="session-col">
+              <span class="side-label">Vai trò</span>
+              <span class="strong">Kế toán (Q1, Q2)</span>
+            </div>
+            <a class="btn btn-primary" href="SC-1.html">Vào cửa hàng</a>
+          </div>
+        </section>
+
+        <!-- Khối RM (P1) -->
+        <section class="card" aria-label="Cửa hàng được phân công cho RM">
+          <div class="card-head">
+            <h2 class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5"/>
+                <path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>
+              </svg>
+              <span>Cửa hàng được phân công (RM)</span>
+            </h2>
+            <span class="pill pill-purple">P1</span>
+          </div>
+
+          <div class="rm-list">
+            <label class="choice rm-item">
+              <input type="radio" name="rm-store" value="MCH-018" checked>
+              <span class="strong">MCH-018</span>
+              <span class="pill pill-gray rm-note">Chỉ xem</span>
+            </label>
+          </div>
+
+          <p class="note mt-8">Chỉ hiện cửa hàng được phân công và đang bật đồng ý; cửa hàng chưa đồng ý không xuất hiện trong danh sách.</p>
+
+          <div class="card-foot">
+            <span>Mở ở chế độ chỉ xem: Tổng quan, Kênh thu và VPBank, Sức khỏe dòng tiền</span>
+            <a class="link link-arrow" href="SC-1.html">
+              <span>Mở chỉ xem</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"/>
+                <path d="m13 6 6 6-6 6"/>
+              </svg>
+            </a>
+          </div>
+        </section>
+
+      </div>
+
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,22 @@
+[project]
+name = "b1-revenue-assurance"
+version = "0.1.0"
+description = "Hack4Biz Round 2 Topic 2 - merchant revenue assurance reconciliation engine"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.110",
+  "httpx>=0.27",
+  "pydantic>=2.6",
+  "tzdata>=2024.1",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dev = []
+
+[tool.setuptools]
+packages = ["app", "app.domain", "app.application", "app.ingest", "app.persistence", "app.infrastructure", "app.api"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

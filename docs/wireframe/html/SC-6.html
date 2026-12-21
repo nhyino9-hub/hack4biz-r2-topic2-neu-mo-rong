@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đồng ý và chia sẻ · DOSANA</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- Thanh trên chung -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="wordmark" href="SC-1.html" aria-label="DOSANA">
+          <span class="wordmark-mark" aria-hidden="true">D</span>
+          <span>DOSANA</span>
+        </a>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <button class="selector selector-store" type="button" aria-label="Chọn cửa hàng">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 10 5.5 4.5h13L20 10"/>
+            <path d="M4 10h16v9.5H4z"/>
+            <path d="M9.5 19.5v-6h5v6"/>
+          </svg>
+          <span>MCH-018</span>
+          <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button class="selector selector-bell" type="button" aria-label="Cảnh báo chưa xem: 1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+          </svg>
+          <span class="bell-count">1</span>
+        </button>
+
+        <button class="btn btn-primary topbar-run" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.3-5.6"/>
+            <path d="M20 4v4h-4"/>
+          </svg>
+          <span>Chạy hằng ngày</span>
+        </button>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
+        <button class="selector" type="button" aria-label="Chọn ngày đánh giá">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
+            <path d="M3.5 10h17"/>
+            <path d="M8 3v4"/>
+            <path d="M16 3v4"/>
+          </svg>
+          <span class="sel-prefix">Ngày đánh giá:</span>
+          <span>02/12/2026</span>
+          <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+
+        <span class="sim-badge" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7.5V12l3 2"/>
+          </svg>
+          Mô phỏng
+        </span>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
+        <button class="selector" type="button" aria-label="Chọn vai trò">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.5"/>
+            <path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>
+          </svg>
+          <span class="sel-prefix">Vai trò:</span>
+          <span>Chủ cửa hàng</span>
+          <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+
+        <span class="avatar" title="Chủ cửa hàng">CH</span>
+      </div>
+    </header>
+
+    <!-- Điều hướng trái -->
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="nav-section">Tổng quan</div>
+
+      <a class="nav-item" href="SC-1.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+        <span>Tổng quan</span>
+      </a>
+
+      <div class="nav-section">Nghiệp vụ</div>
+
+      <a class="nav-item" href="SC-2.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3.5 21.5 20h-19L12 3.5Z"/>
+          <path d="M12 10v4"/>
+          <path d="M12 17h.01"/>
+        </svg>
+        <span>Việc cần xử lý</span>
+      </a>
+
+      <a class="nav-item" href="SC-4.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="5" y="4" width="14" height="17" rx="2"/>
+          <path d="M9 4V3h6v1"/>
+          <path d="m9 13 2 2 4-4"/>
+        </svg>
+        <span>Hàng chờ duyệt</span>
+      </a>
+
+      <a class="nav-item" href="SC-5.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+          <path d="M3 10h18"/>
+          <path d="M7 15h4"/>
+        </svg>
+        <span>Kênh thu và VPBank</span>
+      </a>
+
+      <a class="nav-item" href="SC-9.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 20h18"/>
+          <path d="M7 20v-6"/>
+          <path d="M12 20V8"/>
+          <path d="M17 20v-9"/>
+        </svg>
+        <span>Báo cáo theo kỳ</span>
+      </a>
+
+      <a class="nav-item" href="SC-10.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12h4l2.5-6 4 12L16 12h5"/>
+        </svg>
+        <span>Sức khỏe dòng tiền</span>
+        <span class="nav-badge">P1</span>
+      </a>
+
+      <a class="nav-item" href="SC-11.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
+          <path d="M3.5 10h17"/>
+          <path d="M8 3v4"/>
+          <path d="M16 3v4"/>
+        </svg>
+        <span>Lịch tiền về</span>
+        <span class="nav-badge">P1</span>
+      </a>
+
+      <a class="nav-item" href="SC-8.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 16V4"/>
+          <path d="m7 9 5-5 5 5"/>
+          <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+        </svg>
+        <span>Nạp dữ liệu</span>
+      </a>
+
+      <div class="nav-section">Nền tảng</div>
+
+      <a class="nav-item active" href="SC-6.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6L12 3Z"/>
+          <path d="m8.5 12 2.5 2.5 4.5-5"/>
+        </svg>
+        <span>Đồng ý và chia sẻ</span>
+      </a>
+
+      <a class="nav-item" href="SC-14.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 6h12"/>
+          <path d="M8 12h12"/>
+          <path d="M8 18h12"/>
+          <path d="M4 6h.01"/>
+          <path d="M4 12h.01"/>
+          <path d="M4 18h.01"/>
+        </svg>
+        <span>Nhật ký kiểm toán</span>
+      </a>
+
+      <a class="nav-item" href="SC-12.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 6h8"/>
+          <path d="M18 6h2"/>
+          <circle cx="15" cy="6" r="2"/>
+          <path d="M4 12h2"/>
+          <path d="M12 12h8"/>
+          <circle cx="9" cy="12" r="2"/>
+          <path d="M4 18h8"/>
+          <path d="M18 18h2"/>
+          <circle cx="15" cy="18" r="2"/>
+        </svg>
+        <span>Quản trị</span>
+        <span class="nav-badge">P1</span>
+      </a>
+    </aside>
+
+    <!-- Vùng nội dung -->
+    <main class="main">
+
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Đồng ý và chia sẻ</h1>
+          <p class="page-sub">Cửa hàng <strong>MCH-018</strong> · Người thực hiện: Chủ cửa hàng (Q5; vai trò triển khai <span class="code">APPROVER_L2</span>)</p>
+        </div>
+      </div>
+
+      <!-- Mục đích đồng ý -->
+      <section class="card" aria-label="Mục đích đồng ý">
+        <div class="card-head">
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6L12 3Z"/>
+              <path d="m8.5 12 2.5 2.5 4.5-5"/>
+            </svg>
+            <span>Mục đích đồng ý</span>
+          </h2>
+          <span class="pill pill-green">2/3 mục đích đang bật</span>
+        </div>
+
+        <div class="alert alert-success mb-12" role="status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="m8 12.5 2.5 2.5 5-5.5"/>
+          </svg>
+          <div>
+            <span class="alert-title">Đã bật đồng ý xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che</span>
+            <span class="small">Đã bật chia sẻ bản tóm tắt với VPBank</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Mục đích</th>
+                <th>Trạng thái đồng ý</th>
+                <th style="width: 160px;">Công tắc</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <span class="strong">Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che</span>
+                  <span class="sub-line"><span class="code">ai_explanation</span> · Cần bật để dùng tính năng AI; đối soát bằng luật không phụ thuộc mục đích này</span>
+                </td>
+                <td><span class="pill pill-green">Đang bật</span></td>
+                <td>
+                  <label class="toggle">
+                    <input type="checkbox" name="purpose-ai" value="ai_explanation" checked aria-label="Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che">
+                    <span class="toggle-track" aria-hidden="true"></span>
+                    <span>Bật</span>
+                  </label>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="strong">Chia sẻ bản tóm tắt với VPBank</span>
+                  <span class="sub-line"><span class="code">vpbank_sharing</span> (đặc tả <span class="code">share_with_vpbank</span>) · MĐ1 · Mặc định tắt khi tạo cửa hàng; thu hồi sẽ chặn mọi lần gửi mới, ẩn cửa hàng khỏi RM</span>
+                </td>
+                <td><span class="pill pill-green">Đang bật</span></td>
+                <td>
+                  <label class="toggle">
+                    <input type="checkbox" name="purpose-vpbank" value="vpbank_sharing" checked aria-label="Chia sẻ bản tóm tắt với VPBank">
+                    <span class="toggle-track" aria-hidden="true"></span>
+                    <span>Bật</span>
+                  </label>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="strong">Dùng doanh thu đã xác minh cho tín dụng</span>
+                  <span class="pill pill-amber">Lộ trình</span>
+                  <span class="sub-line"><span class="code">verified_revenue_other_purpose</span> · MĐ2 · Mặc định tắt · Lộ trình; trong MVP chỉ ghi nhận đồng ý; chưa có tính năng tín dụng</span>
+                </td>
+                <td><span class="pill pill-gray">Đang tắt</span></td>
+                <td>
+                  <label class="toggle">
+                    <input type="checkbox" name="purpose-credit" value="verified_revenue_other_purpose" aria-label="Dùng doanh thu đã xác minh cho tín dụng">
+                    <span class="toggle-track" aria-hidden="true"></span>
+                    <span>Tắt</span>
+                  </label>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="note mt-12">Mỗi mục đích một công tắc; bật hay thu hồi đều lưu riêng theo từng mục đích và rút lại được. Hai mục đích tùy chọn (MĐ1, MĐ2) mặc định tắt khi tạo cửa hàng; dịch vụ đối soát bằng luật không phụ thuộc mục đích tùy chọn.</p>
+
+        <div class="card-foot">
+          <span class="row">
+            <button class="btn btn-secondary" type="button">Đồng ý tất cả</button>
+            <span class="note">Vẫn lưu theo từng mục đích, rút lại được</span>
+          </span>
+          <button class="btn btn-primary" type="button">Lưu</button>
+        </div>
+        <p class="note mt-8">Thu hồi đồng ý sẽ ẩn cửa hàng khỏi RM và vô hiệu hóa kết quả AI đã lưu cho RM.</p>
+      </section>
+
+      <!-- Lịch sử thay đổi -->
+      <section class="card" aria-label="Lịch sử thay đổi">
+        <div class="card-head">
+          <h2 class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7.5V12l3 2"/>
+            </svg>
+            <span>Lịch sử thay đổi</span>
+          </h2>
+          <span class="badge">2 thay đổi</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Thời điểm</th>
+                <th>Người thực hiện</th>
+                <th>Mục đích</th>
+                <th>Trạng thái cũ</th>
+                <th>Trạng thái mới</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="nowrap">02/12/2026</td>
+                <td><span class="code">Q5</span> · Chủ cửa hàng</td>
+                <td>Xử lý dữ liệu đối soát bằng AI trên dữ liệu đã che <span class="code">ai_explanation</span></td>
+                <td>Tắt</td>
+                <td>Bật</td>
+              </tr>
+              <tr>
+                <td class="nowrap">02/12/2026</td>
+                <td><span class="code">Q5</span> · Chủ cửa hàng</td>
+                <td>Chia sẻ bản tóm tắt với VPBank <span class="code">vpbank_sharing</span></td>
+                <td>Tắt</td>
+                <td>Bật</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note mt-8">Mẫu demo. Giờ cụ thể: — (cần xác nhận bộ dữ liệu demo)</p>
+      </section>
+
+      <!-- Bản tóm tắt gửi VPBank (P1) -->
+      <section aria-label="Bản tóm tắt gửi VPBank">
+        <div class="ai-panel">
+          <div class="ai-panel-head">
+            <span class="ai-panel-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3v4"/>
+                <path d="M12 17v4"/>
+                <path d="M3 12h4"/>
+                <path d="M17 12h4"/>
+                <path d="m6 6 2.5 2.5"/>
+                <path d="m15.5 15.5 2.5 2.5"/>
+                <path d="m18 6-2.5 2.5"/>
+                <path d="m8.5 15.5-2.5 2.5"/>
+              </svg>
+            </span>
+            <span class="ai-panel-title">Bản tóm tắt gửi VPBank</span>
+            <span class="ai-tag">Do AI tóm tắt từ số liệu của luật</span>
+            <span class="pill pill-purple">P1</span>
+          </div>
+
+          <div class="ai-panel-body">
+            <ol class="ai-list">
+              <li><a class="link link-mono" href="SC-3.html">ORD-00047</a> còn thiếu <strong>118.460đ</strong>, trạng thái Đang theo dõi.</li>
+              <li><a class="link link-mono" href="SC-3.html">ORD-02186</a> <span class="code">IN_TRANSIT</span> 02/12/2026, trong hạn, chưa tới hạn, không đòi.</li>
+              <li>Còn 1 khoản còn thiếu <strong>118.460đ</strong>, không có khoản quá hạn.</li>
+            </ol>
+          </div>
+
+          <div class="ai-panel-note">Trạng thái gửi: chưa gửi. Đồng ý <span class="code">vpbank_sharing</span>: đang bật; <span class="code">ai_explanation</span>: đang bật. Gửi mô phỏng cần Q5 và đồng ý MĐ1 đang bật.</div>
+
+          <div class="ai-panel-foot">
+            <button class="btn btn-secondary" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/>
+                <circle cx="12" cy="12" r="2.5"/>
+              </svg>
+              <span>Xem trước</span>
+            </button>
+            <button class="btn btn-primary" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 3 10.5 13.5"/>
+                <path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3Z"/>
+              </svg>
+              <span>Gửi mô phỏng</span>
+            </button>
+            <span class="muted xsmall">Gửi bản tóm tắt là gửi mô phỏng; cần Q5 và đồng ý đang bật</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</body>
+</html>

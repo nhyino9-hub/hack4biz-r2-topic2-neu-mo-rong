@@ -1,0 +1,254 @@
+{
+  "status": "Illustrative assumptions; verify Appendix B before locking submission",
+  "currency": "VND",
+  "active_merchants_rounding": "half up to integer before cash flows",
+  "assumptions": {
+    "main_pool": 2500,
+    "expansion_pool": 10000,
+    "adoption_year_3": [
+      0.2,
+      0.5,
+      0.8
+    ],
+    "annual_ramp": [
+      0.4,
+      0.75,
+      1
+    ],
+    "discount_rate": 0.12,
+    "capex_year_0_vnd": 7500000000,
+    "fixed_opex_vnd_per_year": 3000000000,
+    "variable_opex_vnd_per_merchant_year": 200000,
+    "incremental_casa_vnd_per_merchant": 35000000,
+    "casa_spread": 0.035,
+    "credit_conversion": 0.12,
+    "average_incremental_loan_vnd": 300000000,
+    "credit_margin_after_risk": 0.035,
+    "bank_ops_hours_saved": 3,
+    "bank_ops_vnd_per_hour": 100000,
+    "merchant_weekly_baseline_hours": 6,
+    "weeks_per_year": 52,
+    "merchant_time_saved_ratio": 0.5,
+    "fte_hours_per_year": 1760
+  },
+  "main": [
+    {
+      "pool": 2500,
+      "adoption": 0.2,
+      "annual": [
+        {
+          "year": 1,
+          "active_merchants": 200,
+          "benefit_vnd": 557000000,
+          "opex_vnd": 3040000000,
+          "net_cash_flow_vnd": -2483000000,
+          "discounted_net_cash_flow_vnd": -2216964285.7142854
+        },
+        {
+          "year": 2,
+          "active_merchants": 375,
+          "benefit_vnd": 1044375000,
+          "opex_vnd": 3075000000,
+          "net_cash_flow_vnd": -2030625000,
+          "discounted_net_cash_flow_vnd": -1618801817.6020405
+        },
+        {
+          "year": 3,
+          "active_merchants": 500,
+          "benefit_vnd": 1392500000,
+          "opex_vnd": 3100000000,
+          "net_cash_flow_vnd": -1707500000,
+          "discounted_net_cash_flow_vnd": -1215364773.141399
+        }
+      ],
+      "total_benefits_vnd": 2993875000,
+      "total_costs_vnd": 16715000000,
+      "roi": -0.8208869279090637,
+      "npv_vnd": -12551130876.457726,
+      "casa_year_3_vnd": 17500000000,
+      "merchant_hours_saved": 167700
+    },
+    {
+      "pool": 2500,
+      "adoption": 0.5,
+      "annual": [
+        {
+          "year": 1,
+          "active_merchants": 500,
+          "benefit_vnd": 1392500000,
+          "opex_vnd": 3100000000,
+          "net_cash_flow_vnd": -1707500000,
+          "discounted_net_cash_flow_vnd": -1524553571.428571
+        },
+        {
+          "year": 2,
+          "active_merchants": 938,
+          "benefit_vnd": 2612330000,
+          "opex_vnd": 3187600000,
+          "net_cash_flow_vnd": -575270000,
+          "discounted_net_cash_flow_vnd": -458601721.93877506
+        },
+        {
+          "year": 3,
+          "active_merchants": 1250,
+          "benefit_vnd": 3481250000,
+          "opex_vnd": 3250000000,
+          "net_cash_flow_vnd": 231250000,
+          "discounted_net_cash_flow_vnd": 164599182.3068516
+        }
+      ],
+      "total_benefits_vnd": 7486080000,
+      "total_costs_vnd": 17037600000,
+      "roi": -0.5606141710100014,
+      "npv_vnd": -9318556111.060493,
+      "casa_year_3_vnd": 43750000000,
+      "merchant_hours_saved": 419328
+    },
+    {
+      "pool": 2500,
+      "adoption": 0.8,
+      "annual": [
+        {
+          "year": 1,
+          "active_merchants": 800,
+          "benefit_vnd": 2228000000,
+          "opex_vnd": 3160000000,
+          "net_cash_flow_vnd": -932000000,
+          "discounted_net_cash_flow_vnd": -832142857.1428566
+        },
+        {
+          "year": 2,
+          "active_merchants": 1500,
+          "benefit_vnd": 4177500000,
+          "opex_vnd": 3300000000,
+          "net_cash_flow_vnd": 877500000,
+          "discounted_net_cash_flow_vnd": 699537627.5510207
+        },
+        {
+          "year": 3,
+          "active_merchants": 2000,
+          "benefit_vnd": 5570000000,
+          "opex_vnd": 3400000000,
+          "net_cash_flow_vnd": 2170000000,
+          "discounted_net_cash_flow_vnd": 1544563137.7551024
+        }
+      ],
+      "total_benefits_vnd": 11975500000,
+      "total_costs_vnd": 17360000000,
+      "roi": -0.31016705069124423,
+      "npv_vnd": -6088042091.836733,
+      "casa_year_3_vnd": 70000000000,
+      "merchant_hours_saved": 670800
+    }
+  ],
+  "expansion": [
+    {
+      "pool": 10000,
+      "adoption": 0.2,
+      "annual": [
+        {
+          "year": 1,
+          "active_merchants": 800,
+          "benefit_vnd": 2228000000,
+          "opex_vnd": 3160000000,
+          "net_cash_flow_vnd": -932000000,
+          "discounted_net_cash_flow_vnd": -832142857.1428566
+        },
+        {
+          "year": 2,
+          "active_merchants": 1500,
+          "benefit_vnd": 4177500000,
+          "opex_vnd": 3300000000,
+          "net_cash_flow_vnd": 877500000,
+          "discounted_net_cash_flow_vnd": 699537627.5510207
+        },
+        {
+          "year": 3,
+          "active_merchants": 2000,
+          "benefit_vnd": 5570000000,
+          "opex_vnd": 3400000000,
+          "net_cash_flow_vnd": 2170000000,
+          "discounted_net_cash_flow_vnd": 1544563137.7551024
+        }
+      ],
+      "total_benefits_vnd": 11975500000,
+      "total_costs_vnd": 17360000000,
+      "roi": -0.31016705069124423,
+      "npv_vnd": -6088042091.836733,
+      "casa_year_3_vnd": 70000000000,
+      "merchant_hours_saved": 670800
+    },
+    {
+      "pool": 10000,
+      "adoption": 0.5,
+      "annual": [
+        {
+          "year": 1,
+          "active_merchants": 2000,
+          "benefit_vnd": 5570000000,
+          "opex_vnd": 3400000000,
+          "net_cash_flow_vnd": 2170000000,
+          "discounted_net_cash_flow_vnd": 1937500000.0000007
+        },
+        {
+          "year": 2,
+          "active_merchants": 3750,
+          "benefit_vnd": 10443750000,
+          "opex_vnd": 3750000000,
+          "net_cash_flow_vnd": 6693750000,
+          "discounted_net_cash_flow_vnd": 5336216517.857143
+        },
+        {
+          "year": 3,
+          "active_merchants": 5000,
+          "benefit_vnd": 13925000000,
+          "opex_vnd": 4000000000,
+          "net_cash_flow_vnd": 9925000000,
+          "discounted_net_cash_flow_vnd": 7064418959.548104
+        }
+      ],
+      "total_benefits_vnd": 29938750000,
+      "total_costs_vnd": 18650000000,
+      "roi": 0.6052949061662198,
+      "npv_vnd": 6838135477.405249,
+      "casa_year_3_vnd": 175000000000,
+      "merchant_hours_saved": 1677000
+    },
+    {
+      "pool": 10000,
+      "adoption": 0.8,
+      "annual": [
+        {
+          "year": 1,
+          "active_merchants": 3200,
+          "benefit_vnd": 8912000000,
+          "opex_vnd": 3640000000,
+          "net_cash_flow_vnd": 5272000000,
+          "discounted_net_cash_flow_vnd": 4707142857.1428585
+        },
+        {
+          "year": 2,
+          "active_merchants": 6000,
+          "benefit_vnd": 16710000000,
+          "opex_vnd": 4200000000,
+          "net_cash_flow_vnd": 12510000000,
+          "discounted_net_cash_flow_vnd": 9972895408.163265
+        },
+        {
+          "year": 3,
+          "active_merchants": 8000,
+          "benefit_vnd": 22280000000,
+          "opex_vnd": 4600000000,
+          "net_cash_flow_vnd": 17680000000,
+          "discounted_net_cash_flow_vnd": 12584274781.341106
+        }
+      ],
+      "total_benefits_vnd": 47902000000,
+      "total_costs_vnd": 19940000000,
+      "roi": 1.402306920762287,
+      "npv_vnd": 19764313046.647232,
+      "casa_year_3_vnd": 280000000000,
+      "merchant_hours_saved": 2683200
+    }
+  ]
+}

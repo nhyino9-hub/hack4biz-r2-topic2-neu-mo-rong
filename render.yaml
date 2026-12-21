@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: dosana-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    branch: develop
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: AUTH_SESSION_SECRET
+        generateValue: true
+      - key: AI_INTERNAL_KEY
+        generateValue: true
+      - key: AUTH_DEMO_ENABLED
+        value: "true"
+      - key: AI_URL
+        value: "http://127.0.0.1:8001"
+      - key: AI_HTTP_TIMEOUT_SECONDS
+        value: "65"
+      - key: AI_PROVIDER
+        value: "mock"
+      - key: GITHUB_DATA_REPO
+        value: "nhyino9-hub/hack4biz-r2-topic2-neu-mo-rong"
+      - key: GITHUB_DATA_TAG
+        value: "data-v1"
+      - key: GITHUB_DATA_ASSET
+        value: "dosana-data.zip"
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_FAST_MODEL
+        sync: false
+      - key: AI_SLOW_MODEL
+        sync: false
