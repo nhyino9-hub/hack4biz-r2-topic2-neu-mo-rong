@@ -515,9 +515,21 @@ export class HttpAssistantService implements AssistantService {
     }
 
     const raw = (await response.json()) as AssistantQueryResponse
+    const seenSuggestions = new Set<string>()
+    const normalizedSuggestions: string[] = []
+    if (Array.isArray(raw.suggested_questions)) {
+      for (const item of raw.suggested_questions) {
+        if (typeof item !== 'string') continue
+        const trimmed = item.trim()
+        if (!trimmed || seenSuggestions.has(trimmed)) continue
+        seenSuggestions.add(trimmed)
+        normalizedSuggestions.push(trimmed)
+      }
+    }
     return {
       ...raw,
       ui_actions: filterSafeUiActions(raw.ui_actions ?? []),
+      suggested_questions: normalizedSuggestions,
     }
   }
 }

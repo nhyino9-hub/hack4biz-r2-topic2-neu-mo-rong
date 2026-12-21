@@ -96,6 +96,17 @@ class KnowledgeRetrieverPort(Protocol):
     ) -> list[KnowledgeChunk]: ...
 
 
+class EmbeddingPort(Protocol):
+    """Text embedding port for Step 1 FAQ semantic matching."""
+
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> list[list[float]]: ...
+
+
 # --- V2 Pluggable Ports (Local-First -> HTTP Backend / Codex CLI Swappable via container.py) ---
 
 

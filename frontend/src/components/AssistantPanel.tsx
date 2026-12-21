@@ -8,18 +8,22 @@ import {
   Copy,
   FileText,
   Filter,
+  History,
   LoaderCircle,
   Lock,
+  MessageSquare,
   RotateCcw,
   SearchCheck,
   Send,
   ShieldCheck,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react'
 import { ApiError } from '@/application/errors'
 import {
   useAssistantService,
+  useChatHistoryStorage,
   useConsentStorage,
   useRevenueRepository,
 } from '@/di/context'
@@ -27,6 +31,10 @@ import {
   filterSafeUiActions,
   parseOrderFilterAction,
 } from '@/domain/assistantActions'
+import {
+  buildThreadTitle,
+  selectMerchantHistoryTurns,
+} from '@/domain/chatHistory'
 import { hasRequiredAiConsent } from '@/domain/auth'
 import { DEFAULT_AS_OF_DATE, formatIsoDateToVn } from '@/domain/approval'
 import { screenLabelLocalized, t } from '@/domain/i18n'
@@ -35,7 +43,8 @@ import type {
   ActorRole,
   AssistantQueryResponse,
   AssistantStatus,
-  AssistantTurn,
+  ChatHistoryEntry,
+  ChatThread,
   ConsentPurposeKey,
   Locale,
   Merchant,
@@ -50,6 +59,7 @@ import { Button } from '@/components/ui/button'
 export interface AssistantPanelProps {
   open: boolean
   onClose: () => void
+  userId?: string
   merchant: Merchant
   screenId: string
   activeOrderId: string | null
@@ -63,17 +73,19 @@ export interface AssistantPanelProps {
   onRequestConsent?: (purpose: ConsentPurposeKey) => void
 }
 
-interface ChatEntry {
-  id: string
-  role: 'user' | 'assistant'
-  text: string
-  merchantId: string
-  orderId: string | null
-  response?: AssistantQueryResponse
-}
-
 function createThreadId(): string {
   return `thread-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+function formatThreadTimestamp(iso: string, locale: Locale): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
 }
 
 const DOCKED_MEDIA_QUERY = '(min-width: 1280px)'
@@ -139,6 +151,7 @@ function actionIcon(type: UiAction['type']) {
 export function AssistantPanel({
   open,
   onClose,
+  userId = 'anonymous',
   merchant,
   screenId,
   activeOrderId,
@@ -152,15 +165,19 @@ export function AssistantPanel({
   onRequestConsent,
 }: AssistantPanelProps) {
   const assistantService = useAssistantService()
+  const chatHistoryStorage = useChatHistoryStorage()
   const revenueRepo = useRevenueRepository()
   const consentStorage = useConsentStorage()
   const inputId = useId()
 
-  const [trackedMerchantId, setTrackedMerchantId] = useState<string>(
-    merchant.merchant_id,
-  )
+  const scopeKey = `${userId}::${merchant.merchant_id}`
+  const [trackedScopeKey, setTrackedScopeKey] = useState<string>(scopeKey)
   const [threadId, setThreadId] = useState<string>(createThreadId)
-  const [entries, setEntries] = useState<ChatEntry[]>([])
+  const [entries, setEntries] = useState<ChatHistoryEntry[]>([])
+  const [savedThreads, setSavedThreads] = useState<ChatThread[]>(() =>
+    chatHistoryStorage.listThreads(userId, merchant.merchant_id),
+  )
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false)
   const [question, setQuestion] = useState<string>('')
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
@@ -172,13 +189,17 @@ export function AssistantPanel({
   const [, setConsentTick] = useState<number>(0)
   const [isDocked, setIsDocked] = useState<boolean>(readIsDocked)
 
-  if (trackedMerchantId !== merchant.merchant_id) {
-    setTrackedMerchantId(merchant.merchant_id)
+  if (trackedScopeKey !== scopeKey) {
+    setTrackedScopeKey(scopeKey)
     setConsentLoadedFor(null)
     setConsentLoadFailed(false)
     setApiConsent(null)
     setLoading(false)
     setEntries([])
+    setSavedThreads(
+      chatHistoryStorage.listThreads(userId, merchant.merchant_id),
+    )
+    setHistoryOpen(false)
     setQuestion('')
     setError(null)
     setCopiedId(null)
@@ -186,7 +207,7 @@ export function AssistantPanel({
   }
 
   const abortRef = useRef<AbortController | null>(null)
-  const prevMerchantIdRef = useRef<string>(merchant.merchant_id)
+  const prevScopeKeyRef = useRef<string>(scopeKey)
   const onCloseRef = useRef(onClose)
   const onResetNoticeRef = useRef(onResetNotice)
   const wasOpenRef = useRef<boolean>(false)
@@ -216,8 +237,8 @@ export function AssistantPanel({
   useEffect(() => {
     const controller = new AbortController()
 
-    if (prevMerchantIdRef.current !== merchant.merchant_id) {
-      prevMerchantIdRef.current = merchant.merchant_id
+    if (prevScopeKeyRef.current !== scopeKey) {
+      prevScopeKeyRef.current = scopeKey
       abortRef.current?.abort()
       abortRef.current = null
       onResetNoticeRef.current?.()
@@ -241,7 +262,7 @@ export function AssistantPanel({
         }
       })
     return () => controller.abort()
-  }, [revenueRepo, merchant.merchant_id, consentVersion])
+  }, [revenueRepo, merchant.merchant_id, scopeKey, consentVersion])
 
   useEffect(() => {
     return consentStorage.subscribe(merchant.merchant_id, () =>
@@ -311,8 +332,38 @@ export function AssistantPanel({
     setQuestion('')
     setError(null)
     setCopiedId(null)
+    setHistoryOpen(false)
     setThreadId(createThreadId())
     onResetNotice?.()
+  }
+
+  const handleOpenThread = (thread: ChatThread) => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setLoading(false)
+    setError(null)
+    setCopiedId(null)
+    setThreadId(thread.thread_id)
+    setEntries(thread.entries)
+    setHistoryOpen(false)
+  }
+
+  const handleDeleteThread = (targetThreadId: string) => {
+    const updated = chatHistoryStorage.deleteThread(
+      userId,
+      merchant.merchant_id,
+      targetThreadId,
+    )
+    setSavedThreads(updated)
+    if (targetThreadId === threadId) {
+      abortRef.current?.abort()
+      abortRef.current = null
+      setLoading(false)
+      setEntries([])
+      setError(null)
+      setCopiedId(null)
+      setThreadId(createThreadId())
+    }
   }
 
   if (!open) return null
@@ -373,25 +424,30 @@ export function AssistantPanel({
 
     const turnMerchantId = merchant.merchant_id
     const turnOrderId = activeOrderId
+    const turnThreadId = threadId
 
-    const userEntry: ChatEntry = {
+    const userEntry: ChatHistoryEntry = {
       id: `u-${Date.now().toString(36)}`,
       role: 'user',
       text: trimmed,
       merchantId: turnMerchantId,
       orderId: turnOrderId,
     }
-    const history: AssistantTurn[] = entries
-      .filter((item) => item.merchantId === turnMerchantId)
-      .slice(-6)
-      .map((item) => ({
-        role: item.role,
-        content: item.text,
-        merchant_id: item.merchantId,
-        order_id: item.orderId,
-      }))
+    const history = selectMerchantHistoryTurns(entries, turnMerchantId)
+    const entriesWithUser = [...entries, userEntry]
+    const firstUserText =
+      entriesWithUser.find((item) => item.role === 'user')?.text ?? trimmed
 
-    setEntries((prev) => [...prev, userEntry])
+    setEntries(entriesWithUser)
+    setSavedThreads(
+      chatHistoryStorage.saveThread(userId, turnMerchantId, {
+        thread_id: turnThreadId,
+        title: buildThreadTitle(firstUserText),
+        updated_at: new Date().toISOString(),
+        entries: entriesWithUser,
+      }),
+    )
+    setHistoryOpen(false)
     setQuestion('')
     setLoading(true)
     setError(null)
@@ -399,7 +455,7 @@ export function AssistantPanel({
     try {
       const response = await assistantService.query(
         {
-          thread_id: threadId,
+          thread_id: turnThreadId,
           question: trimmed,
           page_context: {
             screen_id: screenId,
@@ -432,17 +488,24 @@ export function AssistantPanel({
           ? safeResponse.facts.order_id
           : turnOrderId
 
-      setEntries((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now().toString(36)}`,
-          role: 'assistant',
-          text: safeResponse.answer,
-          merchantId: turnMerchantId,
-          orderId: responseOrderId,
-          response: safeResponse,
-        },
-      ])
+      const assistantEntry: ChatHistoryEntry = {
+        id: `a-${Date.now().toString(36)}`,
+        role: 'assistant',
+        text: safeResponse.answer,
+        merchantId: turnMerchantId,
+        orderId: responseOrderId,
+        response: safeResponse,
+      }
+      const completedEntries = [...entriesWithUser, assistantEntry]
+      setEntries(completedEntries)
+      setSavedThreads(
+        chatHistoryStorage.saveThread(userId, turnMerchantId, {
+          thread_id: turnThreadId,
+          title: buildThreadTitle(firstUserText),
+          updated_at: new Date().toISOString(),
+          entries: completedEntries,
+        }),
+      )
 
       if (autoNavigate) {
         const autoAction =
@@ -542,17 +605,41 @@ export function AssistantPanel({
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
               type="button"
+              variant={historyOpen ? 'secondary' : 'outline'}
+              size="xs"
+              onClick={() => setHistoryOpen((prev) => !prev)}
+              aria-expanded={historyOpen}
+              title={t(locale, 'ai.historyTitle')}
+              className="h-8 rounded-full border-surface-border px-2 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+            >
+              <History className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {t(locale, 'ai.historyToggle')}
+              </span>
+              {savedThreads.length > 0 && (
+                <Badge
+                  variant="outline"
+                  className="h-4 border-surface-border bg-surface-subtle px-1 font-mono text-[10px] font-semibold text-ink tabular-nums"
+                >
+                  {savedThreads.length}
+                </Badge>
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
               onClick={handleNewChat}
               title={t(locale, 'ai.newChat')}
               aria-label={t(locale, 'ai.newChat')}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-surface-border bg-card px-2.5 text-[11.5px] font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
+              className="h-8 rounded-full border-surface-border bg-card px-2 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
               <span>{t(locale, 'ai.newChat')}</span>
-            </button>
+            </Button>
             <button
               type="button"
               onClick={onClose}
@@ -563,6 +650,77 @@ export function AssistantPanel({
             </button>
           </div>
         </div>
+
+        {/* Saved Thread History Drawer */}
+        {historyOpen && (
+          <div
+            role="region"
+            aria-label={t(locale, 'ai.historyTitle')}
+            className="max-h-60 shrink-0 space-y-2 overflow-y-auto border-b border-surface-border bg-surface-subtle px-3.5 py-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-ink">
+                {t(locale, 'ai.historyTitle')} ({savedThreads.length}/30)
+              </span>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="text-[11px] font-medium text-ink-muted hover:text-ink"
+              >
+                {t(locale, 'shell.hide')}
+              </button>
+            </div>
+            {savedThreads.length === 0 ? (
+              <p className="rounded-xl border border-surface-border-subtle bg-card px-3 py-2.5 text-[11.5px] text-ink-muted">
+                {t(locale, 'ai.historyEmpty')}
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {savedThreads.map((item) => {
+                  const isCurrent = item.thread_id === threadId
+                  return (
+                    <li
+                      key={item.thread_id}
+                      className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 transition-colors ${
+                        isCurrent
+                          ? 'border-brand bg-status-success-bg/50'
+                          : 'border-surface-border-subtle bg-card hover:bg-surface-hover'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleOpenThread(item)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="flex items-center gap-1.5 truncate text-[12px] font-medium text-ink">
+                          <MessageSquare
+                            className="size-3 shrink-0 text-brand"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{item.title}</span>
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10.5px] text-ink-muted tabular-nums">
+                          {formatThreadTimestamp(item.updated_at, locale)} ·{' '}
+                          {item.entries.length}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteThread(item.thread_id)}
+                        aria-label={t(locale, 'ai.historyDeleteAria', {
+                          title: item.title,
+                        })}
+                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-status-danger-bg hover:text-status-danger-fg"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
 
         {/* Auto UI Action toggle bar */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-surface-border-subtle bg-surface-subtle px-4 py-2 text-[11.5px] text-ink-secondary">
@@ -836,6 +994,30 @@ export function AssistantPanel({
                   })}
                 </div>
               )}
+
+              {/* Suggested Follow-up Questions */}
+              {res &&
+                Array.isArray(res.suggested_questions) &&
+                res.suggested_questions.length > 0 && (
+                  <div className="space-y-1.5 border-t border-surface-border-subtle pt-2">
+                    <span className="block text-[10.5px] font-semibold text-ink-muted">
+                      {t(locale, 'ai.suggestedFollowups')}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {res.suggested_questions.slice(0, 3).map((sq) => (
+                        <button
+                          key={sq}
+                          type="button"
+                          disabled={!canSend || loading}
+                          onClick={() => void sendQuestion(sq)}
+                          className="rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[11px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {sq}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
             </div>
           )
         })}

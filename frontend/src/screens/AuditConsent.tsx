@@ -16,7 +16,6 @@ import {
 import { t } from '@/domain/i18n'
 import type {
   ActorRole,
-  AuditLogEntry,
   ConsentPurposeKey,
   ConsentState,
   ConsentStatus,
@@ -24,6 +23,7 @@ import type {
   Merchant,
   MerchantConsent,
 } from '@/domain/types'
+import { appendLocalAudit } from '@/lib/localAuditSession'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -75,27 +75,6 @@ const CONSENT_PURPOSES: readonly ConsentPurposeConfig[] = [
   },
 ]
 
-interface LocalAuditEntry extends AuditLogEntry {
-  id: string
-  isLocal: true
-}
-
-// Preserve local (unsaved) audit rows across screen switches in the current session.
-const sessionLocalAuditByMerchant = new Map<string, LocalAuditEntry[]>()
-
-function getLocalAudits(merchantId: string): LocalAuditEntry[] {
-  return sessionLocalAuditByMerchant.get(merchantId) ?? []
-}
-
-function appendLocalAudit(
-  merchantId: string,
-  entry: LocalAuditEntry,
-): LocalAuditEntry[] {
-  const next = [entry, ...getLocalAudits(merchantId)]
-  sessionLocalAuditByMerchant.set(merchantId, next)
-  return next
-}
-
 interface AuditConsentProps {
   merchant: Merchant
   locale?: Locale
@@ -120,10 +99,6 @@ export function AuditConsent({
   const [writeError, setWriteError] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState<ConsentPurposeKey | null>(null)
 
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([])
-  const [logsNotFound, setLogsNotFound] = useState<boolean>(false)
-  const [logsError, setLogsError] = useState<string | null>(null)
-
   const [loading, setLoading] = useState<boolean>(true)
   const [retryCount, setRetryCount] = useState<number>(0)
 
@@ -134,9 +109,6 @@ export function AuditConsent({
   })
   const [pendingConfirmKey, setPendingConfirmKey] =
     useState<ConsentPurposeKey | null>(null)
-  const [localAuditLogs, setLocalAuditLogs] = useState<LocalAuditEntry[]>(() =>
-    getLocalAudits(merchant.merchant_id),
-  )
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
@@ -147,74 +119,48 @@ export function AuditConsent({
 
   useEffect(() => {
     const controller = new AbortController()
-    const skipAuditLogs = actorRole === 'rm_vpbank'
 
-    Promise.allSettled([
-      revenueRepo.getConsent(merchant.merchant_id, controller.signal),
-      skipAuditLogs
-        ? Promise.resolve<AuditLogEntry[]>([])
-        : revenueRepo.getAuditLogs(merchant.merchant_id, controller.signal),
-    ])
-      .then(([consentResult, logsResult]) => {
+    revenueRepo
+      .getConsent(merchant.merchant_id, controller.signal)
+      .then((fetchedConsent) => {
         if (controller.signal.aborted) return
-
-        let fetchedConsent: MerchantConsent | null = null
-        let consentLoadFailed = false
-
-        if (consentResult.status === 'fulfilled') {
-          fetchedConsent = consentResult.value
-          setConsent(consentResult.value)
-          setConsentNotFound(false)
-          setConsentError(null)
-        } else {
-          const err: unknown = consentResult.reason
-          setConsent(null)
-          if (err instanceof ApiError && err.status === 404) {
-            setConsentNotFound(true)
-            setConsentError(null)
-          } else {
-            consentLoadFailed = true
-            setConsentNotFound(false)
-            setConsentError(
-              err instanceof Error
-                ? err.message
-                : 'Không thể tải thông tin đồng ý chia sẻ dữ liệu.',
-            )
-          }
-        }
-
+        setConsent(fetchedConsent)
+        setConsentNotFound(false)
+        setConsentError(null)
         setPurposeState(
-          consentLoadFailed
-            ? {
-                data_processing: false,
-                vpbank_sharing: false,
-                ai_explanation: false,
-              }
-            : consentStorage.resolve(
-                merchant.merchant_id,
-                fetchedConsent,
-                revenueRepo.isLiveMode(),
-              ),
+          consentStorage.resolve(
+            merchant.merchant_id,
+            fetchedConsent,
+            revenueRepo.isLiveMode(),
+          ),
         )
-
-        if (logsResult.status === 'fulfilled') {
-          setAuditLogs(logsResult.value)
-          setLogsNotFound(false)
-          setLogsError(null)
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        setConsent(null)
+        const isMissing = err instanceof ApiError && err.status === 404
+        if (isMissing) {
+          setConsentNotFound(true)
+          setConsentError(null)
+          setPurposeState(
+            consentStorage.resolve(
+              merchant.merchant_id,
+              null,
+              revenueRepo.isLiveMode(),
+            ),
+          )
         } else {
-          const err: unknown = logsResult.reason
-          setAuditLogs([])
-          if (err instanceof ApiError && err.status === 404) {
-            setLogsNotFound(true)
-            setLogsError(null)
-          } else {
-            setLogsNotFound(false)
-            setLogsError(
-              err instanceof Error
-                ? err.message
-                : 'Không thể tải nhật ký kiểm toán.',
-            )
-          }
+          setConsentNotFound(false)
+          setConsentError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể tải thông tin đồng ý chia sẻ dữ liệu.',
+          )
+          setPurposeState({
+            data_processing: false,
+            vpbank_sharing: false,
+            ai_explanation: false,
+          })
         }
       })
       .finally(() => {
@@ -224,7 +170,7 @@ export function AuditConsent({
       })
 
     return () => controller.abort()
-  }, [revenueRepo, consentStorage, merchant.merchant_id, actorRole, retryCount])
+  }, [revenueRepo, consentStorage, merchant.merchant_id, retryCount])
 
   const isApiConsentRevoked = consent?.status === 'REVOKED'
   const isRmReadOnly = actorRole === 'rm_vpbank'
@@ -235,14 +181,12 @@ export function AuditConsent({
     setLoading(true)
     setConsentNotFound(false)
     setConsentError(null)
-    setLogsNotFound(false)
-    setLogsError(null)
     setRetryCount((n) => n + 1)
   }
 
   const recordConsentAudit = (action: string) => {
     const now = new Date()
-    const entry: LocalAuditEntry = {
+    appendLocalAudit(merchant.merchant_id, {
       id: `local-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
       at: now.toISOString(),
       actor:
@@ -252,8 +196,7 @@ export function AuditConsent({
       order_id: 'CONSENT',
       source_record_ids: [],
       isLocal: true,
-    }
-    setLocalAuditLogs(appendLocalAudit(merchant.merchant_id, entry))
+    })
   }
 
   const focusConsentSwitch = (purposeKey: ConsentPurposeKey) => {
@@ -353,8 +296,6 @@ export function AuditConsent({
     }
   }
 
-  const totalAuditCount = localAuditLogs.length + auditLogs.length
-
   return (
     <div className="space-y-4">
       <MockNotice />
@@ -362,7 +303,7 @@ export function AuditConsent({
       {loading && (
         <Card role="status" aria-live="polite">
           <CardContent className="text-sm text-muted-foreground">
-            Đang tải nhật ký kiểm toán và trạng thái đồng ý của{' '}
+            Đang tải trạng thái đồng ý chia sẻ dữ liệu của{' '}
             {merchant.merchant_id}...
           </CardContent>
         </Card>
@@ -723,160 +664,6 @@ export function AuditConsent({
                       </div>
                     </dl>
                   </>
-                )}
-              </CardContent>
-            </Card>
-          </section>
-
-          {/* Audit Timeline (Local Consent Rows on Top + Existing Read-Only API Rows) */}
-          <section aria-label="Nhật ký kiểm toán">
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  <h3 className="text-base font-semibold">
-                    Nhật ký kiểm toán (Audit timeline)
-                  </h3>
-                </CardTitle>
-                <CardDescription>
-                  Lịch sử thao tác đối soát, phê duyệt, bật/thu hồi đồng ý và mã
-                  bản ghi nguồn liên quan.
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent className="space-y-3">
-                {isRmReadOnly && (
-                  <Alert className="border-surface-border bg-surface-subtle">
-                    <ShieldCheck className="size-4 text-brand" aria-hidden="true" />
-                    <AlertDescription className="text-xs text-ink-secondary">
-                      {locale === 'en'
-                        ? 'VPBank RM role operates in aggregate-only read mode; order-level audit entries are hidden for merchant data protection.'
-                        : 'Vai trò RM VPBank hoạt động ở chế độ chỉ xem tổng hợp; nhật ký kiểm toán cấp từng đơn hàng được ẩn để bảo vệ dữ liệu chi tiết của cửa hàng.'}
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {logsError && !isRmReadOnly && (
-                  <Alert
-                    variant="destructive"
-                    className="border-destructive/40 bg-destructive/5"
-                  >
-                    <CircleAlert aria-hidden="true" />
-                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                      <span>{logsError}</span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleRetry}
-                      >
-                        Thử lại
-                      </Button>
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {logsNotFound && localAuditLogs.length === 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    Chưa có dữ liệu mock cho cửa hàng này
-                  </p>
-                )}
-
-                {!isRmReadOnly && !logsNotFound && !logsError && totalAuditCount === 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    Chưa có bản ghi nhật ký kiểm toán nào cho cửa hàng này.
-                  </p>
-                )}
-
-                {!isRmReadOnly && totalAuditCount > 0 && (
-                  <ol className="flex flex-col gap-3 border-l-2 border-border pl-4">
-                    {localAuditLogs.map((entry) => (
-                      <li
-                        key={entry.id}
-                        className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/70 p-3.5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {entry.at}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge
-                              variant="outline"
-                              className="border-amber-300 bg-amber-100 text-xs font-semibold text-amber-950"
-                            >
-                              chưa lưu Backend
-                            </Badge>
-                            <Badge
-                              variant="outline"
-                              className="bg-card font-mono text-xs font-semibold"
-                            >
-                              {entry.order_id}
-                            </Badge>
-                          </div>
-                        </div>
-                        <p className="text-sm font-semibold text-foreground">
-                          {entry.action}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Người thực hiện:{' '}
-                          <strong className="font-semibold text-foreground">
-                            {entry.actor}
-                          </strong>
-                        </p>
-                      </li>
-                    ))}
-
-                    {!logsNotFound &&
-                      !logsError &&
-                      auditLogs.map((entry, idx) => (
-                        <li
-                          key={`${entry.at}-${entry.order_id}-${idx}`}
-                          className="space-y-2 rounded-lg border border-border bg-muted/40 p-3.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {entry.at}
-                            </span>
-                            <Badge
-                              variant="outline"
-                              className="bg-card font-mono text-xs font-semibold"
-                            >
-                              {entry.order_id}
-                            </Badge>
-                          </div>
-                          <p className="text-sm font-semibold text-foreground">
-                            {entry.action}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Người thực hiện:{' '}
-                            <strong className="font-semibold text-foreground">
-                              {entry.actor}
-                            </strong>
-                          </p>
-                          {entry.source_record_ids.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2 pt-1">
-                              <span className="text-xs font-semibold text-muted-foreground">
-                                Bản ghi nguồn:
-                              </span>
-                              <ul
-                                className="flex flex-wrap gap-1.5"
-                                aria-label={`Bản ghi nguồn của ${entry.order_id}`}
-                              >
-                                {entry.source_record_ids.map((recordId) => (
-                                  <li key={recordId}>
-                                    <Badge
-                                      variant="outline"
-                                      className="bg-card font-mono text-xs font-semibold"
-                                    >
-                                      {recordId}
-                                    </Badge>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </li>
-                      ))}
-                  </ol>
                 )}
               </CardContent>
             </Card>

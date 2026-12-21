@@ -15,6 +15,7 @@ export type AppNavId =
   | 'tasks'
   | 'documents'
   | 'channels'
+  | 'audit'
 
 const SAFE_UI_ACTIONS: ReadonlySet<UiActionType> = new Set<UiActionType>([
   'navigate',
@@ -51,6 +52,8 @@ export function navIdToScreenId(
       return 'SC-7'
     case 'channels':
       return 'SC-1'
+    case 'audit':
+      return 'SC-8'
   }
 }
 
@@ -69,6 +72,8 @@ export function screenIdToNavId(screenId: string): AppNavId | null {
       return 'documents'
     case 'SC-7':
       return 'cashflow'
+    case 'SC-8':
+      return 'audit'
     default:
       return null
   }
@@ -90,6 +95,8 @@ export function screenLabel(screenId: string): string {
       return 'Hồ sơ & đồng ý'
     case 'SC-7':
       return 'Sức khỏe dòng tiền'
+    case 'SC-8':
+      return 'Nhật ký kiểm toán'
     default:
       return 'DOSANA'
   }

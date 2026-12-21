@@ -190,6 +190,13 @@ class MerchantPolicyUpdateRequest(BaseModel):
     approval_policy: ApprovalPolicy
 
 
+class MerchantApproverItem(BaseModel):
+    id: str
+    display_name: str
+    role_label: str
+    is_current_user: bool = False
+
+
 class OrderApprovalRequest(BaseModel):
     action: Literal["APPROVE", "REJECT"] = "APPROVE"
     approver_1: str = ""

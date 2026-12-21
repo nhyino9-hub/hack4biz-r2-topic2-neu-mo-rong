@@ -156,6 +156,8 @@ class OpsWriteRepository(Protocol):
 
     def list_order_approvals(self, order_id: str) -> list[dict]: ...
 
+    def list_merchant_approver_names(self, merchant_id: str) -> list[str]: ...
+
     def record_approval(
         self,
         *,

@@ -3,39 +3,62 @@
 from __future__ import annotations
 
 import calendar
+import json
 import re
 import time
+from collections import OrderedDict
 from collections.abc import Mapping
+from dataclasses import asdict, replace
 from datetime import date
 from typing import Any
 
 from app.application.advisor_service import OrderAdvisorService
-from app.application.errors import ConsentRequiredError
+from app.application.errors import ConsentRequiredError, ProviderCallError
+from app.application.faq_matcher import FaqMatcher
 from app.application.harness import FastSlowHarness
 from app.application.ports import (
     InvestigationRuntimePort,
     KnowledgeRetrieverPort,
+    SandboxRunnerPort,
     ToolGatewayPort,
 )
 from app.application.vpbank_service import VpbankAdvisorService
+from app.domain.agent_tools import (
+    AGENT_TURN_JSON_SCHEMA,
+    MAX_AGENT_HISTORY_TURNS,
+    MAX_AGENT_TOOL_LOOPS,
+    allowed_tool_names_for_role,
+    build_agent_system_prompt,
+    build_agent_user_prompt,
+    default_suggested_questions,
+)
+from app.domain.faq import (
+    faq_answer_for_locale,
+    faq_suggestions_for_locale,
+)
 from app.domain.guardrails import (
     detect_response_locale,
+    has_deterministic_prompt_injection,
     mask_output_text,
     resolve_ai_consent,
     resolve_bank_consent,
+    validate_agent_grounding,
     validate_assistant_output,
     validate_ui_actions,
 )
+from app.domain.pii import sanitize_untrusted_text
 from app.domain.models import (
     ADVISORY_DISCLAIMER,
     ADVISORY_DISCLAIMER_EN,
     AssistantQueryContext,
     AssistantResponse,
+    ConversationTurn,
     DraftType,
     HarnessTelemetry,
     InvestigationReport,
     Locale,
     ProgressEvent,
+    TargetContext,
     UiAction,
     VpbankAdvisoryRequestContext,
     check_draft_allowed,
@@ -589,6 +612,8 @@ class AssistantService:
         order_advisor: OrderAdvisorService,
         vpbank_advisor: VpbankAdvisorService,
         knowledge_retriever: KnowledgeRetrieverPort,
+        sandbox_runner: SandboxRunnerPort | None = None,
+        faq_matcher: FaqMatcher | None = None,
     ) -> None:
         self._harness = harness
         self._tools = tool_gateway
@@ -596,8 +621,23 @@ class AssistantService:
         self._order_advisor = order_advisor
         self._vpbank_advisor = vpbank_advisor
         self._rag = knowledge_retriever
-        self._investigations: dict[str, tuple[str, InvestigationReport]] = {}
-        self._thread_merchants: dict[str, str] = {}
+        self._sandbox = sandbox_runner
+        self._faq_matcher = faq_matcher or FaqMatcher()
+        self._investigations: OrderedDict[str, tuple[str, InvestigationReport]] = OrderedDict()
+        self._thread_merchants: OrderedDict[str, str] = OrderedDict()
+        self._max_cached_threads = 512
+
+    def _record_thread_merchant(self, thread_id: str, merchant_id: str) -> None:
+        self._thread_merchants[thread_id] = merchant_id
+        self._thread_merchants.move_to_end(thread_id)
+        while len(self._thread_merchants) > self._max_cached_threads:
+            self._thread_merchants.popitem(last=False)
+
+    def _record_investigation(self, investigation_id: str, merchant_id: str, report: InvestigationReport) -> None:
+        self._investigations[investigation_id] = (merchant_id, report)
+        self._investigations.move_to_end(investigation_id)
+        while len(self._investigations) > self._max_cached_threads:
+            self._investigations.popitem(last=False)
 
     def get_investigation(
         self, investigation_id: str, *, merchant_id: str
@@ -677,71 +717,929 @@ class AssistantService:
         # Reset thread memory scope if merchant changed mid-conversation
         prev_merchant = self._thread_merchants.get(ctx.thread_id)
         scope_reset_note = ""
-        if prev_merchant is not None and prev_merchant != merchant_id:
-            scope_reset_note = (
-                f"(Conversation context reset after switching from {prev_merchant} to {merchant_id}.) "
-                if loc == "en"
-                else f"(Đã làm mới ngữ cảnh hội thoại khi chuyển từ {prev_merchant} sang {merchant_id}.) "
+        merchant_switched = prev_merchant is not None and prev_merchant != merchant_id
+        if merchant_switched:
+            prev_visible = (
+                not ctx.authorized_merchant_ids
+                or prev_merchant in ctx.authorized_merchant_ids
             )
-        self._thread_merchants[ctx.thread_id] = merchant_id
-
-        intent = _classify_intent(ctx)
-        _push(
-            "step-0",
-            "route",
-            f"Detected screen {ctx.page_context.screen_id} and intent '{intent}'."
-            if loc == "en"
-            else f"Đã nhận diện ngữ cảnh {ctx.page_context.screen_id} và ý định '{intent}'.",
-        )
-
-        # 2. Dispatch across structured internal tools / V1 services / V2 Harness
-        if intent == "rm_portfolio":
-            return self._handle_rm_portfolio(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "reinvestigate":
-            return self._handle_reinvestigate(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "case_stats":
-            return self._handle_case_stats(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "approval_status":
-            return self._handle_approval_status(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "prefill_draft":
-            return self._handle_prefill_draft(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "vpbank_advisory":
-            return self._handle_vpbank_advisory(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "consent_guide":
-            return self._handle_consent_guide(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "anomaly_query":
-            return self._handle_anomaly_query(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "period_metrics":
-            return self._handle_period_metrics(ctx, events, scope_reset_note, t0, loc)
-
-        if intent == "order_explain":
-            return self._handle_order_explain(ctx, events, scope_reset_note, t0, loc)
-
-        return AssistantResponse(
-            thread_id=ctx.thread_id,
-            status="needs_clarification",
-            answer=(
-                f"{scope_reset_note}Which order ID would you like to inspect, or which period's revenue/case metrics for merchant {merchant_id}?"
-                if loc == "en"
-                else (
-                    f"{scope_reset_note}Bạn muốn tra cứu mã đơn hàng cụ thể nào, hay xem thống kê "
-                    f"hồ sơ/doanh thu trong khoảng thời gian nào của cửa hàng {merchant_id}?"
+            if prev_visible:
+                scope_reset_note = (
+                    f"(Conversation context reset after switching from {prev_merchant} to {merchant_id}.) "
+                    if loc == "en"
+                    else f"(Đã làm mới ngữ cảnh hội thoại khi chuyển từ {prev_merchant} sang {merchant_id}.) "
                 )
-            ),
-            filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
-            progress_events=tuple(events),
-            disclaimer=disclaimer,
-            model="deterministic-fast-path",
+            else:
+                scope_reset_note = (
+                    f"(Conversation context started fresh for {merchant_id}.) "
+                    if loc == "en"
+                    else f"(Đã khởi tạo ngữ cảnh hội thoại mới cho {merchant_id}.) "
+                )
+        self._record_thread_merchant(ctx.thread_id, merchant_id)
+
+        # Sanitize history fail-closed: keep at most 20 recent turns with explicit matching merchant_id, PII-masked
+        is_rm = ctx.actor_role == "rm_vpbank"
+        sanitized_history: tuple[ConversationTurn, ...] = ()
+        if not merchant_switched:
+            same_merchant_turns = [
+                ConversationTurn(
+                    role=turn.role,
+                    content=mask_output_text(turn.content, allowlist=(merchant_id,)),
+                    merchant_id=merchant_id,
+                    order_id=None if is_rm else turn.order_id,
+                )
+                for turn in ctx.history
+                if turn.merchant_id is not None and turn.merchant_id.strip() == merchant_id
+            ]
+            sanitized_history = tuple(same_merchant_turns[-MAX_AGENT_HISTORY_TURNS:])
+        scoped_ctx = replace(ctx, history=sanitized_history)
+
+        # Fail-closed RM order-level block before FAQ or Agent
+        if is_rm and (
+            _ORDER_ID_RE.search(scoped_ctx.question)
+            or scoped_ctx.page_context.order_id
+            or (scoped_ctx.target_context and scoped_ctx.target_context.order_id)
+        ):
+            return self._handle_rm_portfolio(scoped_ctx, events, scope_reset_note, t0, loc)
+
+        # Prompt injection gate (screens both question and sanitized history; tag-escaped)
+        deadline = self._harness.start_deadline()
+        combined_untrusted = "\n".join(
+            [scoped_ctx.question, *(turn.content for turn in sanitized_history)]
+        )
+        if has_deterministic_prompt_injection(combined_untrusted):
+            return AssistantResponse(
+                thread_id=scoped_ctx.thread_id,
+                status="denied",
+                answer=(
+                    "Your request appears to contain system instruction override attempts and cannot be processed. "
+                    "Please ask a standard revenue reconciliation question."
+                    if loc == "en"
+                    else "Yêu cầu có dấu hiệu can thiệp chỉ thị hệ thống nên không thể xử lý. "
+                    "Vui lòng đặt câu hỏi đối soát doanh thu thông thường."
+                ),
+                filters_used={"merchant_id": merchant_id, "guard": "prompt_injection"},
+                progress_events=tuple(events),
+                telemetry=HarnessTelemetry(elapsed_ms=int((time.monotonic() - t0) * 1000)),
+                disclaimer=disclaimer,
+                model="guardrail-fast-path",
+                fallback_used=False,
+                suggested_questions=default_suggested_questions(
+                    actor_role=scoped_ctx.actor_role,
+                    locale=loc,
+                ),
+            )
+        if not self._harness.is_mock and self._harness.remaining(deadline) > 0.5:
+            try:
+                safe_screen_body = sanitize_untrusted_text(
+                    combined_untrusted, allowlist=(merchant_id,)
+                )
+                is_injection = self._harness.screen_injection(
+                    f"<reconciliation_data>\n{safe_screen_body}\n</reconciliation_data>",
+                    remaining_seconds=min(3.0, self._harness.remaining(deadline)),
+                )
+            except (ProviderCallError, KeyError, TypeError, ValueError):
+                is_injection = False
+            if is_injection:
+                return AssistantResponse(
+                    thread_id=scoped_ctx.thread_id,
+                    status="denied",
+                    answer=(
+                        "Your request was flagged by the prompt safety screen and cannot be processed."
+                        if loc == "en"
+                        else "Yêu cầu bị chặn bởi bộ lọc an toàn prompt và không thể xử lý."
+                    ),
+                    filters_used={"merchant_id": merchant_id, "guard": "prompt_injection_noul"},
+                    progress_events=tuple(events),
+                    telemetry=HarnessTelemetry(elapsed_ms=int((time.monotonic() - t0) * 1000)),
+                    disclaimer=disclaimer,
+                    model=self._harness.effective_fast_model(),
+                    fallback_used=False,
+                    suggested_questions=default_suggested_questions(
+                        actor_role=scoped_ctx.actor_role,
+                        locale=loc,
+                    ),
+                )
+
+        # Step 1: Static bilingual FAQ check (PII-masked before embedding; no LLM call; zero live numbers)
+        if not scoped_ctx.explicit_reinvestigate:
+            masked_faq_question = mask_output_text(
+                scoped_ctx.question, allowlist=(merchant_id,)
+            )
+            faq_hit = self._faq_matcher.match(
+                masked_faq_question,
+                remaining_seconds=min(3.0, self._harness.remaining(deadline)),
+            )
+            if faq_hit is not None:
+                _push(
+                    "step-1",
+                    "faq",
+                    f"Matched static FAQ '{faq_hit.faq_id}' without calling LLM."
+                    if loc == "en"
+                    else f"Khớp FAQ cố định '{faq_hit.faq_id}', trả lời trực tiếp không gọi LLM.",
+                )
+                faq_actions: list[UiAction] = []
+                if faq_hit.screen_hint and (
+                    not is_rm or faq_hit.screen_hint in ("SC-5", "SC-6", "SC-7")
+                ):
+                    faq_actions.append(
+                        UiAction(
+                            type="navigate",
+                            label=(
+                                f"Open screen {faq_hit.screen_hint}"
+                                if loc == "en"
+                                else f"Mở màn hình {faq_hit.screen_hint}"
+                            ),
+                            params={"screen_id": faq_hit.screen_hint, "merchant_id": merchant_id},
+                        )
+                    )
+                faq_suggestions = (
+                    default_suggested_questions(actor_role="rm_vpbank", locale=loc)
+                    if is_rm
+                    else faq_suggestions_for_locale(faq_hit, loc)
+                )
+                return AssistantResponse(
+                    thread_id=scoped_ctx.thread_id,
+                    status="answered",
+                    answer=mask_output_text(
+                        f"{scope_reset_note}{faq_answer_for_locale(faq_hit, loc)}",
+                        allowlist=(merchant_id,),
+                    ),
+                    facts={"faq_id": faq_hit.faq_id, "category": faq_hit.category},
+                    filters_used={"merchant_id": merchant_id, "route": "faq"},
+                    ui_actions=self._safe_actions(faq_actions),
+                    data_version={"as_of_date": _resolve_as_of_date(scoped_ctx), "rule_version": "b1-v1"},
+                    progress_events=tuple(events),
+                    telemetry=HarnessTelemetry(elapsed_ms=int((time.monotonic() - t0) * 1000)),
+                    disclaimer=disclaimer,
+                    model="faq-fast-path",
+                    fallback_used=False,
+                    suggested_questions=faq_suggestions,
+                )
+
+        # Step 2: General Tool-Calling Agent in live mode (mock mode uses deterministic fallback directly)
+        if not self._harness.is_mock:
+            return self._run_agent_loop(
+                scoped_ctx,
+                events=events,
+                prefix=scope_reset_note,
+                t0=t0,
+                deadline=deadline,
+                loc=loc,
+            )
+
+        return self._run_deterministic_fallback(
+            scoped_ctx,
+            events=events,
+            prefix=scope_reset_note,
+            t0=t0,
+            deadline=deadline,
+            loc=loc,
             fallback_used=False,
         )
+
+    def _run_deterministic_fallback(
+        self,
+        ctx: AssistantQueryContext,
+        *,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        deadline: float | None = None,
+        loc: Locale,
+        fallback_used: bool,
+        prior_model_turns: int = 0,
+        prior_tool_calls: int = 0,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        intent = _classify_intent(ctx)
+        events.append(
+            ProgressEvent(
+                step="step-0",
+                stage="route",
+                detail=(
+                    f"Detected screen {ctx.page_context.screen_id} and intent '{intent}'."
+                    if loc == "en"
+                    else f"Đã nhận diện ngữ cảnh {ctx.page_context.screen_id} và ý định '{intent}'."
+                ),
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+            )
+        )
+
+        # Dispatch across structured internal tools / V1 services / V2 Harness
+        response: AssistantResponse
+        if intent == "rm_portfolio":
+            response = self._handle_rm_portfolio(ctx, events, prefix, t0, loc)
+        elif intent == "reinvestigate":
+            response = self._handle_reinvestigate(ctx, events, prefix, t0, loc, deadline=deadline)
+        elif intent == "case_stats":
+            response = self._handle_case_stats(ctx, events, prefix, t0, loc)
+        elif intent == "approval_status":
+            response = self._handle_approval_status(ctx, events, prefix, t0, loc)
+        elif intent == "prefill_draft":
+            response = self._handle_prefill_draft(ctx, events, prefix, t0, loc)
+        elif intent == "vpbank_advisory":
+            response = self._handle_vpbank_advisory(ctx, events, prefix, t0, loc)
+        elif intent == "consent_guide":
+            response = self._handle_consent_guide(ctx, events, prefix, t0, loc)
+        elif intent == "anomaly_query":
+            response = self._handle_anomaly_query(ctx, events, prefix, t0, loc)
+        elif intent == "period_metrics":
+            response = self._handle_period_metrics(ctx, events, prefix, t0, loc)
+        elif intent == "order_explain":
+            response = self._handle_order_explain(ctx, events, prefix, t0, loc)
+        else:
+            response = AssistantResponse(
+                thread_id=ctx.thread_id,
+                status="needs_clarification",
+                answer=(
+                    f"{prefix}Which order ID would you like to inspect, or which period's revenue/case metrics for merchant {merchant_id}?"
+                    if loc == "en"
+                    else (
+                        f"{prefix}Bạn muốn tra cứu mã đơn hàng cụ thể nào, hay xem thống kê "
+                        f"hồ sơ/doanh thu trong khoảng thời gian nào của cửa hàng {merchant_id}?"
+                    )
+                ),
+                filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
+                progress_events=tuple(events),
+                disclaimer=disclaimer,
+                model="deterministic-fast-path",
+                fallback_used=fallback_used,
+            )
+
+        suggestions = response.suggested_questions or default_suggested_questions(
+            actor_role=ctx.actor_role,
+            locale=loc,
+            order_id=None if ctx.actor_role == "rm_vpbank" else _resolve_target_order_id(ctx),
+        )
+        merged_telemetry = replace(
+            response.telemetry,
+            model_turns=response.telemetry.model_turns + prior_model_turns,
+            tool_calls=response.telemetry.tool_calls + prior_tool_calls,
+            elapsed_ms=int((time.monotonic() - t0) * 1000),
+        )
+        return replace(
+            response,
+            telemetry=merged_telemetry,
+            fallback_used=(response.fallback_used or fallback_used),
+            suggested_questions=suggestions,
+        )
+
+    @staticmethod
+    def _sanitize_suggested_questions(
+        raw_items: Any,
+        *,
+        merchant_id: str,
+        actor_role: Any,
+    ) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in raw_items or ():
+            if not isinstance(item, str):
+                continue
+            masked = mask_output_text(item.strip(), allowlist=(merchant_id,))
+            if not masked or masked in seen:
+                continue
+            if actor_role == "rm_vpbank" and _ORDER_ID_RE.search(masked):
+                continue
+            if not validate_assistant_output([masked]).passed:
+                continue
+            seen.add(masked)
+            cleaned.append(masked)
+            if len(cleaned) >= 3:
+                break
+        return cleaned
+
+    def _run_agent_loop(
+        self,
+        ctx: AssistantQueryContext,
+        *,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        deadline: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        """Step 2: General JSON Agent with 3 modes (answer / tool_call max 3 loops / out_of_scope)."""
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        allowed_tools = allowed_tool_names_for_role(ctx.actor_role)
+
+        tool_trace: list[dict[str, Any]] = []
+        collected_ui_actions: list[UiAction] = []
+        collected_evidence: list[str] = []
+        collected_facts: dict[str, Any] = {"merchant_id": merchant_id}
+        latest_investigation_id: str | None = None
+        latest_investigation_report: InvestigationReport | None = None
+        latest_handler_answer: str | None = None
+        observed_approval_level: int | None = None
+        observed_needs_review = False
+        observed_denied = False
+        tool_calls_made = 0
+        model_turns = 0
+        fallback_reason: str | None = None
+
+        try:
+            for turn_idx in range(MAX_AGENT_TOOL_LOOPS + 1):
+                remaining = self._harness.remaining(deadline)
+                if remaining <= 0.25:
+                    raise ProviderCallError("Agent budget exhausted (>25s).", reason="timeout")
+
+                remaining_tool_calls = MAX_AGENT_TOOL_LOOPS - tool_calls_made
+                system_prompt = build_agent_system_prompt(
+                    actor_role=ctx.actor_role,
+                    locale=loc,
+                    remaining_tool_calls=remaining_tool_calls,
+                )
+                user_prompt = build_agent_user_prompt(
+                    ctx,
+                    sanitized_history=ctx.history,
+                    tool_trace=tool_trace,
+                )
+                llm_out = self._harness.run_slow_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    json_schema=AGENT_TURN_JSON_SCHEMA,
+                    schema_name="dosana_agent_turn",
+                    remaining_seconds=remaining,
+                )
+                model_turns += 1
+                resp_type = str(llm_out.get("response_type") or "").strip()
+                raw_suggestions = self._sanitize_suggested_questions(
+                    llm_out.get("suggested_questions"),
+                    merchant_id=merchant_id,
+                    actor_role=ctx.actor_role,
+                )
+
+                if resp_type == "out_of_scope":
+                    raw_answer = str(llm_out.get("answer") or "").strip()
+                    if not raw_answer:
+                        raw_answer = (
+                            "I can only assist with DOSANA revenue reconciliation, cashflow, and VPBank advisory topics."
+                            if loc == "en"
+                            else "Mình chỉ hỗ trợ các câu hỏi về đối soát doanh thu, dòng tiền và tư vấn kênh VPBank trên DOSANA."
+                        )
+                    suggestions = (
+                        tuple(raw_suggestions)
+                        if len(raw_suggestions) >= 2
+                        else default_suggested_questions(actor_role=ctx.actor_role, locale=loc)
+                    )
+                    masked = mask_output_text(f"{prefix}{raw_answer}", allowlist=(merchant_id,))
+                    events.append(
+                        ProgressEvent(
+                            step=f"step-agent-{turn_idx + 1}",
+                            stage="out_of_scope",
+                            detail="Agent declined out-of-scope request with suggested DOSANA questions.",
+                            elapsed_ms=int((time.monotonic() - t0) * 1000),
+                        )
+                    )
+                    return AssistantResponse(
+                        thread_id=ctx.thread_id,
+                        status="answered",
+                        answer=masked,
+                        facts={"merchant_id": merchant_id, "out_of_scope": True},
+                        filters_used={"merchant_id": merchant_id, "route": "agent_out_of_scope"},
+                        data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                        progress_events=tuple(events),
+                        telemetry=HarnessTelemetry(
+                            model_turns=model_turns,
+                            tool_calls=tool_calls_made,
+                            elapsed_ms=int((time.monotonic() - t0) * 1000),
+                        ),
+                        disclaimer=disclaimer,
+                        model=self._harness.effective_slow_model(),
+                        fallback_used=False,
+                        suggested_questions=suggestions,
+                    )
+
+                if resp_type == "tool_call":
+                    tool_name = str(llm_out.get("tool_name") or "").strip()
+                    if tool_calls_made >= MAX_AGENT_TOOL_LOOPS:
+                        # Hard cap reached; do not execute a 4th tool
+                        break
+
+                    tool_calls_made += 1
+                    raw_args_val = llm_out.get("tool_args_json")
+                    if isinstance(raw_args_val, dict):
+                        parsed_args: dict[str, Any] = dict(raw_args_val)
+                    else:
+                        raw_args_str = str(raw_args_val or "{}").strip()
+                        try:
+                            loaded = json.loads(raw_args_str) if raw_args_str else {}
+                            parsed_args = loaded if isinstance(loaded, dict) else {}
+                        except ValueError:
+                            parsed_args = {}
+
+                    # Never allow LLM to override tenant scope
+                    parsed_args.pop("merchant_id", None)
+                    parsed_args.pop("authorized_merchant_ids", None)
+
+                    if tool_name not in allowed_tools:
+                        events.append(
+                            ProgressEvent(
+                                step=f"step-tool-{tool_calls_made}",
+                                stage="tool_denied",
+                                detail=f"Blocked tool '{tool_name}' for role '{ctx.actor_role}'.",
+                                elapsed_ms=int((time.monotonic() - t0) * 1000),
+                            )
+                        )
+                        tool_trace.append(
+                            {
+                                "tool": tool_name,
+                                "error": f"Tool '{tool_name}' is not permitted for role '{ctx.actor_role}'.",
+                            }
+                        )
+                        continue
+
+                    events.append(
+                        ProgressEvent(
+                            step=f"step-tool-{tool_calls_made}",
+                            stage="tool_call",
+                            detail=f"Executed tool '{tool_name}' in merchant scope {merchant_id}.",
+                            elapsed_ms=int((time.monotonic() - t0) * 1000),
+                        )
+                    )
+                    tool_out = self._execute_agent_tool(
+                        tool_name,
+                        parsed_args,
+                        ctx=ctx,
+                        events=events,
+                        t0=t0,
+                        deadline=deadline,
+                        loc=loc,
+                    )
+                    tool_trace.append({"tool": tool_name, "result": tool_out["observation"]})
+                    collected_ui_actions.extend(tool_out.get("ui_actions", ()))
+                    collected_evidence.extend(tool_out.get("evidence_refs", ()))
+                    collected_facts.update(tool_out.get("facts", {}))
+                    if tool_out.get("investigation_id"):
+                        latest_investigation_id = tool_out["investigation_id"]
+                    if tool_out.get("investigation_report"):
+                        latest_investigation_report = tool_out["investigation_report"]
+                    if tool_out.get("handler_answer"):
+                        latest_handler_answer = tool_out["handler_answer"]
+                    if tool_out.get("approval_level") is not None:
+                        observed_approval_level = int(tool_out["approval_level"])
+                    if tool_out.get("needs_review"):
+                        observed_needs_review = True
+                    if tool_out.get("denied"):
+                        observed_denied = True
+                    continue
+
+                if resp_type == "answer":
+                    raw_answer = str(llm_out.get("answer") or "").strip()
+                    if not raw_answer:
+                        raise ProviderCallError("Agent returned empty answer.", reason="invalid_json")
+
+                    tool_outputs_blob = json.dumps(tool_trace, ensure_ascii=False, default=str)
+                    ctx_orders = (
+                        ()
+                        if ctx.actor_role == "rm_vpbank"
+                        else tuple(
+                            o
+                            for o in (
+                                ctx.page_context.order_id,
+                                ctx.target_context.order_id if ctx.target_context else None,
+                            )
+                            if o
+                        )
+                    )
+                    ctx_dates = (
+                        (ctx.page_context.as_of_date,)
+                        if ctx.page_context.as_of_date
+                        else ()
+                    )
+                    grounding = validate_agent_grounding(
+                        raw_answer,
+                        tool_outputs_text=tool_outputs_blob,
+                        tool_trace=tool_trace,
+                        context_order_ids=ctx_orders,
+                        context_dates=ctx_dates,
+                        approval_level=observed_approval_level,
+                    )
+                    allowlist = (
+                        merchant_id,
+                        *collected_evidence,
+                        *(
+                            [str(collected_facts["order_id"])]
+                            if collected_facts.get("order_id")
+                            else []
+                        ),
+                    )
+                    suggestions = (
+                        tuple(raw_suggestions)
+                        if raw_suggestions
+                        else default_suggested_questions(
+                            actor_role=ctx.actor_role,
+                            locale=loc,
+                            order_id=(
+                                None
+                                if ctx.actor_role == "rm_vpbank"
+                                else (
+                                    str(collected_facts["order_id"])
+                                    if collected_facts.get("order_id")
+                                    else _resolve_target_order_id(ctx)
+                                )
+                            ),
+                        )
+                    )
+                    resolved_status: Any = (
+                        "denied"
+                        if observed_denied
+                        else ("needs_review" if observed_needs_review else "answered")
+                    )
+
+                    if not grounding.passed:
+                        self._harness.emit_trace(
+                            endpoint="/v1/assistant/query",
+                            merchant_id=merchant_id,
+                            route_taken="agent_grounding_fallback",
+                            total_latency_ms=int((time.monotonic() - t0) * 1000),
+                            guardrail_failures=grounding.failures,
+                            fallback_used=True,
+                            fallback_reason="grounding_failed",
+                        )
+                        if latest_handler_answer:
+                            safe_text = mask_output_text(
+                                f"{prefix}{latest_handler_answer}",
+                                allowlist=allowlist,
+                            )
+                        else:
+                            safe_text = (
+                                f"{prefix}Unable to verify all figures against tool outputs for merchant {merchant_id}. "
+                                "Please inspect the reconciliation screen directly before taking action."
+                                if loc == "en"
+                                else f"{prefix}Không thể đối khớp đầy đủ số liệu từ kết quả tra cứu của cửa hàng {merchant_id}. "
+                                "Vui lòng kiểm tra trực tiếp trên màn hình đối soát trước khi thao tác."
+                            )
+                        return AssistantResponse(
+                            thread_id=ctx.thread_id,
+                            status=resolved_status,
+                            answer=safe_text,
+                            facts=collected_facts,
+                            filters_used={"merchant_id": merchant_id, "route": "agent_grounding_fallback"},
+                            evidence_refs=tuple(dict.fromkeys(collected_evidence)),
+                            ui_actions=self._safe_actions(collected_ui_actions),
+                            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                            investigation_id=latest_investigation_id,
+                            investigation_report=latest_investigation_report,
+                            progress_events=tuple(events),
+                            telemetry=HarnessTelemetry(
+                                model_turns=model_turns,
+                                tool_calls=tool_calls_made,
+                                elapsed_ms=int((time.monotonic() - t0) * 1000),
+                            ),
+                            disclaimer=disclaimer,
+                            model=self._harness.effective_slow_model(),
+                            fallback_used=True,
+                            suggested_questions=suggestions,
+                        )
+
+                    final_text = mask_output_text(f"{prefix}{raw_answer}", allowlist=allowlist)
+                    return AssistantResponse(
+                        thread_id=ctx.thread_id,
+                        status=resolved_status,
+                        answer=final_text,
+                        facts=collected_facts,
+                        filters_used={"merchant_id": merchant_id, "route": "agent"},
+                        evidence_refs=tuple(dict.fromkeys(collected_evidence)),
+                        ui_actions=self._safe_actions(collected_ui_actions),
+                        data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                        investigation_id=latest_investigation_id,
+                        investigation_report=latest_investigation_report,
+                        progress_events=tuple(events),
+                        telemetry=HarnessTelemetry(
+                            model_turns=model_turns,
+                            tool_calls=tool_calls_made,
+                            elapsed_ms=int((time.monotonic() - t0) * 1000),
+                        ),
+                        disclaimer=disclaimer,
+                        model=self._harness.effective_slow_model(),
+                        fallback_used=False,
+                        suggested_questions=suggestions,
+                    )
+
+                raise ProviderCallError(
+                    f"Unsupported agent response_type: {resp_type!r}",
+                    reason="invalid_json",
+                )
+
+            # Loop ended after reaching MAX_AGENT_TOOL_LOOPS without a final answer -> return grounded handler summary
+            if latest_handler_answer:
+                allowlist = (merchant_id, *collected_evidence)
+                resolved_status = (
+                    "denied"
+                    if observed_denied
+                    else ("needs_review" if observed_needs_review else "answered")
+                )
+                return AssistantResponse(
+                    thread_id=ctx.thread_id,
+                    status=resolved_status,
+                    answer=mask_output_text(f"{prefix}{latest_handler_answer}", allowlist=allowlist),
+                    facts=collected_facts,
+                    filters_used={"merchant_id": merchant_id, "route": "agent_loop_cap_fallback"},
+                    evidence_refs=tuple(dict.fromkeys(collected_evidence)),
+                    ui_actions=self._safe_actions(collected_ui_actions),
+                    data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                    investigation_id=latest_investigation_id,
+                    investigation_report=latest_investigation_report,
+                    progress_events=tuple(events),
+                    telemetry=HarnessTelemetry(
+                        model_turns=model_turns,
+                        tool_calls=tool_calls_made,
+                        elapsed_ms=int((time.monotonic() - t0) * 1000),
+                    ),
+                    disclaimer=disclaimer,
+                    model=self._harness.effective_slow_model(),
+                    fallback_used=True,
+                    suggested_questions=default_suggested_questions(
+                        actor_role=ctx.actor_role,
+                        locale=loc,
+                        order_id=None if ctx.actor_role == "rm_vpbank" else _resolve_target_order_id(ctx),
+                    ),
+                )
+
+        except ConsentRequiredError:
+            raise
+        except ProviderCallError as exc:
+            fallback_reason = exc.reason
+        except Exception as exc:
+            fallback_reason = type(exc).__name__
+
+        events.append(
+            ProgressEvent(
+                step="step-fallback",
+                stage="fallback",
+                detail=(
+                    f"Agent fell back to deterministic route ({fallback_reason or 'loop_cap'})."
+                    if loc == "en"
+                    else f"Chuyển về luồng dự phòng xác định ({fallback_reason or 'loop_cap'})."
+                ),
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+            )
+        )
+        self._harness.emit_trace(
+            endpoint="/v1/assistant/query",
+            merchant_id=merchant_id,
+            route_taken="agent_fallback",
+            total_latency_ms=int((time.monotonic() - t0) * 1000),
+            fallback_used=True,
+            fallback_reason=fallback_reason or "loop_cap",
+        )
+        return self._run_deterministic_fallback(
+            ctx,
+            events=events,
+            prefix=prefix,
+            t0=t0,
+            deadline=deadline,
+            loc=loc,
+            fallback_used=True,
+            prior_model_turns=model_turns,
+            prior_tool_calls=tool_calls_made,
+        )
+
+    def _execute_agent_tool(
+        self,
+        tool_name: str,
+        args: Mapping[str, Any],
+        *,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        t0: float,
+        deadline: float,
+        loc: Locale,
+    ) -> dict[str, Any]:
+        """Execute an authorized read-only tool with session-bound merchant_id."""
+        merchant_id = ctx.page_context.merchant_id
+
+        def _opt_str(val: Any, fallback: str | None) -> str | None:
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+            return fallback
+
+        def _ctx_with_target(**overrides: Any) -> AssistantQueryContext:
+            base_tc = ctx.target_context
+            tc = TargetContext(
+                screen_id=_opt_str(overrides.get("screen_id"), base_tc.screen_id if base_tc else None),
+                order_id=_opt_str(overrides.get("order_id"), base_tc.order_id if base_tc else None),
+                case_id=_opt_str(overrides.get("case_id"), base_tc.case_id if base_tc else None),
+                period_from=_opt_str(overrides.get("period_from"), base_tc.period_from if base_tc else None),
+                period_to=_opt_str(overrides.get("period_to"), base_tc.period_to if base_tc else None),
+                channel_code=_opt_str(overrides.get("channel_code"), base_tc.channel_code if base_tc else None),
+                root_cause_code=_opt_str(overrides.get("root_cause_code"), base_tc.root_cause_code if base_tc else None),
+                owner_team=_opt_str(overrides.get("owner_team"), base_tc.owner_team if base_tc else None),
+            )
+            return replace(ctx, target_context=tc)
+
+        def _wrap_handler(res: AssistantResponse) -> dict[str, Any]:
+            return {
+                "observation": {
+                    "status": res.status,
+                    "summary": res.answer,
+                    "facts": res.facts,
+                    "evidence_refs": list(res.evidence_refs),
+                    "data_version": res.data_version,
+                },
+                "ui_actions": list(res.ui_actions),
+                "evidence_refs": list(res.evidence_refs),
+                "facts": dict(res.facts),
+                "investigation_id": res.investigation_id,
+                "investigation_report": res.investigation_report,
+                "handler_answer": res.answer,
+                "approval_level": res.facts.get("approval_level"),
+                "needs_review": res.status == "needs_review",
+                "denied": res.status == "denied",
+            }
+
+        if tool_name == "get_rm_portfolio_summary":
+            return _wrap_handler(self._handle_rm_portfolio(ctx, events, "", t0, loc))
+
+        if tool_name == "get_period_metrics":
+            sub_ctx = _ctx_with_target(
+                period_from=args.get("period_from"),
+                period_to=args.get("period_to"),
+                channel_code=args.get("channel_code"),
+            )
+            return _wrap_handler(self._handle_period_metrics(sub_ctx, events, "", t0, loc))
+
+        if tool_name == "get_anomaly_summary":
+            sub_ctx = _ctx_with_target(
+                channel_code=args.get("channel_code"),
+                root_cause_code=args.get("root_cause_code"),
+                period_from=args.get("period_from"),
+                period_to=args.get("period_to"),
+            )
+            return _wrap_handler(
+                self._handle_anomaly_query(
+                    sub_ctx,
+                    events,
+                    "",
+                    t0,
+                    loc,
+                    priority_override=_opt_str(args.get("priority"), None),
+                    approval_status_override=_opt_str(args.get("approval_status"), None),
+                )
+            )
+
+        if tool_name == "get_case_stats":
+            sub_ctx = _ctx_with_target(
+                period_from=args.get("period_from"),
+                period_to=args.get("period_to"),
+                channel_code=args.get("channel_code"),
+                root_cause_code=args.get("root_cause_code"),
+                owner_team=args.get("owner_team"),
+            )
+            return _wrap_handler(self._handle_case_stats(sub_ctx, events, "", t0, loc))
+
+        if tool_name == "explain_order":
+            sub_ctx = _ctx_with_target(order_id=args.get("order_id"))
+            return _wrap_handler(self._handle_order_explain(sub_ctx, events, "", t0, loc))
+
+        if tool_name == "get_order_details":
+            order_id = _opt_str(args.get("order_id"), _resolve_target_order_id(ctx))
+            order_id = order_id.upper() if order_id else ""
+            if not order_id:
+                return {"observation": {"error": "Missing order_id"}, "facts": {}}
+            order = self._tools.get_order_context(merchant_id, order_id)
+            if order is None:
+                return {
+                    "observation": {"error": f"Order {order_id} not found in merchant {merchant_id}"},
+                    "facts": {},
+                    "needs_review": True,
+                }
+            ev_ids = [ev.record_id for ev in order.evidence]
+            return {
+                "observation": asdict(order),
+                "ui_actions": [
+                    UiAction(
+                        type="open_order",
+                        label=f"Open order {order_id}" if loc == "en" else f"Mở chi tiết đơn {order_id}",
+                        params={"screen_id": "SC-3", "merchant_id": merchant_id, "order_id": order_id},
+                    )
+                ],
+                "evidence_refs": ev_ids,
+                "facts": {
+                    "order_id": order.order_id,
+                    "root_cause_code": order.root_cause_code,
+                    "open_exposure_vnd": order.open_exposure_vnd,
+                    "approval_level": order.approval_level,
+                },
+                "approval_level": order.approval_level,
+                "handler_answer": (
+                    f"Order {order.order_id} ({order.channel_code}): {_rc_label(order.root_cause_code, 'en')}, "
+                    f"open exposure {format_vnd(order.open_exposure_vnd)}."
+                    if loc == "en"
+                    else f"Đơn {order.order_id} ({order.channel_code}): {_rc_label(order.root_cause_code, 'vi')}, "
+                    f"sai lệch mở {format_vnd(order.open_exposure_vnd)}."
+                ),
+            }
+
+        if tool_name == "get_approval_status":
+            sub_ctx = _ctx_with_target(order_id=args.get("order_id"))
+            return _wrap_handler(self._handle_approval_status(sub_ctx, events, "", t0, loc))
+
+        if tool_name == "prefill_draft":
+            sub_ctx = _ctx_with_target(order_id=args.get("order_id"))
+            raw_dt = _opt_str(args.get("draft_type"), None)
+            dt_override: DraftType | None = (
+                raw_dt.lower()  # type: ignore[assignment]
+                if raw_dt and raw_dt.lower() in ("claim", "refund", "journal")
+                else None
+            )
+            return _wrap_handler(
+                self._handle_prefill_draft(
+                    sub_ctx, events, "", t0, loc, draft_type_override=dt_override
+                )
+            )
+
+        if tool_name == "reinvestigate_order":
+            sub_ctx = _ctx_with_target(order_id=args.get("order_id"))
+            q_override = _opt_str(args.get("question"), None)
+            if q_override:
+                sub_ctx = replace(sub_ctx, question=q_override)
+            return _wrap_handler(
+                self._handle_reinvestigate(sub_ctx, events, "", t0, loc, deadline=deadline)
+            )
+
+        if tool_name == "get_vpbank_advisory":
+            return _wrap_handler(self._handle_vpbank_advisory(ctx, events, "", t0, loc))
+
+        if tool_name == "get_consent_guide":
+            return _wrap_handler(self._handle_consent_guide(ctx, events, "", t0, loc))
+
+        if tool_name == "run_readonly_sql":
+            if self._sandbox is None:
+                return {"observation": {"error": "Read-only SQL sandbox is not configured."}, "facts": {}}
+            sql = str(args.get("sql") or "").strip()
+            order_id = _opt_str(args.get("order_id"), None)
+            order_id = order_id.upper() if order_id else None
+            snapshot = self._tools.create_snapshot(
+                merchant_id,
+                order_id=order_id,
+                as_of_date=ctx.page_context.as_of_date,
+            )
+            if snapshot is None:
+                return {"observation": {"error": f"No snapshot available for merchant {merchant_id}."}, "facts": {}}
+            try:
+                sql_timeout = min(2.0, max(0.1, self._harness.remaining(deadline)))
+                qres = self._sandbox.execute_readonly_sql(
+                    snapshot,
+                    sql,
+                    max_rows=50,
+                    timeout_seconds=sql_timeout,
+                )
+            except Exception as exc:
+                return {"observation": {"error": f"SQL rejected: {exc}"}, "facts": {}}
+            orders_snapshot_count = len(snapshot.tables.get("orders", ()))
+            obs: dict[str, Any] = {
+                "snapshot_id": qres.snapshot_id,
+                "sql": qres.sql,
+                "columns": list(qres.columns),
+                "rows": [list(r) for r in qres.rows],
+                "row_count": qres.row_count,
+                "snapshot_orders_capped": (order_id is None and orders_snapshot_count >= 100),
+            }
+            return {
+                "observation": obs,
+                "evidence_refs": list(snapshot.evidence_ids[:8]),
+                "facts": {"snapshot_id": qres.snapshot_id, "sql_row_count": qres.row_count},
+            }
+
+        if tool_name == "search_knowledge":
+            shelf_raw = str(args.get("shelf") or "reconciliation_playbook").strip()
+            shelf: Any = (
+                "vpbank_official"
+                if shelf_raw == "vpbank_official"
+                else "reconciliation_playbook"
+            )
+            keys: dict[str, str] = {}
+            if isinstance(args.get("root_cause_code"), str) and args["root_cause_code"].strip():
+                keys["root_cause_code"] = args["root_cause_code"].strip()
+            if isinstance(args.get("service_name"), str) and args["service_name"].strip():
+                keys["service_name"] = args["service_name"].strip()
+            chunks = self._rag.retrieve(
+                shelf,
+                keys=keys or None,
+                query=_opt_str(args.get("query"), ctx.question) or ctx.question,
+                top_k=3,
+            )
+            return {
+                "observation": [
+                    {
+                        "doc_id": c.doc_id,
+                        "shelf": c.shelf,
+                        "effective_date": c.effective_date,
+                        "content": c.content,
+                        "scope_constraints": c.scope_constraints,
+                    }
+                    for c in chunks
+                ],
+                "evidence_refs": [c.doc_id for c in chunks],
+                "facts": {"rag_doc_ids": [c.doc_id for c in chunks]},
+            }
+
+        return {"observation": {"error": f"Unknown tool: {tool_name}"}, "facts": {}}
 
     def _safe_actions(self, actions: list[UiAction]) -> tuple[UiAction, ...]:
         report = validate_ui_actions(actions)
@@ -827,6 +1725,8 @@ class AssistantService:
         prefix: str,
         t0: float,
         loc: Locale,
+        *,
+        deadline: float | None = None,
     ) -> AssistantResponse:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
@@ -846,8 +1746,8 @@ class AssistantService:
                 model="deterministic-fast-path",
             )
 
-        deadline = self._harness.start_deadline()
-        remaining = min(max(self._harness.remaining(deadline), 1.0), 25.0)
+        effective_deadline = deadline if deadline is not None else self._harness.start_deadline()
+        remaining = min(max(self._harness.remaining(effective_deadline), 0.5), 25.0)
         report = self._investigator.investigate(
             merchant_id=merchant_id,
             order_id=order_id,
@@ -855,7 +1755,7 @@ class AssistantService:
             as_of_date=ctx.page_context.as_of_date,
             timeout_seconds=remaining,
         )
-        self._investigations[report.investigation_id] = (merchant_id, report)
+        self._record_investigation(report.investigation_id, merchant_id, report)
 
         status: Any = "needs_review" if report.status in ("needs_review", "discrepancy_found") else "answered"
         all_events = tuple([*events, *report.progress_events])
@@ -1150,6 +2050,8 @@ class AssistantService:
         prefix: str,
         t0: float,
         loc: Locale,
+        *,
+        draft_type_override: DraftType | None = None,
     ) -> AssistantResponse:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
@@ -1184,7 +2086,11 @@ class AssistantService:
                 model="deterministic-fast-path",
             )
 
-        draft_type = _detect_draft_type(ctx.question, order.open_exposure_vnd, order.changes_books)
+        draft_type = (
+            draft_type_override
+            if draft_type_override is not None
+            else _detect_draft_type(ctx.question, order.open_exposure_vnd, order.changes_books)
+        )
         lock_reason = check_draft_allowed(order, draft_type)
         if lock_reason is not None:
             loc_reason = (
@@ -1447,6 +2353,9 @@ class AssistantService:
         prefix: str,
         t0: float,
         loc: Locale,
+        *,
+        priority_override: str | None = None,
+        approval_status_override: str | None = None,
     ) -> AssistantResponse:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
@@ -1469,8 +2378,14 @@ class AssistantService:
         extracted = _extract_anomaly_filters(ctx)
         channel_code = extracted["channel_code"]
         root_cause_code = extracted["root_cause_code"]
-        priority = extracted["priority"]
-        approval_status = extracted["approval_status"]
+        norm_prio = priority_override.strip().upper() if priority_override else None
+        priority = norm_prio if norm_prio in ("P1", "P2", "P3") else extracted["priority"]
+        norm_ap = approval_status_override.strip().upper() if approval_status_override else None
+        approval_status = (
+            norm_ap
+            if norm_ap in ("PROPOSED", "PENDING_APPROVAL", "APPROVED", "REJECTED")
+            else extracted["approval_status"]
+        )
 
         summary = self._tools.get_anomaly_summary(
             merchant_id,
@@ -1702,6 +2617,7 @@ class AssistantService:
                 disclaimer=disclaimer,
                 model="deterministic-fast-path",
             )
+        target_screen = "SC-7" if ctx.actor_role == "rm_vpbank" else "SC-1"
         if loc == "en":
             answer = (
                 f"{prefix}Overview for merchant {merchant_id}: {metrics.total_orders} orders, "
@@ -1709,7 +2625,11 @@ class AssistantService:
                 f"in-transit {format_vnd(metrics.in_transit_vnd)}, "
                 f"open exposure {format_vnd(metrics.open_exposure_vnd)} ({metrics.open_discrepancies} discrepant orders)."
             )
-            nav_label = "Open Cashflow Overview (SC-1)"
+            nav_label = (
+                "Open RM Cashflow View (SC-7)"
+                if target_screen == "SC-7"
+                else "Open Cashflow Overview (SC-1)"
+            )
         else:
             answer = (
                 f"{prefix}Tổng quan cửa hàng {merchant_id}: {metrics.total_orders} đơn, "
@@ -1717,14 +2637,18 @@ class AssistantService:
                 f"tiền đang về {format_vnd(metrics.in_transit_vnd)}, "
                 f"sai lệch mở {format_vnd(metrics.open_exposure_vnd)} ({metrics.open_discrepancies} đơn lệch)."
             )
-            nav_label = "Mở Tổng quan dòng tiền (SC-1)"
+            nav_label = (
+                "Mở góc nhìn dòng tiền RM (SC-7)"
+                if target_screen == "SC-7"
+                else "Mở Tổng quan dòng tiền (SC-1)"
+            )
 
         ui_actions = self._safe_actions(
             [
                 UiAction(
                     type="navigate",
                     label=nav_label,
-                    params={"screen_id": "SC-1", "merchant_id": merchant_id},
+                    params={"screen_id": target_screen, "merchant_id": merchant_id},
                 )
             ]
         )

@@ -661,6 +661,7 @@ class AssistantResponse:
     disclaimer: str = ADVISORY_DISCLAIMER
     model: str = "mock"
     fallback_used: bool = False
+    suggested_questions: tuple[str, ...] = ()
 
 
 def check_draft_allowed(order: OrderContext, draft_type: DraftType) -> str | None:

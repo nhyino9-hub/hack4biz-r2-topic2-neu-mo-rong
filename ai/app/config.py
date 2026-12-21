@@ -16,6 +16,8 @@ DEFAULT_OPENROUTER_FAST_MODEL = "google/gemini-2.5-flash-lite"
 DEFAULT_OPENROUTER_SLOW_MODEL = "google/gemini-2.5-flash"
 DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_APP_NAME = "DOSANA AI Advisory Service"
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 
 MIN_TIMEOUT_SECONDS = 1
 MAX_TIMEOUT_SECONDS = 25
@@ -171,6 +173,9 @@ class AiConfig:
     openrouter_base_url: str = DEFAULT_OPENROUTER_BASE_URL
     openrouter_site_url: str = ""
     openrouter_app_name: str = DEFAULT_OPENROUTER_APP_NAME
+    openai_api_key: str = field(default="", repr=False)
+    openai_base_url: str = DEFAULT_OPENAI_BASE_URL
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL
     fast_model: str = DEFAULT_GEMINI_FAST_MODEL
     slow_model: str = DEFAULT_GEMINI_SLOW_MODEL
     temperature: float = DEFAULT_TEMPERATURE
@@ -232,6 +237,7 @@ class AiConfig:
         internal_api_key = merged.get("AI_INTERNAL_KEY", "").strip()
         gemini_api_key = merged.get("GEMINI_API_KEY", "").strip()
         openrouter_api_key = merged.get("OPENROUTER_API_KEY", "").strip()
+        openai_api_key = merged.get("OPENAI_API_KEY", "").strip()
         legacy_api_key = merged.get("AI_API_KEY", "").strip()
 
         if provider == "gemini":
@@ -249,6 +255,14 @@ class AiConfig:
         openrouter_app_name = (
             merged.get("OPENROUTER_APP_NAME", "").strip()
             or DEFAULT_OPENROUTER_APP_NAME
+        )
+        openai_base_url = (
+            merged.get("OPENAI_BASE_URL", "").strip()
+            or DEFAULT_OPENAI_BASE_URL
+        )
+        embedding_model = (
+            merged.get("AI_EMBEDDING_MODEL", "").strip()
+            or DEFAULT_EMBEDDING_MODEL
         )
 
         timeout_seconds = _parse_timeout_seconds(
@@ -268,6 +282,9 @@ class AiConfig:
             openrouter_base_url=openrouter_base_url,
             openrouter_site_url=openrouter_site_url,
             openrouter_app_name=openrouter_app_name,
+            openai_api_key=openai_api_key,
+            openai_base_url=openai_base_url,
+            embedding_model=embedding_model,
             fast_model=fast_model,
             slow_model=slow_model,
             temperature=temperature,

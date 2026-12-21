@@ -400,3 +400,4 @@ class AssistantQueryResponse(BaseModel):
     disclaimer: str
     model: str = "mock"
     fallback_used: bool = False
+    suggested_questions: list[str] = Field(default_factory=list)

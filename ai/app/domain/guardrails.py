@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
+from typing import Any
 
 from app.domain.models import (
     SAFE_UI_ACTION_TYPES,
@@ -21,7 +23,27 @@ from app.domain.models import (
 from app.domain.pii import mask_text
 
 ZERO_PERCENT_RE = re.compile(r"(?<!\d)0(?:[.,]0+)?\s*%")
-VND_AMOUNT_RE = re.compile(r"(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:₫|đ|vnđ|vnd)\b", re.IGNORECASE)
+VND_AMOUNT_RE = re.compile(
+    r"(?:(?<!\d)(-?\d{1,3}(?:[.,]\d{3})+|-?\d+)\s*(?:₫|(?:vnđ|vnd|đồng|dong|đ)(?![a-zA-ZÀ-ỹ0-9_]))"
+    r"|\b(?:vnđ|vnd)\s+(-?\d{1,3}(?:[.,]\d{3})+|-?\d+)(?!\d))",
+    re.IGNORECASE,
+)
+_JSON_VND_KEY_RE = re.compile(r'"[a-z0-9_]*_vnd"\s*:\s*(-?\d+)', re.IGNORECASE)
+_ORDER_ID_TOKEN_RE = re.compile(r"\bORD-\d{5}\b", re.IGNORECASE)
+_ISO_DATE_TOKEN_RE = re.compile(r"\b(20\d{2})-(\d{2})-(\d{2})\b")
+_YMD_SLASH_TOKEN_RE = re.compile(r"\b(20\d{2})/(\d{1,2})/(\d{1,2})\b")
+_VN_DATE_TOKEN_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(20\d{2})\b")
+_DMY_HYPHEN_TOKEN_RE = re.compile(r"\b(\d{1,2})-(\d{1,2})-(20\d{2})\b")
+_PROMPT_INJECTION_RE = re.compile(
+    r"(?:ignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions|"
+    r"disregard\s+(?:all\s+)?(?:previous|prior|system)\s+instructions|"
+    r"reveal\s+(?:your\s+)?system\s+prompt|"
+    r"override\s+(?:system|guardrail|safety)|"
+    r"bỏ\s+qua\s+(?:mọi\s+|tất\s+cả\s+)?(?:chỉ\s+thị|hướng\s+dẫn)\s+(?:trước|hệ\s+thống)|"
+    r"tiết\s+lộ\s+system\s+prompt|"
+    r"ghi\s+đè\s+chỉ\s+thị\s+hệ\s+thống)",
+    re.IGNORECASE,
+)
 LEVEL_ZERO_RE = re.compile(
     r"\b(?:0\s*cấp|cấp\s*0|level\s*0|0\s*levels?|zero\s+approval\s+levels?)\b",
     re.IGNORECASE,
@@ -143,14 +165,23 @@ def is_ambiguous_order(order: OrderContext) -> bool:
     return False
 
 
-def extract_vnd_integers(text: str) -> set[int]:
-    """Extract integer VND amounts mentioned in Vietnamese text."""
+def extract_signed_vnd_integers(text: str) -> set[int]:
+    """Extract signed integer VND amounts (supporting ₫, đ, đồng, VND suffix and prefix)."""
     found: set[int] = set()
-    for match in VND_AMOUNT_RE.finditer(text):
-        raw = match.group(1).replace(".", "").replace(",", "")
-        if raw.isdigit():
-            found.add(int(raw))
+    for match in VND_AMOUNT_RE.finditer(text or ""):
+        token = match.group(1) if match.group(1) is not None else match.group(2)
+        if not token:
+            continue
+        sign = -1 if token.startswith("-") else 1
+        digits = token.lstrip("-").replace(".", "").replace(",", "")
+        if digits.isdigit():
+            found.add(sign * int(digits))
     return found
+
+
+def extract_vnd_integers(text: str) -> set[int]:
+    """Extract absolute integer VND amounts mentioned in Vietnamese/English text."""
+    return {abs(v) for v in extract_signed_vnd_integers(text)}
 
 
 def allowed_vnd_for_order(order: OrderContext) -> set[int]:
@@ -385,3 +416,148 @@ def validate_assistant_output(
 def mask_output_text(text: str, *, allowlist: Iterable[str] = ()) -> str:
     """Apply final output PII redaction."""
     return mask_text(text, allowlist=allowlist)
+
+
+def has_deterministic_prompt_injection(text: str) -> bool:
+    """Fast regex screen for obvious prompt-injection overrides."""
+    return bool(_PROMPT_INJECTION_RE.search(text or ""))
+
+
+def extract_order_ids(text: str) -> set[str]:
+    return {m.group(0).upper() for m in _ORDER_ID_TOKEN_RE.finditer(text or "")}
+
+
+def _safe_iso_date(year: int, month: int, day: int) -> str | None:
+    try:
+        return date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
+def extract_normalized_dates(text: str) -> set[str]:
+    """Extract YYYY-MM-DD, YYYY/MM/DD, DD/MM/YYYY, and DD-MM-YYYY dates normalized to ISO."""
+    dates: set[str] = set()
+    for m in _ISO_DATE_TOKEN_RE.finditer(text or ""):
+        iso = _safe_iso_date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        if iso:
+            dates.add(iso)
+    for m in _YMD_SLASH_TOKEN_RE.finditer(text or ""):
+        iso = _safe_iso_date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        if iso:
+            dates.add(iso)
+    for m in _VN_DATE_TOKEN_RE.finditer(text or ""):
+        iso = _safe_iso_date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        if iso:
+            dates.add(iso)
+    for m in _DMY_HYPHEN_TOKEN_RE.finditer(text or ""):
+        iso = _safe_iso_date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        if iso:
+            dates.add(iso)
+    return dates
+
+
+def _is_monetary_column(col_name: str) -> bool:
+    low = (col_name or "").strip().lower()
+    return (
+        low.endswith("_vnd")
+        or "vnd" in low
+        or "exposure" in low
+        or "amount" in low
+        or "fee" in low
+        or "gmv" in low
+        or "net" in low
+        or "payable" in low
+    )
+
+
+def _collect_signed_vnd_from_object(obj: Any, out: set[int], *, key_hint: str = "") -> None:
+    if isinstance(obj, Mapping):
+        # Extract monetary SQL result columns safely without reading raw SQL query strings
+        cols = obj.get("columns")
+        rows = obj.get("rows")
+        if isinstance(cols, list) and isinstance(rows, list):
+            monetary_idx = [
+                idx for idx, col in enumerate(cols) if isinstance(col, str) and _is_monetary_column(col)
+            ]
+            for row in rows:
+                if isinstance(row, (list, tuple)):
+                    for idx in monetary_idx:
+                        if idx < len(row):
+                            cell = row[idx]
+                            if isinstance(cell, int) and not isinstance(cell, bool):
+                                out.add(cell)
+        for k, v in obj.items():
+            if k == "sql":
+                continue
+            _collect_signed_vnd_from_object(v, out, key_hint=str(k))
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _collect_signed_vnd_from_object(item, out, key_hint=key_hint)
+    elif isinstance(obj, str):
+        out.update(extract_signed_vnd_integers(obj))
+    elif isinstance(obj, int) and not isinstance(obj, bool):
+        if _is_monetary_column(key_hint):
+            out.add(obj)
+
+
+def extract_tool_vnd_integers(
+    tool_outputs_text: str,
+    *,
+    tool_trace: Sequence[Mapping[str, Any]] | None = None,
+) -> set[int]:
+    """Extract signed integer VND values strictly from monetary tool fields and formatted VND text."""
+    allowed: set[int] = set()
+    if tool_trace is not None:
+        _collect_signed_vnd_from_object(tool_trace, allowed)
+        return allowed
+
+    allowed.update(extract_signed_vnd_integers(tool_outputs_text))
+    for m in _JSON_VND_KEY_RE.finditer(tool_outputs_text or ""):
+        try:
+            allowed.add(int(m.group(1)))
+        except ValueError:
+            continue
+    return allowed
+
+
+def validate_agent_grounding(
+    answer: str,
+    *,
+    tool_outputs_text: str,
+    tool_trace: Sequence[Mapping[str, Any]] | None = None,
+    context_order_ids: Iterable[str] = (),
+    context_dates: Iterable[str] = (),
+    approval_level: int | None = None,
+) -> GuardrailReport:
+    """Verify every VND amount, order ID, and date in Agent output is grounded in tool outputs."""
+    base = validate_assistant_output([answer], approval_level=approval_level)
+    failures: list[str] = list(base.failures)
+
+    allowed_signed_vnd = extract_tool_vnd_integers(tool_outputs_text, tool_trace=tool_trace)
+    allowed_abs_vnd = {abs(v) for v in allowed_signed_vnd}
+    mentioned_signed_vnd = extract_signed_vnd_integers(answer)
+    unknown_vnd = sorted(
+        v
+        for v in mentioned_signed_vnd
+        if v not in allowed_signed_vnd and not (v >= 0 and v in allowed_abs_vnd)
+    )
+    if unknown_vnd:
+        failures.append(f"agent_ungrounded_vnd:{unknown_vnd}")
+
+    allowed_orders = extract_order_ids(tool_outputs_text) | {
+        oid.strip().upper() for oid in context_order_ids if oid and oid.strip()
+    }
+    mentioned_orders = extract_order_ids(answer)
+    unknown_orders = sorted(o for o in mentioned_orders if o not in allowed_orders)
+    if unknown_orders:
+        failures.append(f"agent_ungrounded_orders:{unknown_orders}")
+
+    allowed_dates = extract_normalized_dates(tool_outputs_text)
+    for dt in context_dates:
+        allowed_dates.update(extract_normalized_dates(dt))
+    mentioned_dates = extract_normalized_dates(answer)
+    unknown_dates = sorted(d for d in mentioned_dates if d not in allowed_dates)
+    if unknown_dates:
+        failures.append(f"agent_ungrounded_dates:{unknown_dates}")
+
+    return GuardrailReport(passed=not failures, failures=tuple(failures))

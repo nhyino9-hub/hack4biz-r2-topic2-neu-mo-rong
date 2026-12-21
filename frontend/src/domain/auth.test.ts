@@ -20,6 +20,7 @@ describe('auth domain rules', () => {
     assert.equal(canAccessNav('rm_vpbank', 'overview'), false)
     assert.equal(canAccessNav('rm_vpbank', 'tasks'), false)
     assert.equal(canAccessNav('rm_vpbank', 'channels'), false)
+    assert.equal(canAccessNav('rm_vpbank', 'audit'), false)
     assert.equal(canOpenOrderDetail('rm_vpbank'), false)
     assert.equal(defaultNavForRole('rm_vpbank'), 'cashflow')
   })
@@ -30,6 +31,7 @@ describe('auth domain rules', () => {
       assert.equal(canAccessNav(role, 'orders'), true)
       assert.equal(canAccessNav(role, 'cashflow'), true)
       assert.equal(canAccessNav(role, 'channels'), true)
+      assert.equal(canAccessNav(role, 'audit'), true)
       assert.equal(canOpenOrderDetail(role), true)
       assert.equal(defaultNavForRole(role), 'overview')
     }

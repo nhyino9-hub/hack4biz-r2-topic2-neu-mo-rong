@@ -342,6 +342,23 @@ export interface AssistantQueryResponse {
   disclaimer: string
   model: string
   fallback_used: boolean
+  suggested_questions?: string[]
+}
+
+export interface ChatHistoryEntry {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  merchantId: string
+  orderId: string | null
+  response?: AssistantQueryResponse
+}
+
+export interface ChatThread {
+  thread_id: string
+  title: string
+  updated_at: string
+  entries: ChatHistoryEntry[]
 }
 
 // --- Package 3 Operations, Daily Summary, Sole-Owner Approvals, Manual Close, MCP Sync & Alerts ---
@@ -355,6 +372,13 @@ export interface MerchantPolicy {
   approval_policy: ApprovalPolicy
   updated_at: string
   updated_by: string
+}
+
+export interface MerchantApprover {
+  id: string
+  display_name: string
+  role_label: string
+  is_current_user: boolean
 }
 
 export interface OrderApprovalRecord {

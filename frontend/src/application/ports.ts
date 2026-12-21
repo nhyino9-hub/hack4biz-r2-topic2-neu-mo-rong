@@ -8,6 +8,7 @@ import type {
   AuthProfile,
   AuthSession,
   BusinessType,
+  ChatThread,
   ConsentPurposeKey,
   ConsentState,
   ConsentWriteResponse,
@@ -20,6 +21,7 @@ import type {
   McpResetResult,
   McpSyncResult,
   Merchant,
+  MerchantApprover,
   MerchantConsent,
   MerchantDashboard,
   MerchantPolicy,
@@ -125,6 +127,12 @@ export interface AssistantService {
   ): Promise<AssistantQueryResponse>
 }
 
+export interface ChatHistoryStorage {
+  listThreads(userId: string, merchantId: string): ChatThread[]
+  saveThread(userId: string, merchantId: string, thread: ChatThread): ChatThread[]
+  deleteThread(userId: string, merchantId: string, threadId: string): ChatThread[]
+}
+
 export interface OperationsRepository {
   isLiveMode(): boolean
   getDailySummary(
@@ -145,6 +153,15 @@ export interface OperationsRepository {
     approvalPolicy: ApprovalPolicy,
     signal?: AbortSignal,
   ): Promise<MerchantPolicy>
+  listApprovers(
+    merchantId: string,
+    opts?: {
+      businessType?: BusinessType
+      currentUserName?: string
+      currentUserRole?: string
+      signal?: AbortSignal
+    },
+  ): Promise<MerchantApprover[]>
   getOrderOpsState(
     orderId: string,
     fallback?: {

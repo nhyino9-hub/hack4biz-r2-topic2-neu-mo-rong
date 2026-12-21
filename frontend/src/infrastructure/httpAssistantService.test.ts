@@ -207,4 +207,76 @@ describe('HttpAssistantService', () => {
     })
     assert.equal(anomalyRes.data_version.as_of_date, '2026-12-07')
   })
+
+  it('normalizes, trims, and deduplicates suggested_questions in live mode', async () => {
+    const fakeFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          thread_id: 'thread-sugg',
+          status: 'answered',
+          answer: 'OK',
+          facts: {},
+          filters_used: {},
+          evidence_refs: [],
+          ui_actions: [],
+          data_version: {},
+          investigation_id: null,
+          investigation_report: null,
+          progress_events: [],
+          telemetry: {
+            model_turns: 1,
+            tool_calls: 0,
+            parallel_batches: 0,
+            compaction_count: 0,
+            agents_run: 0,
+            voting_outcome: 'not_applicable',
+            elapsed_ms: 10,
+          },
+          suggested_questions: ['  Q1  ', '', 123, 'Q1', 'Q2'],
+          advisory_only: true,
+          disclaimer: 'Advisory',
+          model: 'mock',
+          fallback_used: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    const svc = new HttpAssistantService('http://127.0.0.1:8000/api', fakeFetch)
+    const res = await svc.query(SAMPLE_REQ)
+    assert.deepEqual(res.suggested_questions, ['Q1', 'Q2'])
+
+    const badFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          thread_id: 'thread-sugg-2',
+          status: 'answered',
+          answer: 'OK',
+          facts: {},
+          filters_used: {},
+          evidence_refs: [],
+          ui_actions: [],
+          data_version: {},
+          investigation_id: null,
+          investigation_report: null,
+          progress_events: [],
+          telemetry: {
+            model_turns: 0,
+            tool_calls: 0,
+            parallel_batches: 0,
+            compaction_count: 0,
+            agents_run: 0,
+            voting_outcome: 'not_applicable',
+            elapsed_ms: 5,
+          },
+          suggested_questions: 'not-an-array',
+          advisory_only: true,
+          disclaimer: 'Advisory',
+          model: 'mock',
+          fallback_used: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    const svc2 = new HttpAssistantService('http://127.0.0.1:8000/api', badFetch)
+    const res2 = await svc2.query(SAMPLE_REQ)
+    assert.deepEqual(res2.suggested_questions, [])
+  })
 })

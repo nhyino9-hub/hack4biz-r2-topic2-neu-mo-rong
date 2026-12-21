@@ -19,6 +19,7 @@ import type {
   ManualCloseRecord,
   McpResetResult,
   McpSyncResult,
+  MerchantApprover,
   MerchantPolicy,
   OrderApprovalRecord,
   OrderOpsState,
@@ -299,6 +300,87 @@ export class HttpOpsRepository implements OperationsRepository {
     }
     this.offlinePolicies.set(merchantId, updated)
     return updated
+  }
+
+  async listApprovers(
+    merchantId: string,
+    opts?: {
+      businessType?: BusinessType
+      currentUserName?: string
+      currentUserRole?: string
+      signal?: AbortSignal
+    },
+  ): Promise<MerchantApprover[]> {
+    if (this.baseUrl) {
+      return this.requestJson<MerchantApprover[]>(
+        `merchants/${encodeURIComponent(merchantId)}/approvers`,
+        {
+          method: 'GET',
+          headers: this.buildHeaders(false),
+          signal: opts?.signal,
+        },
+      )
+    }
+
+    if (opts?.currentUserRole === 'rm_vpbank') {
+      throw new ApiError(
+        403,
+        'Forbidden',
+        'offline://approvers',
+        'Vai trò RM VPBank không được xem danh sách người phê duyệt của cửa hàng.',
+      )
+    }
+
+    const businessType = opts?.businessType ?? 'household'
+    const approvers: MerchantApprover[] = []
+    const seen = new Set<string>()
+    const isForbiddenRmName = (norm: string) =>
+      /(?:^|[^a-z0-9])rm(?:$|[^a-z0-9])/.test(norm) || norm.includes('vpbank')
+    const add = (
+      displayName: string,
+      roleLabel: string,
+      isCurrentUser = false,
+    ) => {
+      const cleaned = maskOfflinePii(displayName.trim())
+      const norm = cleaned.normalize('NFC').replace(/\s+/g, ' ').toLowerCase()
+      if (!norm || seen.has(norm) || isForbiddenRmName(norm)) return
+      seen.add(norm)
+      approvers.push({
+        id: `apr-${approvers.length + 1}`,
+        display_name: cleaned,
+        role_label: roleLabel,
+        is_current_user: isCurrentUser,
+      })
+    }
+
+    if (opts?.currentUserName?.trim()) {
+      add(
+        opts.currentUserName,
+        opts.currentUserRole === 'accountant'
+          ? 'Kế toán'
+          : businessType === 'company'
+            ? 'Giám đốc SME'
+            : 'Chủ hộ kinh doanh',
+        true,
+      )
+    }
+    if (businessType === 'company') {
+      add('Giám đốc doanh nghiệp SME', 'Chủ doanh nghiệp')
+      add('Kế toán trưởng', 'Kế toán')
+      add('Kế toán viên', 'Kế toán')
+    } else {
+      add('Chủ hộ kinh doanh', 'Chủ cửa hàng')
+      add('Quản lý cửa hàng', 'Quản lý')
+      add('Kế toán viên', 'Kế toán')
+    }
+    for (const records of this.offlineApprovals.values()) {
+      for (const rec of records) {
+        if (rec.merchant_id !== merchantId || rec.status === 'REJECTED') continue
+        if (rec.approver_1) add(rec.approver_1, 'Đã từng phê duyệt')
+        if (rec.approver_2) add(rec.approver_2, 'Đã từng phê duyệt')
+      }
+    }
+    return approvers
   }
 
   async getOrderOpsState(

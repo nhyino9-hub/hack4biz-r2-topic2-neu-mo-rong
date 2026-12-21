@@ -351,5 +351,68 @@ describe('Frontend DI container', () => {
     const pol = await liveOps.getPolicy('MCH-018')
     assert.equal(pol.approval_policy, 'SOLE_OWNER_2STEP')
     assert.equal(capturedToken, 'signed-token-p3')
+
+    // Offline listApprovers enforces merchant isolation, PII masking, excludes RM names, and blocks rm_vpbank
+    await offlineOps.submitApproval(
+      'ORD-OFF-M11',
+      { expected_exposure_vnd: 500_000, approver_1: 'Kế toán M11 0912345678' },
+      {
+        merchant_id: 'MCH-011',
+        business_type: 'company',
+        changes_books: false,
+        approval_level: 1,
+        root_cause_code: 'FEE_OVERCHARGE',
+      },
+    )
+    const m11Approvers = await offlineOps.listApprovers('MCH-011', {
+      businessType: 'company',
+      currentUserName: 'Giám đốc SME',
+      currentUserRole: 'merchant_owner',
+    })
+    const m11Names = m11Approvers.map((a) => a.display_name)
+    assert.ok(m11Names.some((n) => n.includes('Kế toán M11')))
+    assert.ok(m11Names.every((n) => !n.includes('0912345678')))
+
+    const m18Approvers = await offlineOps.listApprovers('MCH-018', {
+      businessType: 'household',
+      currentUserName: 'Chủ hộ kinh doanh',
+      currentUserRole: 'merchant_owner',
+    })
+    assert.ok(m18Approvers.every((a) => !a.display_name.includes('Kế toán M11')))
+
+    await assert.rejects(
+      offlineOps.listApprovers('MCH-018', { currentUserRole: 'rm_vpbank' }),
+      (err: unknown) =>
+        err instanceof Error && 'status' in err && (err as { status: number }).status === 403,
+    )
+
+    // Live listApprovers hits GET /api/merchants/{id}/approvers with X-Session-Token
+    let approversUrl = ''
+    let approversToken: string | undefined
+    const approversFetch: typeof fetch = async (input, init) => {
+      approversUrl = String(input)
+      const hdrs = (init?.headers ?? {}) as Record<string, string | undefined>
+      approversToken = hdrs['X-Session-Token']
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'apr-1',
+            display_name: 'Chủ cửa hàng',
+            role_label: 'Chủ hộ kinh doanh',
+            is_current_user: true,
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    const liveApproversOps = new HttpOpsRepository(
+      'https://api.example.test/api',
+      approversFetch,
+      () => 'token-approvers',
+    )
+    const liveList = await liveApproversOps.listApprovers('MCH-018')
+    assert.equal(approversUrl, 'https://api.example.test/api/merchants/MCH-018/approvers')
+    assert.equal(approversToken, 'token-approvers')
+    assert.equal(liveList.length, 1)
   })
 })

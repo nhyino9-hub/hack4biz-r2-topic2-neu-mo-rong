@@ -2,12 +2,14 @@ import type {
   AiAdvisorService,
   AssistantService,
   AuthService,
+  ChatHistoryStorage,
   ConsentStorage,
   ConsentWriter,
   OperationsRepository,
   RevenueRepository,
   SessionStorage,
 } from '../application/ports.ts'
+import { BrowserChatHistoryStorage } from '../infrastructure/browserChatHistoryStorage.ts'
 import { BrowserConsentStorage } from '../infrastructure/browserConsentStorage.ts'
 import { BrowserSessionStorage } from '../infrastructure/browserSessionStorage.ts'
 import { HttpAiAdvisorService } from '../infrastructure/httpAiAdvisorService.ts'
@@ -22,6 +24,7 @@ export interface AppServices {
   readonly opsRepository: OperationsRepository
   readonly aiAdvisor: AiAdvisorService
   readonly assistantService: AssistantService
+  readonly chatHistoryStorage: ChatHistoryStorage
   readonly consentStorage: ConsentStorage
   readonly consentWriter: ConsentWriter
   readonly authService: AuthService
@@ -50,6 +53,8 @@ export function createDefaultAppServices(
     assistantService:
       overrides.assistantService ??
       new HttpAssistantService(undefined, undefined, undefined, tokenProvider),
+    chatHistoryStorage:
+      overrides.chatHistoryStorage ?? new BrowserChatHistoryStorage(),
     consentStorage,
     consentWriter:
       overrides.consentWriter ??

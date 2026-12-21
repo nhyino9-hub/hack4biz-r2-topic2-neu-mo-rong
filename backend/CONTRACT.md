@@ -151,3 +151,4 @@ API/read models are added in later gates. Contract version wins over the fronten
 - Contract selection uses the order date. In this dataset `completed_at` date always equals the order date, so this is not observable in the practice set.
 - Ageing uses positive overdue exposure only; excess (negative) exposure is reported separately.
 - API priority values are the stable `P1`/`P2`/`P3`/`NONE` strings from the frontend mock; any numeric score stays internal.
+- `GET /api/merchants/{merchant_id}/approvers` returns a bare JSON array of tenant-scoped approver options (`[{id, display_name, role_label, is_current_user}]`, PII-masked, blocked for `rm_vpbank`).
