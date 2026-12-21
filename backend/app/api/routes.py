@@ -82,8 +82,8 @@ def list_merchants(
 ) -> list[dict]:
     merchants = service.list_merchants()
     if session is not None and session.authorized_merchant_ids:
-        allowed = set(session.authorized_merchant_ids)
-        return [m for m in merchants if m["merchant_id"] in allowed]
+        by_id = {m["merchant_id"]: m for m in merchants}
+        return [by_id[mid] for mid in session.authorized_merchant_ids if mid in by_id]
     return merchants
 
 

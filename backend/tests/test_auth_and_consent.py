@@ -252,7 +252,7 @@ class AuthAndConsentApiTests(unittest.TestCase):
         body = res.json()
         self.assertEqual(body["actor_role"], "merchant_owner")
         self.assertEqual(body["business_segment"], "sme")
-        self.assertEqual(body["authorized_merchant_ids"], ["MCH-011", "MCH-018"])
+        self.assertEqual(body["authorized_merchant_ids"], ["MCH-011", "MCH-018", "MCH-030"])
         token = body["session_token"]
 
         # 2. /api/auth/me with valid, missing, and forged tokens
