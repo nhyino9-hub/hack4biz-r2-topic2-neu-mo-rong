@@ -23,6 +23,9 @@ class HttpNotificationAdapter:
         client: httpx.Client | None = None,
         zalo_bot_client: ZaloBotClientPort | None = None,
         zalo_default_chat_id: str = "",
+        zalo_default_merchant_id: str = "",
+        merchant_chat_map: dict[str, str] | None = None,
+        allowlist_enabled: bool = False,
     ) -> None:
         self._zalo_url = zalo_webhook_url.strip()
         self._email_url = email_webhook_url.strip()
@@ -33,6 +36,13 @@ class HttpNotificationAdapter:
         self._client = client
         self._zalo_bot_client = zalo_bot_client
         self._zalo_default_chat_id = zalo_default_chat_id.strip()
+        self._zalo_default_merchant_id = zalo_default_merchant_id.strip()
+        self._merchant_chat_map: dict[str, str] = {
+            str(mid).strip(): str(cid).strip()
+            for mid, cid in (merchant_chat_map or {}).items()
+            if str(mid).strip() and str(cid).strip()
+        }
+        self._allowlist_enabled = bool(allowlist_enabled)
 
     def _target_url(self, channel: str) -> str:
         if channel == "zalo":
@@ -40,6 +50,20 @@ class HttpNotificationAdapter:
         if channel == "email":
             return self._email_url
         return ""
+
+    def _resolve_zalo_bot_chat_id(self, merchant_id: str) -> str:
+        clean_mid = (merchant_id or "").strip()
+        if self._allowlist_enabled or self._merchant_chat_map:
+            return self._merchant_chat_map.get(clean_mid, "")
+
+        if not self._zalo_default_chat_id:
+            return ""
+
+        # When default_merchant_id is bound, restrict default_chat_id to that merchant
+        # to prevent cross-merchant alert leaks.
+        if self._zalo_default_merchant_id and self._zalo_default_merchant_id != clean_mid:
+            return ""
+        return self._zalo_default_chat_id
 
     def send(
         self,
@@ -59,26 +83,33 @@ class HttpNotificationAdapter:
                 channel == "zalo"
                 and self._zalo_bot_client is not None
                 and self._zalo_bot_client.is_configured()
-                and self._zalo_default_chat_id
             ):
-                bot_text = f"{masked_subject}\n\n{masked_message}"
-                bot_res = self._zalo_bot_client.send_message(
-                    chat_id=self._zalo_default_chat_id,
-                    text=bot_text,
-                )
-                if bot_res.get("ok"):
+                target_chat_id = self._resolve_zalo_bot_chat_id(merchant_id)
+                if target_chat_id:
+                    bot_text = f"{masked_subject}\n\n{masked_message}"
+                    bot_res = self._zalo_bot_client.send_message(
+                        chat_id=target_chat_id,
+                        text=bot_text,
+                    )
+                    if bot_res.get("ok"):
+                        return {
+                            "delivered": True,
+                            "mode": "zalo_bot",
+                            "status": "SENT",
+                            "detail": str(
+                                bot_res.get("detail")
+                                or "Đã gửi cảnh báo qua Zalo Bot Platform."
+                            ),
+                        }
                     return {
-                        "delivered": True,
+                        "delivered": False,
                         "mode": "zalo_bot",
-                        "status": "SENT",
-                        "detail": str(bot_res.get("detail") or "Đã gửi cảnh báo qua Zalo Bot Platform."),
+                        "status": "FAILED",
+                        "detail": str(
+                            bot_res.get("detail")
+                            or "Gửi cảnh báo qua Zalo Bot Platform thất bại."
+                        ),
                     }
-                return {
-                    "delivered": False,
-                    "mode": "zalo_bot",
-                    "status": "FAILED",
-                    "detail": str(bot_res.get("detail") or "Gửi cảnh báo qua Zalo Bot Platform thất bại."),
-                }
 
             return {
                 "delivered": True,
@@ -111,7 +142,7 @@ class HttpNotificationAdapter:
                 "status": "FAILED",
                 "detail": f"Webhook {channel} quá thời gian phản hồi ({self._timeout:.1f}s).",
             }
-        except httpx.HTTPError:
+        except (httpx.InvalidURL, httpx.HTTPError):
             return {
                 "delivered": False,
                 "mode": "webhook",

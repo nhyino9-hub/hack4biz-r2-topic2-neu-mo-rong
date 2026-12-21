@@ -53,6 +53,7 @@ def _infer_legacy_purposes(purpose_text: str) -> dict[str, bool]:
 def summarize_consent_rows(rows: list[sqlite3.Row] | list[dict[str, Any]]) -> dict[str, Any]:
     """Fold chronological merchant_consents rows into purpose-scoped & system-revoked state."""
     purposes: dict[str, bool] = {p: False for p in VALID_CONSENT_PURPOSES}
+    revoked_purposes: dict[str, bool] = {p: False for p in VALID_CONSENT_PURPOSES}
     system_revoked = False
     has_records = False
     latest_row: dict[str, Any] | None = None
@@ -70,22 +71,29 @@ def summarize_consent_rows(rows: list[sqlite3.Row] | list[dict[str, Any]]) -> di
         if purpose in VALID_CONSENT_PURPOSES:
             if not system_revoked:
                 purposes[purpose] = status == "GRANTED"
+                if status == "REVOKED":
+                    revoked_purposes[purpose] = True
+                elif status == "GRANTED":
+                    revoked_purposes[purpose] = False
         else:
             if status == "REVOKED":
                 system_revoked = True
                 for key in VALID_CONSENT_PURPOSES:
                     purposes[key] = False
+                    revoked_purposes[key] = True
             elif status == "GRANTED":
                 system_revoked = False
                 inferred = _infer_legacy_purposes(purpose)
                 for key, val in inferred.items():
                     if val:
                         purposes[key] = True
+                        revoked_purposes[key] = False
 
     return {
         "has_records": has_records,
         "system_revoked": system_revoked,
         "purposes": purposes,
+        "revoked_purposes": revoked_purposes,
         "latest": latest_row,
     }
 

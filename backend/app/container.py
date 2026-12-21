@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import threading
+import weakref
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,7 +32,11 @@ from app.application.zalo_bot_service import ZaloBotService
 from app.config import Config
 from app.infrastructure.ai_client import HttpAiClientAdapter
 from app.infrastructure.google_verifier import GoogleTokenInfoVerifier
-from app.infrastructure.notifier import HttpNotificationAdapter
+from app.infrastructure.notifier import (
+    MAX_NOTIFIER_TIMEOUT_SECONDS,
+    MIN_NOTIFIER_TIMEOUT_SECONDS,
+    HttpNotificationAdapter,
+)
 from app.infrastructure.zalo_bot_client import HttpZaloBotClient
 from app.ingest.loader import DatasetLoader
 from app.persistence.consent_store import SqliteConsentStore
@@ -41,6 +47,18 @@ from app.persistence.store import ReconciliationStore
 _SHARED_OPS_REGISTRY_LOCK = threading.Lock()
 _SHARED_OPS_STATE_BY_DB: dict[str, dict[str, Any]] = {}
 _SHARED_ZALO_STATE_BY_DB: dict[str, dict[str, Any]] = {}
+_SHARED_ZALO_STATE_BY_CLIENT: weakref.WeakKeyDictionary[Any, dict[str, Any]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _new_zalo_state() -> dict[str, Any]:
+    return {
+        "lock": threading.Lock(),
+        "seen_message_ids": OrderedDict(),
+        "chat_merchants": OrderedDict(),
+        "chat_histories": OrderedDict(),
+    }
 
 
 def _get_shared_ops_state(db_key: str) -> dict[str, Any]:
@@ -56,9 +74,36 @@ def _get_shared_zalo_state(db_key: str) -> dict[str, Any]:
     with _SHARED_OPS_REGISTRY_LOCK:
         state = _SHARED_ZALO_STATE_BY_DB.get(db_key)
         if state is None:
-            state = {}
+            state = _new_zalo_state()
             _SHARED_ZALO_STATE_BY_DB[db_key] = state
         return state
+
+
+def _get_shared_zalo_state_for_client(client: Any) -> dict[str, Any]:
+    with _SHARED_OPS_REGISTRY_LOCK:
+        try:
+            state = _SHARED_ZALO_STATE_BY_CLIENT.get(client)
+            if state is None:
+                state = _new_zalo_state()
+                _SHARED_ZALO_STATE_BY_CLIENT[client] = state
+            return state
+        except TypeError:
+            return _new_zalo_state()
+
+
+def _parse_merchant_chat_map(raw: str) -> dict[str, str]:
+    """Invert ZALO_BOT_CHAT_MERCHANT_MAP ('chat:merchant,...') into merchant_id -> chat_id."""
+    merchant_to_chat: dict[str, str] = {}
+    for item in (raw or "").split(","):
+        part = item.strip()
+        if not part or ":" not in part:
+            continue
+        chat_id, merchant_id = part.split(":", 1)
+        c_clean = chat_id.strip()
+        m_clean = merchant_id.strip()
+        if c_clean and m_clean and m_clean not in merchant_to_chat:
+            merchant_to_chat[m_clean] = c_clean
+    return merchant_to_chat
 
 
 def compute_dataset_hash(config: Config) -> str:
@@ -141,6 +186,19 @@ class AppContainer:
             timeout_seconds=max(self.config.alert_webhook_timeout_seconds, 5.0),
         )
 
+    def _get_notifier_zalo_bot_client(self) -> ZaloBotClientPort:
+        if self.zalo_bot_client is not None:
+            return self.zalo_bot_client
+        bounded_timeout = max(
+            MIN_NOTIFIER_TIMEOUT_SECONDS,
+            min(float(self.config.alert_webhook_timeout_seconds), MAX_NOTIFIER_TIMEOUT_SECONDS),
+        )
+        return HttpZaloBotClient(
+            bot_token=self.config.zalo_bot_token,
+            api_base_url=self.config.zalo_bot_api_base_url,
+            timeout_seconds=bounded_timeout,
+        )
+
     def get_notifier(self) -> NotificationPort:
         if self.notifier is not None:
             return self.notifier
@@ -148,30 +206,36 @@ class AppContainer:
             zalo_webhook_url=self.config.zalo_webhook_url,
             email_webhook_url=self.config.email_webhook_url,
             timeout_seconds=self.config.alert_webhook_timeout_seconds,
-            zalo_bot_client=self.get_zalo_bot_client(),
+            zalo_bot_client=self._get_notifier_zalo_bot_client(),
             zalo_default_chat_id=self.config.zalo_bot_default_chat_id,
+            zalo_default_merchant_id=self.config.zalo_bot_default_merchant_id,
+            merchant_chat_map=_parse_merchant_chat_map(
+                self.config.zalo_bot_chat_merchant_map
+            ),
+            allowlist_enabled=bool(self.config.zalo_bot_chat_merchant_map.strip()),
         )
 
     def get_zalo_bot_service(self) -> ZaloBotService:
         if self.zalo_bot_service is not None:
             return self.zalo_bot_service
-        db_key = (
-            f"custom:{id(self.zalo_bot_client)}"
-            if self.zalo_bot_client is not None
-            else str(self.config.output_db.resolve())
-        )
+        if self.zalo_bot_client is not None:
+            shared_state = _get_shared_zalo_state_for_client(self.zalo_bot_client)
+        else:
+            shared_state = _get_shared_zalo_state(str(self.config.output_db.resolve()))
         return ZaloBotService(
             repository=self.get_read_repository(),
             ai_bridge=self.get_ai_bridge_service(),
             ops_service=self.get_ops_service(),
             zalo_client=self.get_zalo_bot_client(),
+            consent_writer=self.get_consent_writer(),
             webhook_secret=self.config.zalo_bot_webhook_secret,
             default_merchant_id=self.config.zalo_bot_default_merchant_id,
             default_chat_id=self.config.zalo_bot_default_chat_id,
             chat_merchant_map=self.config.zalo_bot_chat_merchant_map,
+            bot_display_name=self.config.zalo_bot_display_name,
             as_of_date=self.config.as_of_date.isoformat(),
             api_base_url=self.config.zalo_bot_api_base_url,
-            shared_state=_get_shared_zalo_state(db_key),
+            shared_state=shared_state,
         )
 
     def get_ops_service(self) -> OperationsService:
