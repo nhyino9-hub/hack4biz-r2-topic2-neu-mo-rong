@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from app.domain.models import (
@@ -28,7 +29,41 @@ VND_AMOUNT_RE = re.compile(
     r"|\b(?:vnđ|vnd)\s+(-?\d{1,3}(?:[.,]\d{3})+|-?\d+)(?!\d))",
     re.IGNORECASE,
 )
+SCALED_VND_AMOUNT_RE = re.compile(
+    r"(?<![a-zA-ZÀ-ỹ0-9_])(-?\d+(?:[.,]\d+)*)\s*"
+    r"(?:"
+    r"(?P<billion>tỷ|tỉ|ty|billion)(?![a-zA-ZÀ-ỹ0-9_])"
+    r"(?!\s+(?:l[ệe]|s[ốo]|tr[ọo]ng|gi[áa])\b)"
+    r"|(?P<million>triệu|trieu|trđ|trd|tr|million)(?![a-zA-ZÀ-ỹ0-9_])"
+    r"|(?P<thousand>nghìn|ngàn|nghin|ngan|k)(?![a-zA-ZÀ-ỹ0-9_])"
+    r"(?!\s+(?:đơn|don|giao\s+dịch|giao\s+dich|hồ\s+sơ|ho\s+so|orders?|transactions?|cases?|cửa\s+hàng|cua\s+hang)\b)"
+    r")"
+    r"(?:\s*(?:₫|(?:vnđ|vnd|đồng|dong|đ)(?![a-zA-ZÀ-ỹ0-9_])))?",
+    re.IGNORECASE,
+)
+PERCENT_TOKEN_RE = re.compile(r"(?<!\d)(-?\d+(?:[.,]\d+)?)\s*%")
+_ORDER_COUNT_AFTER_RE = re.compile(
+    r"(?<![a-zA-ZÀ-ỹ0-9_])(\d{1,3}(?:[.,]\d{3})+|\d+)\s+"
+    r"(?:"
+    r"đơn(?!\s+vị\b)(?:\s+(?:hàng|lệch|bất\s+thường|bị\s+lệch|đang\s+về|khớp|đã\s+khớp|mở|cod|quá\s+hạn|chờ\s+duyệt|đã\s+duyệt|cần\s+xử\s+lý|lỗi|sai\s+lệch|thu\s+thừa|thu\s+thiếu))?"
+    r"|giao\s+dịch(?:\s+(?:bất\s+thường|lỗi|lệch|thành\s+công|thu\s+thành\s+công))?"
+    r"|hồ\s+sơ(?:\s+(?:mới|đã\s+giải\s+quyết|đang\s+mở|đóng|mở))?"
+    r"|(?:(?:anomalous|discrepant|open|matched|overdue|pending|approved|rejected|in[- ]transit|cod|total|new|resolved|failed|duplicate)\s+){0,2}"
+    r"(?:orders?|transactions?|anomalies|discrepancies|exceptions?|cases?)"
+    r")(?![a-zA-ZÀ-ỹ0-9_])",
+    re.IGNORECASE,
+)
+_ORDER_COUNT_LABEL_RE = re.compile(
+    r"(?:tổng\s+số\s+đơn|số\s+lượng\s+đơn|số\s+đơn(?:\s+(?:hàng|lệch|bất\s+thường))?|total\s+orders?|order\s+count)"
+    r"\s*[:=]\s*(\d{1,3}(?:[.,]\d{3})+|\d+)(?!\d)",
+    re.IGNORECASE,
+)
+_TOP_PREFIX_RE = re.compile(r"\btop\s*$", re.IGNORECASE)
 _JSON_VND_KEY_RE = re.compile(r'"[a-z0-9_]*_vnd"\s*:\s*(-?\d+)', re.IGNORECASE)
+_VND_COLUMN_REF_RE = re.compile(r"\b[a-zA-Z_][a-zA-Z0-9_]*_vnd\b", re.IGNORECASE)
+_CASE_WHEN_CLAUSE_RE = re.compile(r"\bWHEN\b.*?\bTHEN\b", re.IGNORECASE | re.DOTALL)
+_COUNT_CALL_ONLY_RE = re.compile(r"^\s*COUNT\s*\((.*)\)\s*$", re.IGNORECASE | re.DOTALL)
+_SQL_STRING_LITERAL_RE = re.compile(r"'(?:''|[^'])*'")
 _ORDER_ID_TOKEN_RE = re.compile(r"\bORD-\d{5}\b", re.IGNORECASE)
 _ISO_DATE_TOKEN_RE = re.compile(r"\b(20\d{2})-(\d{2})-(\d{2})\b")
 _YMD_SLASH_TOKEN_RE = re.compile(r"\b(20\d{2})/(\d{1,2})/(\d{1,2})\b")
@@ -169,10 +204,53 @@ def is_ambiguous_order(order: OrderContext) -> bool:
     return False
 
 
+def _parse_scaled_decimal(raw_token: str) -> Decimal | None:
+    """Parse a Vietnamese/English number token before triệu/tỷ/nghìn into exact Decimal (ZERO float)."""
+    token = raw_token.strip()
+    if not token:
+        return None
+    sign = "-" if token.startswith("-") else ""
+    body = token.lstrip("-")
+    if not body:
+        return None
+
+    has_dot = "." in body
+    has_comma = "," in body
+    if has_dot and has_comma:
+        last_dot = body.rfind(".")
+        last_comma = body.rfind(",")
+        if last_comma > last_dot:
+            normalized = body.replace(".", "").replace(",", ".")
+        else:
+            normalized = body.replace(",", "")
+    elif has_dot or has_comma:
+        sep = "." if has_dot else ","
+        parts = body.split(sep)
+        if len(parts) > 2:
+            # Multiple identical separators are thousand separators (e.g., 1.200.000)
+            normalized = "".join(parts)
+        else:
+            whole, frac = parts
+            if len(frac) == 3 and whole != "0":
+                # 1.200 nghìn -> 1200; 0,500 triệu -> 0.500
+                normalized = whole + frac
+            else:
+                normalized = f"{whole}.{frac}"
+    else:
+        normalized = body
+
+    try:
+        dec = Decimal(f"{sign}{normalized}")
+    except InvalidOperation:
+        return None
+    return dec if dec.is_finite() else None
+
+
 def extract_signed_vnd_integers(text: str) -> set[int]:
-    """Extract signed integer VND amounts (supporting ₫, đ, đồng, VND suffix and prefix)."""
+    """Extract signed integer VND amounts (full digits AND scaled triệu/tỷ/nghìn/million/billion)."""
     found: set[int] = set()
-    for match in VND_AMOUNT_RE.finditer(text or ""):
+    raw = text or ""
+    for match in VND_AMOUNT_RE.finditer(raw):
         token = match.group(1) if match.group(1) is not None else match.group(2)
         if not token:
             continue
@@ -180,12 +258,57 @@ def extract_signed_vnd_integers(text: str) -> set[int]:
         digits = token.lstrip("-").replace(".", "").replace(",", "")
         if digits.isdigit():
             found.add(sign * int(digits))
+
+    for match in SCALED_VND_AMOUNT_RE.finditer(raw):
+        dec = _parse_scaled_decimal(match.group(1))
+        if dec is None:
+            continue
+        if match.group("billion"):
+            multiplier = Decimal(1_000_000_000)
+        elif match.group("million"):
+            multiplier = Decimal(1_000_000)
+        else:
+            multiplier = Decimal(1_000)
+        scaled = (dec * multiplier).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        found.add(int(scaled))
     return found
 
 
 def extract_vnd_integers(text: str) -> set[int]:
     """Extract absolute integer VND amounts mentioned in Vietnamese/English text."""
     return {abs(v) for v in extract_signed_vnd_integers(text)}
+
+
+def extract_percentages(text: str) -> set[Decimal]:
+    """Extract numeric percentage values (e.g. '91%' -> Decimal('91'), '0,3%' -> Decimal('0.3'))."""
+    found: set[Decimal] = set()
+    for match in PERCENT_TOKEN_RE.finditer(text or ""):
+        token = match.group(1).replace(",", ".")
+        try:
+            dec = Decimal(token)
+        except InvalidOperation:
+            continue
+        if dec.is_finite():
+            found.add(dec)
+    return found
+
+
+def extract_order_counts(text: str) -> set[int]:
+    """Extract order/transaction/case counts mentioned in Vietnamese or English text."""
+    found: set[int] = set()
+    raw = text or ""
+    for match in _ORDER_COUNT_AFTER_RE.finditer(raw):
+        prefix = raw[max(0, match.start() - 12) : match.start()]
+        if _TOP_PREFIX_RE.search(prefix):
+            continue
+        digits = match.group(1).replace(".", "").replace(",", "")
+        if digits.isdigit():
+            found.add(int(digits))
+    for match in _ORDER_COUNT_LABEL_RE.finditer(raw):
+        digits = match.group(1).replace(".", "").replace(",", "")
+        if digits.isdigit():
+            found.add(int(digits))
+    return found
 
 
 def allowed_vnd_for_order(order: OrderContext) -> set[int]:
@@ -473,8 +596,26 @@ def extract_normalized_dates(text: str) -> set[str]:
     return dates
 
 
+def _is_percentage_or_rate_column(col_name: str) -> bool:
+    low = (col_name or "").strip().lower()
+    return (
+        low.endswith("_rate")
+        or low.endswith("_pct")
+        or low.endswith("_percent")
+        or low.endswith("_ratio")
+        or low in {"rate", "pct", "percent", "percentage", "ratio", "share", "ty_le"}
+        or "rate" in low
+        or "percent" in low
+        or "pct" in low
+        or "ratio" in low
+        or "ty_le" in low
+    )
+
+
 def _is_monetary_column(col_name: str) -> bool:
     low = (col_name or "").strip().lower()
+    if _is_percentage_or_rate_column(low):
+        return False
     return (
         low.endswith("_vnd")
         or "vnd" in low
@@ -485,6 +626,53 @@ def _is_monetary_column(col_name: str) -> bool:
         or "net" in low
         or "payable" in low
     )
+
+
+_COUNT_KEYS: frozenset[str] = frozenset(
+    {
+        "count",
+        "cnt",
+        "orders",
+        "total_orders",
+        "matched_orders",
+        "in_transit_orders",
+        "in_transit_excluded",
+        "open_discrepancies",
+        "total_anomalies",
+        "overpaid_count",
+        "underpaid_count",
+        "overpaid_orders",
+        "order_count",
+        "row_count",
+        "sql_row_count",
+        "new_created",
+        "resolved",
+        "open_at_end",
+    }
+)
+
+
+def _is_count_key(key_name: str) -> bool:
+    low = (key_name or "").strip().lower()
+    if _is_monetary_column(low) or _is_percentage_or_rate_column(low):
+        return False
+    return (
+        low in _COUNT_KEYS
+        or low.endswith("_count")
+        or low.endswith("_orders")
+        or low.endswith("_cnt")
+        or low.endswith("_cases")
+        or low.endswith("_anomalies")
+        or low.endswith("_discrepancies")
+    )
+
+
+def _add_percentage_variants(val_pct: Decimal, out: set[Decimal]) -> None:
+    if not val_pct.is_finite():
+        return
+    out.add(val_pct)
+    out.add(val_pct.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+    out.add(val_pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _collect_signed_vnd_from_object(obj: Any, out: set[int], *, key_hint: str = "") -> None:
@@ -503,6 +691,13 @@ def _collect_signed_vnd_from_object(obj: Any, out: set[int], *, key_hint: str = 
                             cell = row[idx]
                             if isinstance(cell, int) and not isinstance(cell, bool):
                                 out.add(cell)
+                            elif isinstance(cell, (float, Decimal)) and not isinstance(cell, bool):
+                                try:
+                                    dec = Decimal(str(cell))
+                                    if dec.is_finite():
+                                        out.add(int(dec.quantize(Decimal("1"), rounding=ROUND_HALF_UP)))
+                                except InvalidOperation:
+                                    pass
         for k, v in obj.items():
             if k == "sql":
                 continue
@@ -515,6 +710,103 @@ def _collect_signed_vnd_from_object(obj: Any, out: set[int], *, key_hint: str = 
     elif isinstance(obj, int) and not isinstance(obj, bool):
         if _is_monetary_column(key_hint):
             out.add(obj)
+
+
+def _collect_counts_from_object(obj: Any, out: set[int], *, key_hint: str = "") -> None:
+    if isinstance(obj, Mapping):
+        cols = obj.get("columns")
+        rows = obj.get("rows")
+        if isinstance(cols, list) and isinstance(rows, list):
+            out.add(len(rows))
+            count_idx = [
+                idx
+                for idx, col in enumerate(cols)
+                if isinstance(col, str)
+                and not _is_monetary_column(col)
+                and not _is_percentage_or_rate_column(col)
+                and not col.strip().lower().endswith("_bps")
+            ]
+            for row in rows:
+                if isinstance(row, (list, tuple)):
+                    for idx in count_idx:
+                        if idx < len(row):
+                            cell = row[idx]
+                            if isinstance(cell, int) and not isinstance(cell, bool) and cell >= 0:
+                                out.add(cell)
+        if isinstance(obj.get("order_id"), str) and obj["order_id"].strip():
+            out.add(1)
+        for list_key in ("evidence", "evidence_refs", "proofs", "missing_evidence"):
+            list_val = obj.get(list_key)
+            if isinstance(list_val, (list, tuple)):
+                out.add(len(list_val))
+        for k, v in obj.items():
+            if k == "sql":
+                continue
+            _collect_counts_from_object(v, out, key_hint=str(k))
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _collect_counts_from_object(item, out, key_hint=key_hint)
+    elif isinstance(obj, str):
+        out.update(extract_order_counts(obj))
+    elif isinstance(obj, int) and not isinstance(obj, bool) and obj >= 0:
+        if _is_count_key(key_hint):
+            out.add(obj)
+
+
+def _collect_percentages_from_object(obj: Any, out: set[Decimal], *, key_hint: str = "") -> None:
+    if isinstance(obj, Mapping):
+        cols = obj.get("columns")
+        rows = obj.get("rows")
+        if isinstance(cols, list) and isinstance(rows, list):
+            for idx, col in enumerate(cols):
+                if not isinstance(col, str):
+                    continue
+                low = col.strip().lower()
+                is_pct_col = _is_percentage_or_rate_column(low)
+                is_bps_col = low.endswith("_bps")
+                if not (is_pct_col or is_bps_col):
+                    continue
+                for row in rows:
+                    if not isinstance(row, (list, tuple)) or idx >= len(row):
+                        continue
+                    cell = row[idx]
+                    if isinstance(cell, bool) or not isinstance(cell, (int, float, Decimal)):
+                        continue
+                    try:
+                        dec = Decimal(str(cell))
+                    except InvalidOperation:
+                        continue
+                    if is_bps_col:
+                        _add_percentage_variants(dec / Decimal(100), out)
+                    else:
+                        _add_percentage_variants(dec, out)
+                        if Decimal(0) <= abs(dec) <= Decimal(1) and ("rate" in low or "ratio" in low):
+                            _add_percentage_variants(dec * Decimal(100), out)
+        for k, v in obj.items():
+            if k == "sql":
+                continue
+            _collect_percentages_from_object(v, out, key_hint=str(k))
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _collect_percentages_from_object(item, out, key_hint=key_hint)
+    elif isinstance(obj, str):
+        out.update(extract_percentages(obj))
+    elif isinstance(obj, (int, float, Decimal)) and not isinstance(obj, bool):
+        low = key_hint.strip().lower()
+        if _is_percentage_or_rate_column(low):
+            try:
+                dec = Decimal(str(obj))
+            except InvalidOperation:
+                return
+            _add_percentage_variants(dec, out)
+            if Decimal(0) <= abs(dec) <= Decimal(1) and ("rate" in low or "ratio" in low):
+                _add_percentage_variants(dec * Decimal(100), out)
+        elif low.endswith("_bps"):
+            try:
+                dec = Decimal(str(obj))
+            except InvalidOperation:
+                return
+            _add_percentage_variants(dec / Decimal(100), out)
 
 
 def extract_tool_vnd_integers(
@@ -537,6 +829,243 @@ def extract_tool_vnd_integers(
     return allowed
 
 
+def extract_tool_counts(
+    tool_outputs_text: str,
+    *,
+    tool_trace: Sequence[Mapping[str, Any]] | None = None,
+) -> set[int]:
+    """Extract grounded integer counts from tool outputs."""
+    allowed: set[int] = set()
+    if tool_trace is not None:
+        _collect_counts_from_object(tool_trace, allowed)
+        return allowed
+    allowed.update(extract_order_counts(tool_outputs_text))
+    return allowed
+
+
+def extract_tool_percentages(
+    tool_outputs_text: str,
+    *,
+    tool_trace: Sequence[Mapping[str, Any]] | None = None,
+) -> set[Decimal]:
+    """Extract grounded percentage values from tool outputs."""
+    allowed: set[Decimal] = set()
+    if tool_trace is not None:
+        _collect_percentages_from_object(tool_trace, allowed)
+        return allowed
+    allowed.update(extract_percentages(tool_outputs_text))
+    return allowed
+
+
+def _split_select_projections(sql: str) -> list[str]:
+    """Split top-level SELECT projection list before top-level FROM (respecting parens & quotes)."""
+    text = (sql or "").strip()
+    m = re.match(r"^SELECT\s+(?:(?:DISTINCT|ALL)\s+)?", text, re.IGNORECASE)
+    if not m:
+        return []
+    pos = m.end()
+    n = len(text)
+    depth = 0
+    in_single = False
+    in_double = False
+    end_pos = n
+
+    i = pos
+    while i < n:
+        ch = text[i]
+        if in_single:
+            if ch == "'":
+                if i + 1 < n and text[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+            i += 1
+            continue
+        if in_double:
+            if ch == '"':
+                if i + 1 < n and text[i + 1] == '"':
+                    i += 2
+                    continue
+                in_double = False
+            i += 1
+            continue
+        if ch == "'":
+            in_single = True
+        elif ch == '"':
+            in_double = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and text[i : i + 4].upper() == "FROM":
+            prev_ok = i == pos or not (text[i - 1].isalnum() or text[i - 1] == "_")
+            next_ok = i + 4 >= n or not (text[i + 4].isalnum() or text[i + 4] == "_")
+            if prev_ok and next_ok:
+                end_pos = i
+                break
+        i += 1
+
+    proj_str = text[pos:end_pos]
+    parts: list[str] = []
+    cur: list[str] = []
+    depth = 0
+    in_single = False
+    in_double = False
+    j = 0
+    pn = len(proj_str)
+    while j < pn:
+        ch = proj_str[j]
+        if in_single:
+            cur.append(ch)
+            if ch == "'":
+                if j + 1 < pn and proj_str[j + 1] == "'":
+                    cur.append(proj_str[j + 1])
+                    j += 2
+                    continue
+                in_single = False
+            j += 1
+            continue
+        if in_double:
+            cur.append(ch)
+            if ch == '"':
+                if j + 1 < pn and proj_str[j + 1] == '"':
+                    cur.append(proj_str[j + 1])
+                    j += 2
+                    continue
+                in_double = False
+            j += 1
+            continue
+        if ch == "'":
+            in_single = True
+            cur.append(ch)
+        elif ch == '"':
+            in_double = True
+            cur.append(ch)
+        elif ch == "(":
+            depth += 1
+            cur.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            item = "".join(cur).strip()
+            if item:
+                parts.append(item)
+            cur = []
+        else:
+            cur.append(ch)
+        j += 1
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _strip_sql_alias(expr: str) -> tuple[str, str | None]:
+    """Separate a projection expression from its optional top-level alias ('AS alias' or trailing ident)."""
+    cleaned = expr.strip()
+    # Scan top-level (depth 0, outside quotes) for the last AS keyword
+    depth = 0
+    in_single = False
+    in_double = False
+    n = len(cleaned)
+    last_as_idx = -1
+    i = 0
+    while i < n:
+        ch = cleaned[i]
+        if in_single:
+            if ch == "'":
+                if i + 1 < n and cleaned[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+            i += 1
+            continue
+        if in_double:
+            if ch == '"':
+                if i + 1 < n and cleaned[i + 1] == '"':
+                    i += 2
+                    continue
+                in_double = False
+            i += 1
+            continue
+        if ch == "'":
+            in_single = True
+        elif ch == '"':
+            in_double = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and cleaned[i : i + 2].upper() == "AS":
+            prev_ok = i > 0 and not (cleaned[i - 1].isalnum() or cleaned[i - 1] == "_")
+            next_ok = i + 2 < n and not (cleaned[i + 2].isalnum() or cleaned[i + 2] == "_")
+            if prev_ok and next_ok:
+                last_as_idx = i
+        i += 1
+
+    if last_as_idx != -1:
+        body = cleaned[:last_as_idx].strip()
+        alias = cleaned[last_as_idx + 2 :].strip().strip('"').strip("`").strip("[]")
+        return body, alias or None
+
+    # Implicit alias without AS after closing paren or column: e.g. "SUM(gmv_vnd) total"
+    m_imp = re.match(
+        r"^(.*(?:\)|\b[a-zA-Z_][a-zA-Z0-9_.]*))\s+([\"`]?[a-zA-Z_][a-zA-Z0-9_]*[\"`]?)$",
+        cleaned,
+        re.DOTALL,
+    )
+    if m_imp:
+        cand_alias = m_imp.group(2).strip('"').strip("`")
+        if cand_alias.upper() not in {"END", "NULL", "TRUE", "FALSE", "ASC", "DESC"}:
+            return m_imp.group(1).strip(), cand_alias
+    return cleaned, None
+
+
+def _expr_computes_vnd(expr: str) -> bool:
+    """Return True if a SQL SELECT projection computes a monetary VND value."""
+    body, _ = _strip_sql_alias(expr)
+    stripped = body.strip()
+    if stripped == "*" or stripped.endswith(".*"):
+        return False
+    no_literals = _SQL_STRING_LITERAL_RE.sub("''", stripped)
+    # Ignore *_vnd references inside CASE WHEN <cond> THEN (only inspect THEN/ELSE values)
+    without_when_conds = _CASE_WHEN_CLAUSE_RE.sub("WHEN _ THEN", no_literals)
+    if not _VND_COLUMN_REF_RE.search(without_when_conds):
+        return False
+    # Pure COUNT(...) on a *_vnd column returns a count, not VND
+    if _COUNT_CALL_ONLY_RE.match(without_when_conds):
+        return False
+    return True
+
+
+def find_missing_vnd_sql_aliases(sql: str, columns: Sequence[str]) -> list[str]:
+    """Return SQL output column names that compute VND amounts without ending in '_vnd'."""
+    exprs = _split_select_projections(sql)
+    if not exprs:
+        return []
+    missing: list[str] = []
+    if len(exprs) == len(columns):
+        for expr, col_name in zip(exprs, columns):
+            if not _expr_computes_vnd(expr):
+                continue
+            if _is_percentage_or_rate_column(col_name):
+                continue
+            if not col_name.strip().lower().endswith("_vnd"):
+                missing.append(col_name)
+    else:
+        for expr in exprs:
+            if not _expr_computes_vnd(expr):
+                continue
+            _, alias = _strip_sql_alias(expr)
+            col_name = alias or expr.strip()
+            if _is_percentage_or_rate_column(col_name):
+                continue
+            if not col_name.strip().lower().endswith("_vnd"):
+                missing.append(col_name)
+    return missing
+
+
 def validate_agent_grounding(
     answer: str,
     *,
@@ -546,7 +1075,7 @@ def validate_agent_grounding(
     context_dates: Iterable[str] = (),
     approval_level: int | None = None,
 ) -> GuardrailReport:
-    """Verify every VND amount, order ID, and date in Agent output is grounded in tool outputs."""
+    """Verify every VND amount, count, percentage, order ID, and date in Agent output is grounded."""
     base = validate_assistant_output([answer], approval_level=approval_level)
     failures: list[str] = list(base.failures)
 
@@ -560,6 +1089,18 @@ def validate_agent_grounding(
     )
     if unknown_vnd:
         failures.append(f"agent_ungrounded_vnd:{unknown_vnd}")
+
+    allowed_counts = extract_tool_counts(tool_outputs_text, tool_trace=tool_trace)
+    mentioned_counts = extract_order_counts(answer)
+    unknown_counts = sorted(c for c in mentioned_counts if c not in allowed_counts)
+    if unknown_counts:
+        failures.append(f"agent_ungrounded_counts:{unknown_counts}")
+
+    allowed_pcts = extract_tool_percentages(tool_outputs_text, tool_trace=tool_trace)
+    mentioned_pcts = extract_percentages(answer)
+    unknown_pcts = sorted(p for p in mentioned_pcts if p not in allowed_pcts)
+    if unknown_pcts:
+        failures.append(f"agent_ungrounded_percentages:{[str(p) for p in unknown_pcts]}")
 
     allowed_orders = extract_order_ids(tool_outputs_text) | {
         oid.strip().upper() for oid in context_order_ids if oid and oid.strip()

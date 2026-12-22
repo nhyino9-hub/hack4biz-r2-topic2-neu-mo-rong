@@ -122,8 +122,13 @@ AGENT_TOOL_CATALOG: tuple[AgentToolSpec, ...] = (
     ),
     AgentToolSpec(
         name="run_readonly_sql",
-        description="Run a single read-only SQL SELECT query on the current merchant's isolated read-only snapshot (tables: orders, payments, refunds, contracts, settlement_lines). Never include merchant_id filtering bypasses.",
-        args_description='{"sql": "SELECT ... FROM orders ...", "order_id": "ORD-xxxxx|null"}',
+        description=(
+            "Run a single read-only SQL SELECT query on the current merchant's isolated read-only snapshot "
+            "(tables: orders, payments, refunds, contracts, settlement_lines). Never include merchant_id filtering bypasses. "
+            "ALWAYS alias every monetary/VND output column with a '_vnd' suffix (e.g., SUM(customer_payable_vnd) AS total_vnd, "
+            "SUM(open_exposure_vnd) AS total_exposure_vnd)."
+        ),
+        args_description='{"sql": "SELECT SUM(customer_payable_vnd) AS total_vnd FROM orders ...", "order_id": "ORD-xxxxx|null"}',
         allowed_roles=("merchant_owner", "accountant"),
     ),
     AgentToolSpec(
@@ -189,7 +194,8 @@ def build_agent_system_prompt(
         f"{tool_limit_note}\n"
         "STRICT SAFETY & GROUNDING RULES:\n"
         "- Advisory-only: NEVER claim you executed a refund, filed a claim, posted a journal entry, or approved a loan/credit score.\n"
-        "- NEVER invent VND amounts, order IDs (ORD-xxxxx), or dates. Every VND amount, order ID, and date in your answer MUST come verbatim from tool results.\n"
+        "- NEVER invent VND amounts (including scaled forms like triệu/tỷ/nghìn), order/transaction counts, percentages, order IDs (ORD-xxxxx), or dates. Every VND amount, count, percentage, order ID, and date in your answer MUST come verbatim from tool results.\n"
+        "- When calling run_readonly_sql, EVERY monetary output column (such as SUM/AVG/MIN/MAX or arithmetic on *_vnd columns) MUST use an alias ending in '_vnd' (e.g., AS total_vnd). If run_readonly_sql rejects a query for missing '_vnd' aliases, fix the SQL aliases and re-run it.\n"
         "- NEVER output customer PII (names, phone numbers, bank account numbers).\n"
         "- Always provide 2-4 relevant follow-up questions in suggested_questions.\n"
         f"ALLOWED TOOLS:\n{tools_block}"
@@ -207,6 +213,7 @@ def build_agent_user_prompt(
     allowlist = (merchant_id,)
     payload: dict[str, Any] = {
         "question": sanitize_untrusted_text(ctx.question, allowlist=allowlist),
+        "explicit_reinvestigate": bool(ctx.explicit_reinvestigate),
         "page_context": {
             "screen_id": ctx.page_context.screen_id,
             "merchant_id": merchant_id,
