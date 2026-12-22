@@ -18,7 +18,11 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import {
+  ApiError,
+  isNetworkError,
+  NETWORK_ERROR_MESSAGE,
+} from '@/application/errors'
 import {
   useAppServices,
   useAuthService,
@@ -330,9 +334,11 @@ function App() {
           return
         }
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách cửa hàng.',
+          isNetworkError(err)
+            ? NETWORK_ERROR_MESSAGE
+            : err instanceof Error
+              ? err.message
+              : 'Không thể tải danh sách cửa hàng.',
         )
       })
       .finally(() => {

@@ -140,6 +140,31 @@ export function Landing({
   }, [autoFocusHeading])
 
   useEffect(() => {
+    if (autoFocusHeading) return
+    const rawHash = window.location.hash.replace(/^#/, '')
+    if (!rawHash || rawHash === 'dang-nhap') return
+    let sectionId: string
+    try {
+      sectionId = decodeURIComponent(rawHash)
+    } catch {
+      sectionId = rawHash
+    }
+    const target = document.getElementById(sectionId)
+    if (!target) return
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const frameId = window.requestAnimationFrame(() => {
+      target.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(frameId)
+    }
+  }, [autoFocusHeading])
+
+  useEffect(() => {
     if (!mobileMenuOpen) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
