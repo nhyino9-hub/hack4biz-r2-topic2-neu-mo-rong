@@ -58,8 +58,8 @@ và đặt biến `VITE_API_URL=/api` trên Vercel. Nếu không dùng rewrite t
 | Backend | `DATABASE_URL` | chuỗi Neon / `sqlite:///./dev.db` |
 | Backend | `AI_URL` | `https://h4b-ai.onrender.com` |
 | Backend | `CORS_ORIGINS` | domain Vercel của frontend |
-| AI | `AI_PROVIDER` | `openrouter` |
-| AI | `OPENROUTER_API_KEY` | đặt trong Render dashboard, không commit |
+| AI | `AI_PROVIDER` | `gemini` |
+| AI | `GEMINI_API_KEY` | đặt trong Render dashboard, không commit |
 | AI | `AI_FAST_MODEL` / `AI_SLOW_MODEL` | tùy chọn (ghi đè model mặc định) |
 | Frontend | `VITE_API_URL` | `/api` |
 
