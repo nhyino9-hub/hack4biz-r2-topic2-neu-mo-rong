@@ -6,6 +6,7 @@ import calendar
 import json
 import re
 import time
+import unicodedata
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import asdict, replace
@@ -90,6 +91,484 @@ _EN_MONTH_NAMES: dict[str, int] = {
     "december": 12,
 }
 
+_EN_MAY_PREP_RE = re.compile(r"\b(?:in|for|of|during|since)\s+may\b", re.IGNORECASE)
+_EN_MAY_YEAR_RE = re.compile(r"\bmay(?:\s+|,\s*|/)20\d{2}\b", re.IGNORECASE)
+_EN_MAY_CAP_RE = re.compile(r"\bMay\b")
+_EN_MAY_MODAL_FOLLOW_RE = re.compile(
+    r"^\s+(?:i|we|you|he|she|it|they|there|this|that)\b",
+    re.IGNORECASE,
+)
+
+_PREPARED_MONTH_RE = re.compile(
+    r"(?<!\w)(?:tháng|thang|month)\s*(\d{1,2})(?:\s*/?\s*(20\d{2}))?(?!\w)",
+    re.IGNORECASE,
+)
+_PREPARED_MONTH_NUM_RE = re.compile(
+    r"(?<!\w)(?:tháng|thang)\s+(?:1[0-2]|0?[1-9])(?!\w)"
+)
+
+_TOKEN_RE = re.compile(r"[^\W_]+")
+_BN_WORD_RE = re.compile(r"(?<!\w)bn(?!\w)")
+_BN_AFTER_GREETING_RE = re.compile(r"(?<!\w)(?:chào|chao)(?:,\s*|\s+)$")
+_BN_BEFORE_YOU_RE = re.compile(
+    r"^\s+(?:làm|lam|(?:có|co)\s+(?:thể|the)|giúp|giup|(?:hỗ|ho)\s+(?:trợ|tro)|(?:là|la)\s+ai)(?!\w)"
+)
+_ABBR_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?<!\w)(?:bnhieu|bnh)(?!\w)"), "bao nhiêu"),
+    (re.compile(r"(?<!\w)gd(?!\w)"), "giao dịch"),
+    (re.compile(r"(?<!\w)(?:đc|dc)(?!\w)"), "được"),
+    (re.compile(r"(?<!\w)(?:ko|hok|k)(?!\w)"), "không"),
+    (re.compile(r"(?<!\w)dt(?!\w)"), "doanh thu"),
+)
+_MONTH_ABBR_RE = re.compile(r"(?<!\w)t(1[0-2]|0?[1-9])(?!\w)")
+_WEEK_WORD_RE = re.compile(r"(?<!\w)(?:tuần|tuan)(?!\w)")
+_REL_TIME_FOLLOW_RE = re.compile(r"^\s+(?:này|nay|sau|trước|truoc)(?!\w)")
+_YEAR_FOLLOW_RE = re.compile(r"^(?:\s*/\s*|\s+)20\d{2}(?!\w)")
+_DOANH_THU_BEFORE_RE = re.compile(r"(?<!\w)doanh\s+thu\s+$")
+_WEEKDAY_RANGE_RE = re.compile(
+    r"(?<!\w)t[2-7](?:\s*[-–]\s*|\s+(?:đến|den|tới|toi)\s+)t[2-7](?!\w)"
+)
+_WEEKDAY_CUE_PHRASES: tuple[str, ...] = (
+    "cn",
+    "chủ nhật",
+    "hôm qua",
+    "hôm nay",
+    "vừa rồi",
+)
+
+
+def _strip_diacritics(text: str) -> str:
+    s = unicodedata.normalize("NFC", text).lower().replace("đ", "d")
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return unicodedata.normalize("NFC", s)
+
+
+def _expand_bn(text: str) -> str:
+    def _replace_bn(m: re.Match[str]) -> str:
+        before = text[: m.start()]
+        after = text[m.end() :]
+        if _BN_AFTER_GREETING_RE.search(before) or _BN_BEFORE_YOU_RE.match(after):
+            return "bạn"
+        return "bao nhiêu"
+
+    return _BN_WORD_RE.sub(_replace_bn, text)
+
+
+def _expand_month_abbrs(text: str) -> str:
+    if _WEEK_WORD_RE.search(text):
+        return text
+    has_weekday_cue = bool(_WEEKDAY_RANGE_RE.search(text)) or _has_any_phrase(
+        _tokenize(text), _WEEKDAY_CUE_PHRASES
+    )
+
+    def _replace_month(m: re.Match[str]) -> str:
+        after = text[m.end() :]
+        if _REL_TIME_FOLLOW_RE.match(after):
+            return m.group(0)
+        month_num = int(m.group(1))
+        if month_num >= 10:
+            return f"tháng {month_num}"
+        if _YEAR_FOLLOW_RE.match(after):
+            return f"tháng {month_num}"
+        if 2 <= month_num <= 7 and has_weekday_cue:
+            return m.group(0)
+        before = text[: m.start()]
+        if _DOANH_THU_BEFORE_RE.search(before):
+            return f"tháng {month_num}"
+        return m.group(0)
+
+    return _MONTH_ABBR_RE.sub(_replace_month, text)
+
+
+def _prepare_question(text: str) -> str:
+    """Lowercase NFC question with context-aware chat and month abbreviations expanded, preserving diacritics."""
+    s = unicodedata.normalize("NFC", text or "").lower()
+    s = _expand_bn(s)
+    for pattern, replacement in _ABBR_PATTERNS:
+        s = pattern.sub(replacement, s)
+    s = _expand_month_abbrs(s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _tokenize(text: str) -> tuple[str, ...]:
+    return tuple(_TOKEN_RE.findall(unicodedata.normalize("NFC", text).lower()))
+
+
+def _token_matches(q_tok: str, p_tok: str, p_stripped: str) -> bool:
+    """Match identical tokens, or an unaccented question token equal to the stripped phrase token."""
+    if q_tok == p_tok:
+        return True
+    return q_tok == _strip_diacritics(q_tok) and q_tok == p_stripped
+
+
+def _has_phrase(q_tokens: tuple[str, ...], phrase: str) -> bool:
+    """Match an accented phrase against question tokens without colliding differently accented words."""
+    p_norm = unicodedata.normalize("NFC", phrase).lower().strip()
+    p_tokens = _tokenize(p_norm)
+    n = len(p_tokens)
+    if n == 0 or n > len(q_tokens):
+        return False
+    p_pairs = tuple((pt, _strip_diacritics(pt)) for pt in p_tokens)
+    for start in range(len(q_tokens) - n + 1):
+        end = start + n
+        if all(
+            _token_matches(q_tokens[start + offset], pt, ps)
+            for offset, (pt, ps) in enumerate(p_pairs)
+        ):
+            if p_norm == "thu trùng" and end < len(q_tokens) and q_tokens[end] in ("bình", "binh"):
+                continue
+            if p_norm == "trả thiếu" and start > 0 and q_tokens[start - 1] in ("kiểm", "kiem", "điều", "dieu"):
+                continue
+            return True
+    return False
+
+
+def _has_any_phrase(q_tokens: tuple[str, ...], phrases: tuple[str, ...]) -> bool:
+    return any(_has_phrase(q_tokens, phrase) for phrase in phrases)
+
+
+def _matches_money_where(q_tokens: tuple[str, ...]) -> bool:
+    """Match 'tiền ... ở đâu' with accent-aware tokens so 'tiện ... ở đâu' does not collide."""
+    tien_idx: int | None = None
+    for idx, tok in enumerate(q_tokens):
+        if _token_matches(tok, "tiền", "tien"):
+            tien_idx = idx
+            break
+    if tien_idx is None:
+        return False
+    for idx in range(tien_idx + 1, len(q_tokens) - 1):
+        if _token_matches(q_tokens[idx], "ở", "o") and _token_matches(q_tokens[idx + 1], "đâu", "dau"):
+            return True
+    return False
+
+
+def _is_standalone_greeting(q_tokens: tuple[str, ...]) -> bool:
+    if not q_tokens:
+        return False
+    if not any(_token_matches(q_tokens[0], lead, _strip_diacritics(lead)) for lead in _GREETING_LEAD_TOKENS):
+        return False
+    rest = q_tokens[1:]
+    if not rest:
+        return True
+    for tail in _GREETING_TAIL_PHRASES:
+        tail_tokens = _tokenize(tail)
+        if len(rest) == len(tail_tokens) and all(
+            _token_matches(r_tok, t_tok, _strip_diacritics(t_tok))
+            for r_tok, t_tok in zip(rest, tail_tokens)
+        ):
+            return True
+    return False
+
+
+def _match_en_month(question: str) -> int | None:
+    """Match English month names; restrict 'may' so unaccented Vietnamese 'may' ('mấy') never collides."""
+    q_lower = question.lower()
+    for month_name, month_num in _EN_MONTH_NAMES.items():
+        if month_name == "may":
+            if _EN_MAY_PREP_RE.search(question) or _EN_MAY_YEAR_RE.search(question):
+                return 5
+            for m in _EN_MAY_CAP_RE.finditer(question):
+                if re.search(r"\w", question[: m.start()]):
+                    return 5
+                # A phone keyboard capitalises unaccented 'mấy' too, so the question must read as English.
+                if (
+                    not _EN_MAY_MODAL_FOLLOW_RE.match(question[m.end() :])
+                    and detect_response_locale(question, "vi") == "en"
+                ):
+                    return 5
+            continue
+        if re.search(rf"\b{month_name}\b", q_lower):
+            return month_num
+    return None
+
+
+_P1_PHRASES: tuple[str, ...] = (
+    "p1",
+    "rủi ro cao",
+    "ưu tiên cao",
+    "khẩn cấp",
+    "nghiêm trọng",
+    "high risk",
+    "high priority",
+    "urgent",
+    "critical",
+)
+_P2_PHRASES: tuple[str, ...] = ("p2", "ưu tiên trung bình", "medium priority")
+_P3_PHRASES: tuple[str, ...] = ("p3", "ưu tiên thấp", "low priority")
+_PENDING_APPROVAL_PHRASES: tuple[str, ...] = (
+    "pending approval",
+    "chờ duyệt",
+    "chờ phê duyệt",
+    "awaiting approval",
+)
+_PROPOSED_PHRASES: tuple[str, ...] = ("proposed", "đã đề xuất")
+_APPROVED_PHRASES: tuple[str, ...] = ("approved", "đã duyệt")
+_REJECTED_PHRASES: tuple[str, ...] = ("rejected", "từ chối")
+
+_REINVESTIGATE_PHRASES: tuple[str, ...] = (
+    "kiểm tra lại",
+    "điều tra lại",
+    "tính lại",
+    "nghi ngờ",
+    "ghép nhầm",
+    "đã hoàn rồi",
+    "chắc đã chọn đúng tuyến",
+    "chọn đúng tuyến",
+    "kiểm tra giúp",
+    "check lại",
+    "soát lại",
+)
+_CASE_STATS_PHRASES: tuple[str, ...] = (
+    "bao nhiêu hồ sơ",
+    "hồ sơ mới",
+    "đã giải quyết",
+    "hồ sơ đã đóng",
+    "hồ sơ còn mở",
+    "case đã đóng",
+    "case còn mở",
+    "thống kê hồ sơ",
+    "vòng đời hồ sơ",
+)
+_PREFILL_DRAFT_PHRASES: tuple[str, ...] = (
+    "soạn nháp",
+    "điền nháp",
+    "điền sẵn bản nháp",
+    "điền sẵn nháp",
+    "bản nháp",
+    "nháp hoàn",
+    "nháp khiếu nại",
+    "nháp bút toán",
+    "tạo bản nháp",
+    "lập bản nháp",
+    "viết bản nháp",
+    "soạn khiếu nại",
+)
+_VPBANK_ADVISORY_PHRASES: tuple[str, ...] = (
+    "biểu phí",
+    "kênh này phù hợp",
+    "chấm kênh",
+    "đề xuất kênh",
+    "tư vấn kênh",
+    "so sánh kênh",
+    "phí vpbank",
+)
+_CONSENT_GUIDE_PHRASES: tuple[str, ...] = (
+    "tắt chia sẻ",
+    "bật chia sẻ",
+    "chia sẻ dữ liệu",
+    "đồng ý chia sẻ",
+    "quyền đồng ý",
+    "cơ chế đồng ý",
+    "tắt đồng ý",
+    "bật đồng ý",
+    "thu hồi đồng ý",
+    "đồng ý ai",
+    "rm sẽ xem được",
+    "rm xem được",
+)
+_SINGLE_ORDER_PHRASES: tuple[str, ...] = ("đơn này", "đơn hàng này", "this order")
+_PERIOD_OVERVIEW_GUARD_PHRASES: tuple[str, ...] = (
+    "tổng quan",
+    "doanh thu",
+    "đang về",
+    "bên nào đang giữ",
+    "overview",
+    "revenue",
+    "in transit",
+)
+_EN_EXTRA_ANOMALY_PHRASES: tuple[str, ...] = ("errors", "wrong orders", "failed orders")
+_ANOMALY_QUERY_PHRASES: tuple[str, ...] = (
+    "bất thường",
+    "thất thường",
+    "đơn lệch",
+    "đơn hàng lệch",
+    "giao dịch lệch",
+    "bị lệch",
+    "lệch nhiều",
+    "bị lỗi",
+    "đơn lỗi",
+    "đơn hàng lỗi",
+    "giao dịch lỗi",
+    "cần xử lý",
+    "sai lệch",
+    "rủi ro cao",
+    "ngoại lệ",
+    "đơn p1",
+    "đơn p2",
+    "đơn p3",
+    "ưu tiên p1",
+    "ưu tiên cao",
+    "lệch tiền",
+    "chưa khớp",
+    "không khớp",
+    "thu trùng",
+    "trừ tiền hai lần",
+    "cod chưa nộp",
+    "chưa nộp cod",
+    "lệch phí",
+    "phí cao hơn",
+    *_EN_EXTRA_ANOMALY_PHRASES,
+)
+_APPROVAL_STATUS_PHRASES: tuple[str, ...] = (
+    "cấp duyệt",
+    "hai người",
+    "2 người",
+    "hàng chờ duyệt",
+    "phê duyệt",
+    "chờ duyệt",
+    "trạng thái duyệt",
+    "cần duyệt",
+    "duyệt cấp",
+)
+_PERIOD_METRICS_PHRASES: tuple[str, ...] = (
+    "doanh thu",
+    "tổng quan",
+    "bán được",
+    "đang về",
+    "quá hạn",
+    "kỳ này",
+    "tháng này",
+    "bên nào đang giữ",
+    "ai đang giữ tiền",
+    "ai giữ tiền",
+    "dòng tiền",
+    "tỷ lệ khớp",
+    "tổng số đơn",
+)
+_ORDER_EXPLAIN_PHRASES: tuple[str, ...] = (
+    "đơn này",
+    "đơn hàng này",
+    "vì sao",
+    "tại sao",
+    "thiếu tiền",
+    "giải thích",
+    "hoàn tiền",
+    "phí giao dịch",
+    "phí thanh toán",
+    "phí thẻ",
+    "phí cổng thanh toán",
+    "trừ phí",
+    "tính phí",
+    "chi tiết đơn",
+    "xem đơn",
+)
+_SHOP_WIDE_QUERY_PHRASES: tuple[str, ...] = (
+    "bao nhiêu đơn",
+    "bao nhiêu giao dịch",
+    "mấy đơn",
+    "đơn nào",
+    "giao dịch nào",
+    "kênh nào",
+    "các đơn",
+    "những đơn",
+    "mấy giao dịch",
+    "các giao dịch",
+    "những giao dịch",
+    "danh sách",
+    "liệt kê",
+    "tất cả",
+    "toàn bộ",
+    "tỷ lệ khớp",
+    "shop mình",
+    "kênh shopee",
+    "hôm qua",
+    "tuần này",
+    "tổng số đơn",
+    "tổng quan",
+    "doanh thu",
+    "bán được",
+    "cửa hàng",
+    "hôm nay",
+    "tháng này",
+    "kỳ này",
+    "errors",
+    "wrong orders",
+    "failed orders",
+)
+_IDENTITY_GREETING_PHRASES: tuple[str, ...] = (
+    "bạn được tạo bởi ai",
+    "bạn được ai tạo ra",
+    "ai tạo ra bạn",
+    "bạn do ai tạo ra",
+    "ai làm ra bạn",
+    "bạn tên gì",
+    "bạn tên là gì",
+    "who made you",
+)
+_GREETING_PHRASES: tuple[str, ...] = (
+    "xin chào",
+    "chào bạn",
+    "chào anh",
+    "chào chị",
+    "chào em",
+    "chào shop",
+    "chào ad",
+    "chào dosana",
+    "chào trợ lý",
+    "chào buổi sáng",
+    "chào buổi chiều",
+    "chào buổi tối",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "hello there",
+    "hi there",
+    "hey there",
+    "bạn làm được gì",
+    "bạn làm được những gì",
+    "bạn có thể làm gì",
+    "bạn có thể làm được gì",
+    "bạn biết làm gì",
+    "bạn có thể giúp gì",
+    "bạn giúp được gì",
+    "bạn giúp được những gì",
+    "bạn giúp gì được",
+    "bạn hỗ trợ gì",
+    "bạn hỗ trợ được gì",
+    "hỗ trợ được gì",
+    "hỗ trợ những gì",
+    "trợ lý làm được gì",
+    "dosana làm được gì",
+    "bạn là ai",
+    *_IDENTITY_GREETING_PHRASES,
+    "có tính năng gì",
+    "what can you do",
+    "what do you do",
+    "how can you help",
+    "how can you assist",
+    "what can you help with",
+    "who are you",
+    "what are your capabilities",
+)
+_GREETING_LEAD_TOKENS: tuple[str, ...] = (
+    "chào",
+    "hello",
+    "hi",
+    "hey",
+    "alo",
+    "greetings",
+)
+_GREETING_TAIL_PHRASES: tuple[str, ...] = (
+    "dosana",
+    "bot",
+    "ai",
+    "trợ lý",
+    "bạn",
+    "anh",
+    "chị",
+    "em",
+    "shop",
+    "ad",
+    "ơi",
+    "nha",
+    "nhé",
+    "ạ",
+)
+_DRAFT_REFUND_PHRASES: tuple[str, ...] = ("hoàn tiền", "nháp hoàn")
+_DRAFT_JOURNAL_PHRASES: tuple[str, ...] = ("bút toán", "nháp bút toán")
+_DRAFT_CLAIM_PHRASES: tuple[str, ...] = ("khiếu nại", "nháp khiếu nại")
+
 _ROOT_CAUSE_LABELS_VI: dict[str, str] = {
     "FEE_NOT_ACCRUED": "Chưa hạch toán phí cổng",
     "FEE_OVERCHARGE": "Phí cao hơn hợp đồng",
@@ -161,7 +640,7 @@ _ROOT_CAUSE_PHRASE_MAP: tuple[tuple[tuple[str, ...], str], ...] = (
     (("cod chưa nộp", "chưa nộp cod", "shipper chưa nộp", "cod not remitted", "unremitted cod"), "COD_NOT_REMITTED"),
     (("phí cao hơn", "lệch phí", "thu thừa phí", "fee overcharge", "overcharged fee"), "FEE_OVERCHARGE"),
     (("payout quá hạn", "chậm payout", "quá hạn quyết toán", "settlement late", "late payout", "overdue payout"), "SETTLEMENT_LATE"),
-    (("tranh chấp thẻ", "chargeback"), "CHARGEBACK"),
+    (("tranh chấp thẻ", "chargeback", "chargebacks"), "CHARGEBACK"),
     (("hủy chưa hoàn", "chưa hoàn khách", "cancel not refunded", "cancelled not refunded"), "CANCEL_NOT_REFUNDED"),
     (("thanh toán thiếu", "trả thiếu", "partial payment"), "PARTIAL_PAYMENT"),
     (("báo có chưa gắn", "chuyển khoản chưa khớp", "unmatched transfer"), "TRANSFER_UNMATCHED"),
@@ -204,6 +683,7 @@ def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
     """Extract normalized, validated order filter criteria from question & target_context."""
     q = ctx.question.lower()
     q_upper = ctx.question.upper()
+    q_tokens = _tokenize(_prepare_question(ctx.question))
     tc = ctx.target_context
 
     channel_code: str | None = tc.channel_code.strip().upper() if (tc and tc.channel_code) else None
@@ -220,7 +700,7 @@ def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
             channel_code = "GRAB"
         elif re.search(r"\bwebsite\b|\bweb\b", q):
             channel_code = "WEB"
-        elif re.search(r"\bpos\b", q) or "tại quầy" in q:
+        elif re.search(r"\bpos\b", q) or _has_any_phrase(q_tokens, ("tại quầy",)):
             channel_code = "POS"
 
     candidate_rc = tc.root_cause_code.strip().upper() if (tc and tc.root_cause_code) else None
@@ -234,43 +714,26 @@ def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
                 break
     if not root_cause_code:
         for phrases, code in _ROOT_CAUSE_PHRASE_MAP:
-            if any(p in q for p in phrases):
+            if _has_any_phrase(q_tokens, phrases):
                 root_cause_code = code
                 break
 
     priority: str | None = None
-    if (
-        re.search(r"\bp1\b", q)
-        or "rủi ro cao" in q
-        or "ưu tiên cao" in q
-        or "khẩn cấp" in q
-        or "nghiêm trọng" in q
-        or "high risk" in q
-        or "high-risk" in q
-        or "high priority" in q
-        or "urgent" in q
-        or "critical" in q
-    ):
+    if _has_any_phrase(q_tokens, _P1_PHRASES):
         priority = "P1"
-    elif re.search(r"\bp2\b", q) or "ưu tiên trung bình" in q or "medium priority" in q:
+    elif _has_any_phrase(q_tokens, _P2_PHRASES):
         priority = "P2"
-    elif re.search(r"\bp3\b", q) or "ưu tiên thấp" in q or "low priority" in q:
+    elif _has_any_phrase(q_tokens, _P3_PHRASES):
         priority = "P3"
 
     approval_status: str | None = None
-    if (
-        "pending_approval" in q
-        or "chờ duyệt" in q
-        or "chờ phê duyệt" in q
-        or "pending approval" in q
-        or "awaiting approval" in q
-    ):
+    if _has_any_phrase(q_tokens, _PENDING_APPROVAL_PHRASES):
         approval_status = "PENDING_APPROVAL"
-    elif "proposed" in q or "đã đề xuất" in q:
+    elif _has_any_phrase(q_tokens, _PROPOSED_PHRASES):
         approval_status = "PROPOSED"
-    elif "approved" in q or "đã duyệt" in q:
+    elif _has_any_phrase(q_tokens, _APPROVED_PHRASES):
         approval_status = "APPROVED"
-    elif "rejected" in q or "từ chối" in q:
+    elif _has_any_phrase(q_tokens, _REJECTED_PHRASES):
         approval_status = "REJECTED"
 
     return {
@@ -313,16 +776,52 @@ def _has_period_attempt(query: AssistantQueryContext) -> bool:
     ):
         return True
     q = query.question
-    q_lower = q.lower()
     return (
         len(_ISO_DATE_RE.findall(q)) >= 2
         or len(_VN_DATE_RE.findall(q)) >= 2
         or bool(_MONTH_RE.search(q))
-        or any(
-            re.search(rf"\b{month_name}\b", q_lower)
-            for month_name in _EN_MONTH_NAMES
-        )
+        or _match_en_month(q) is not None
+        or bool(_PREPARED_MONTH_RE.search(_prepare_question(q)))
     )
+
+
+def _extract_period_from_text(question: str) -> tuple[str | None, str | None]:
+    iso_dates = _ISO_DATE_RE.findall(question)
+    if len(iso_dates) >= 2:
+        return _validate_iso_range(iso_dates[0], iso_dates[1])
+
+    vn_dates = _VN_DATE_RE.findall(question)
+    if len(vn_dates) >= 2:
+        y1 = vn_dates[0][2] or vn_dates[1][2] or "2026"
+        y2 = vn_dates[1][2] or y1
+        d1 = f"{y1}-{int(vn_dates[0][1]):02d}-{int(vn_dates[0][0]):02d}"
+        d2 = f"{y2}-{int(vn_dates[1][1]):02d}-{int(vn_dates[1][0]):02d}"
+        return _validate_iso_range(d1, d2)
+
+    m = _MONTH_RE.search(question)
+    if m:
+        month = int(m.group(1))
+        year = int(m.group(2) or "2026")
+        if 1 <= month <= 12:
+            last_day = calendar.monthrange(year, month)[1]
+            return f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"
+
+    en_month = _match_en_month(question)
+    if en_month is not None:
+        year_match = re.search(r"\b(20\d{2})\b", question)
+        year = int(year_match.group(1)) if year_match else 2026
+        last_day = calendar.monthrange(year, en_month)[1]
+        return f"{year}-{en_month:02d}-01", f"{year}-{en_month:02d}-{last_day:02d}"
+
+    m_prepared = _PREPARED_MONTH_RE.search(_prepare_question(question))
+    if m_prepared:
+        month = int(m_prepared.group(1))
+        year = int(m_prepared.group(2) or "2026")
+        if 1 <= month <= 12:
+            last_day = calendar.monthrange(year, month)[1]
+            return f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"
+
+    return None, None
 
 
 def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | None]:
@@ -331,37 +830,36 @@ def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | Non
             query.target_context.period_from,
             query.target_context.period_to,
         )
+    return _extract_period_from_text(query.question)
 
-    q = query.question
-    iso_dates = _ISO_DATE_RE.findall(q)
-    if len(iso_dates) >= 2:
-        return _validate_iso_range(iso_dates[0], iso_dates[1])
 
-    vn_dates = _VN_DATE_RE.findall(q)
-    if len(vn_dates) >= 2:
-        y1 = vn_dates[0][2] or vn_dates[1][2] or "2026"
-        y2 = vn_dates[1][2] or y1
-        d1 = f"{y1}-{int(vn_dates[0][1]):02d}-{int(vn_dates[0][0]):02d}"
-        d2 = f"{y2}-{int(vn_dates[1][1]):02d}-{int(vn_dates[1][0]):02d}"
-        return _validate_iso_range(d1, d2)
+def _has_which_order_phrase(q_tokens: tuple[str, ...]) -> bool:
+    """Match 'đơn' or 'giao dịch' followed within 2 tokens by 'nào' (e.g. 'đơn shopee nào')."""
+    n = len(q_tokens)
+    for idx, tok in enumerate(q_tokens):
+        end: int | None = None
+        if _token_matches(tok, "đơn", "don"):
+            end = idx + 1
+        elif (
+            _token_matches(tok, "giao", "giao")
+            and idx + 1 < n
+            and _token_matches(q_tokens[idx + 1], "dịch", "dich")
+        ):
+            end = idx + 2
+        if end is not None:
+            for follow in q_tokens[end : end + 2]:
+                if _token_matches(follow, "nào", "nao"):
+                    return True
+    return False
 
-    m = _MONTH_RE.search(q)
-    if m:
-        month = int(m.group(1))
-        year = int(m.group(2) or "2026")
-        if 1 <= month <= 12:
-            last_day = calendar.monthrange(year, month)[1]
-            return f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"
 
-    q_lower = q.lower()
-    for month_name, month_num in _EN_MONTH_NAMES.items():
-        if re.search(rf"\b{month_name}\b", q_lower):
-            year_match = re.search(r"\b(20\d{2})\b", q_lower)
-            year = int(year_match.group(1)) if year_match else 2026
-            last_day = calendar.monthrange(year, month_num)[1]
-            return f"{year}-{month_num:02d}-01", f"{year}-{month_num:02d}-{last_day:02d}"
-
-    return None, None
+def _is_shop_wide_query(question: str) -> bool:
+    q_tokens = _tokenize(_prepare_question(question))
+    if _has_any_phrase(q_tokens, _SHOP_WIDE_QUERY_PHRASES):
+        return True
+    if _has_which_order_phrase(q_tokens):
+        return True
+    return _extract_period_from_text(question)[0] is not None
 
 
 def _resolve_target_order_id(query: AssistantQueryContext) -> str | None:
@@ -597,11 +1095,16 @@ def _has_dosana_domain_signal(query: AssistantQueryContext) -> bool:
 
 def _classify_intent(query: AssistantQueryContext) -> str:
     q = query.question.lower()
-
-    if not query.explicit_reinvestigate and _is_explicitly_out_of_scope(query.question):
-        return "out_of_scope"
+    prepared_q = _prepare_question(query.question)
+    q_tokens = _tokenize(prepared_q)
 
     if query.actor_role == "rm_vpbank":
+        if _ORDER_ID_RE.search(query.question) or (
+            query.target_context and query.target_context.order_id
+        ):
+            return "rm_portfolio"
+        if _is_explicitly_out_of_scope(query.question):
+            return "out_of_scope"
         if any(
             kw in q
             for kw in (
@@ -616,7 +1119,7 @@ def _classify_intent(query: AssistantQueryContext) -> str:
                 "channel recommendation",
                 "channel advisory",
             )
-        ):
+        ) or _has_any_phrase(q_tokens, _VPBANK_ADVISORY_PHRASES):
             return "vpbank_advisory"
         if any(
             kw in q
@@ -630,10 +1133,25 @@ def _classify_intent(query: AssistantQueryContext) -> str:
                 "revoke sharing",
                 "what can rm see",
             )
-        ):
+        ) or _has_any_phrase(q_tokens, _CONSENT_GUIDE_PHRASES):
             return "consent_guide"
-        if any(sig in q for sig in _RM_PORTFOLIO_SIGNALS):
+        if (
+            q_tokens == ("help",)
+            or _has_any_phrase(q_tokens, _IDENTITY_GREETING_PHRASES)
+            or _has_any_phrase(q_tokens, _GREETING_PHRASES)
+            or _is_standalone_greeting(q_tokens)
+        ):
+            return "greeting"
+        if (
+            any(sig in q for sig in _RM_PORTFOLIO_SIGNALS)
+            or _has_any_phrase(q_tokens, _RM_PORTFOLIO_SIGNALS)
+            or _has_any_phrase(q_tokens, _ANOMALY_QUERY_PHRASES)
+            or _has_any_phrase(q_tokens, _PERIOD_METRICS_PHRASES)
+        ):
             return "rm_portfolio"
+        return "out_of_scope"
+
+    if not query.explicit_reinvestigate and _is_explicitly_out_of_scope(query.question):
         return "out_of_scope"
 
     if query.explicit_reinvestigate or any(
@@ -755,29 +1273,32 @@ def _classify_intent(query: AssistantQueryContext) -> str:
     if (
         not has_explicit_single_order
         and not asks_period_overview
-        and any(
-            kw in q
-            for kw in (
-                "bất thường",
-                "rủi ro cao",
-                "đơn lệch",
-                "giao dịch lệch",
-                "sai lệch",
-                "ngoại lệ",
-                "đơn p1",
-                "đơn p2",
-                "đơn p3",
-                "ưu tiên p1",
-                "anomal",
-                "high risk",
-                "high-risk",
-                "discrepan",
-                "exception",
-                "mismatch",
-                "p1 orders",
-                "p2 orders",
-                "p3 orders",
+        and (
+            any(
+                kw in q
+                for kw in (
+                    "bất thường",
+                    "rủi ro cao",
+                    "đơn lệch",
+                    "giao dịch lệch",
+                    "sai lệch",
+                    "ngoại lệ",
+                    "đơn p1",
+                    "đơn p2",
+                    "đơn p3",
+                    "ưu tiên p1",
+                    "anomal",
+                    "high risk",
+                    "high-risk",
+                    "discrepan",
+                    "exception",
+                    "mismatch",
+                    "p1 orders",
+                    "p2 orders",
+                    "p3 orders",
+                )
             )
+            or _has_any_phrase(_tokenize(q), _EN_EXTRA_ANOMALY_PHRASES)
         )
     ):
         return "anomaly_query"
@@ -820,11 +1341,39 @@ def _classify_intent(query: AssistantQueryContext) -> str:
     has_explicit_order_target = bool(_ORDER_ID_RE.search(query.question)) or bool(
         query.target_context and query.target_context.order_id
     )
-    if has_explicit_order_target or any(sig in q for sig in _ORDER_EXPLAIN_STRONG_SIGNALS):
+    has_explicit_single_order_cue = any(
+        sig in q
+        for sig in (
+            "đơn này",
+            "giao dịch này",
+            "this order",
+            "this transaction",
+            "thiếu tiền",
+            "shortfall",
+            "missing money",
+            "hoàn tiền",
+            "refund",
+        )
+    )
+    if has_explicit_order_target or has_explicit_single_order_cue:
         return "order_explain"
 
-    if _resolve_target_order_id(query) is not None and any(
-        sig in q for sig in _ORDER_CONTEXTUAL_FOLLOWUP_SIGNALS
+    second_pass = _classify_intent_normalized(query)
+    if second_pass != "clarify":
+        if (
+            second_pass in ("anomaly_query", "period_metrics")
+            and _resolve_target_order_id(query) is not None
+            and not _is_shop_wide_query(query.question)
+        ):
+            return "order_explain"
+        return second_pass
+
+    if any(sig in q for sig in _ORDER_EXPLAIN_STRONG_SIGNALS):
+        return "order_explain"
+
+    if _resolve_target_order_id(query) is not None and (
+        any(sig in q for sig in _ORDER_CONTEXTUAL_FOLLOWUP_SIGNALS)
+        or _has_any_phrase(q_tokens, _ORDER_CONTEXTUAL_FOLLOWUP_SIGNALS)
     ):
         return "order_explain"
 
@@ -834,6 +1383,66 @@ def _classify_intent(query: AssistantQueryContext) -> str:
     return "out_of_scope"
 
 
+def _classify_intent_normalized(query: AssistantQueryContext) -> str:
+    """Second-pass accent-aware intent classifier on prepared text (lowercased NFC, abbreviations expanded)."""
+    prepared_q = _prepare_question(query.question)
+    q_tokens = _tokenize(prepared_q)
+    if not q_tokens:
+        return "clarify"
+
+    if _has_any_phrase(q_tokens, _REINVESTIGATE_PHRASES):
+        return "reinvestigate"
+
+    if _has_any_phrase(q_tokens, _CASE_STATS_PHRASES):
+        return "case_stats"
+
+    if _has_any_phrase(q_tokens, _PREFILL_DRAFT_PHRASES):
+        return "prefill_draft"
+
+    if _has_any_phrase(q_tokens, _VPBANK_ADVISORY_PHRASES):
+        return "vpbank_advisory"
+
+    if _has_any_phrase(q_tokens, _CONSENT_GUIDE_PHRASES):
+        return "consent_guide"
+
+    has_explicit_single_order = (
+        bool(_ORDER_ID_RE.search(query.question))
+        or _has_any_phrase(q_tokens, _SINGLE_ORDER_PHRASES)
+    )
+    asks_period_overview = _has_any_phrase(q_tokens, _PERIOD_OVERVIEW_GUARD_PHRASES)
+    if (
+        not has_explicit_single_order
+        and not asks_period_overview
+        and _has_any_phrase(q_tokens, _ANOMALY_QUERY_PHRASES)
+    ):
+        return "anomaly_query"
+
+    if _has_any_phrase(q_tokens, _APPROVAL_STATUS_PHRASES):
+        return "approval_status"
+
+    if _has_any_phrase(q_tokens, _IDENTITY_GREETING_PHRASES):
+        return "greeting"
+
+    if (
+        _has_any_phrase(q_tokens, _PERIOD_METRICS_PHRASES)
+        or _matches_money_where(q_tokens)
+        or bool(_PREPARED_MONTH_NUM_RE.search(prepared_q))
+    ):
+        return "period_metrics"
+
+    if _has_any_phrase(q_tokens, _ORDER_EXPLAIN_PHRASES):
+        return "order_explain"
+
+    if (
+        q_tokens == ("help",)
+        or _has_any_phrase(q_tokens, _GREETING_PHRASES)
+        or _is_standalone_greeting(q_tokens)
+    ):
+        return "greeting"
+
+    return "clarify"
+
+
 def _detect_draft_type(question: str, exposure_vnd: int, changes_books: bool) -> DraftType:
     q = question.lower()
     if "hoàn" in q or "refund" in q:
@@ -841,6 +1450,13 @@ def _detect_draft_type(question: str, exposure_vnd: int, changes_books: bool) ->
     if "bút toán" in q or "sổ" in q or "journal" in q:
         return "journal"
     if "khiếu nại" in q or "claim" in q:
+        return "claim"
+    q_tokens = _tokenize(_prepare_question(question))
+    if _has_any_phrase(q_tokens, _DRAFT_REFUND_PHRASES):
+        return "refund"
+    if _has_any_phrase(q_tokens, _DRAFT_JOURNAL_PHRASES):
+        return "journal"
+    if _has_any_phrase(q_tokens, _DRAFT_CLAIM_PHRASES):
         return "claim"
     if exposure_vnd < 0:
         return "refund"
@@ -1209,16 +1825,25 @@ class AssistantService:
             response = self._handle_period_metrics(ctx, events, prefix, t0, loc)
         elif intent == "order_explain":
             response = self._handle_order_explain(ctx, events, prefix, t0, loc)
+        elif intent == "greeting":
+            response = self._handle_greeting(ctx, events, prefix, t0, loc)
         else:
             response = AssistantResponse(
                 thread_id=ctx.thread_id,
                 status="needs_clarification",
                 answer=(
-                    f"{prefix}Which order ID would you like to inspect, or which period's revenue/case metrics for merchant {merchant_id}?"
+                    f"{prefix}Sorry, I didn't understand your request for merchant {merchant_id}. "
+                    "You can try asking one of these examples:\n"
+                    '- "How many anomalous transactions are there?"\n'
+                    '- "Show revenue overview for this merchant"\n'
+                    '- "Recommend VPBank channels and fee schedule"'
                     if loc == "en"
                     else (
-                        f"{prefix}Bạn muốn tra cứu mã đơn hàng cụ thể nào, hay xem thống kê "
-                        f"hồ sơ/doanh thu trong khoảng thời gian nào của cửa hàng {merchant_id}?"
+                        f"{prefix}Xin lỗi, mình chưa hiểu rõ yêu cầu của bạn cho cửa hàng {merchant_id}. "
+                        "Bạn có thể thử hỏi theo các ví dụ sau:\n"
+                        '- "Có bao nhiêu giao dịch bất thường?"\n'
+                        '- "Tổng quan doanh thu kỳ này ra sao?"\n'
+                        '- "Đề xuất kênh thu và biểu phí VPBank"'
                     )
                 ),
                 filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
@@ -1988,6 +2613,48 @@ class AssistantService:
         if not report.passed:
             return ()
         return tuple(actions)
+
+    def _handle_greeting(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        if loc == "en":
+            answer = (
+                f"{prefix}Hello! I am the DOSANA Assistant for revenue reconciliation and cashflow assurance. "
+                "I can help you check anomalous or discrepant transactions, review period revenue and "
+                "in-transit cashflow, explain order discrepancies with evidence, prefill advisory action drafts "
+                "for human review, and provide VPBank payment channel and fee schedule guidance."
+            )
+        else:
+            answer = (
+                f"{prefix}Xin chào! Mình là Trợ lý DOSANA hỗ trợ đối soát doanh thu và dòng tiền. "
+                "Mình có thể giúp bạn: kiểm tra giao dịch bất thường và đơn lệch, xem tổng quan doanh thu "
+                "và tiền đang về theo kỳ, giải thích nguyên nhân sai lệch kèm chứng từ, "
+                "điền sẵn bản nháp xử lý để bạn duyệt, và tư vấn kênh thanh toán cùng biểu phí VPBank."
+            )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=answer,
+            facts={"intent": "greeting"},
+            filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+            fallback_used=False,
+            suggested_questions=default_suggested_questions(
+                actor_role=ctx.actor_role,
+                locale=loc,
+            ),
+        )
 
     def _handle_rm_portfolio(
         self,

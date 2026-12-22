@@ -49,6 +49,7 @@ Hợp đồng v0.2 chưa có tham số query cho dashboard; bộ lọc theo tr�
 | `channels[].channel_code` | chuỗi | Mã kênh. |
 | `channels[].orders` | số nguyên | Số đơn bán của kênh. |
 | `channels[].match_rate` | số thập phân | Tỷ lệ khớp (`NONE / orders`); `IN_TRANSIT` không tính vào tỷ lệ khớp. |
+| `channels[].matched_vnd` | số nguyên | Tổng `customer_payable_vnd` của các đơn đã khớp (`root_cause_code = 'NONE'`) theo phiên bản luật mới nhất; `0` khi không có. |
 | `channels[].gross_vnd` | số nguyên | Tổng giá trị khách phải trả. |
 | `channels[].deductions_vnd` | số nguyên | Tổng khấu trừ: phí xử lý, hoa hồng, khấu trừ, phí giao cửa hàng và phạt nếu có. |
 | `channels[].effective_fee_rate` | số thập phân hoặc `null` | Tỷ lệ phí hiệu dụng = `deductions_vnd / seller_basis`; `null` khi cơ sở bằng 0. |
@@ -95,6 +96,7 @@ Hợp đồng v0.2 chưa có tham số query cho dashboard; bộ lọc theo tr�
       "channel_code": "COD",
       "orders": 128,
       "match_rate": 0.91,
+      "matched_vnd": 43850000,
       "gross_vnd": 48200000,
       "deductions_vnd": 1240000,
       "effective_fee_rate": 0.026,
@@ -106,6 +108,7 @@ Hợp đồng v0.2 chưa có tham số query cho dashboard; bộ lọc theo tr�
       "channel_code": "ONEPAY",
       "orders": 214,
       "match_rate": 0.97,
+      "matched_vnd": 93510000,
       "gross_vnd": 96400000,
       "deductions_vnd": 2310000,
       "effective_fee_rate": 0.024,

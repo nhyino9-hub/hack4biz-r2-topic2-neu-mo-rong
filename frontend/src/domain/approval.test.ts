@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   canManualCloseOrder,
   defaultApprovalPolicy,
+  formatIsoDateTimeToVn,
   formatIsoDateToVn,
   requiresSecondApprover,
   sameApprover,
@@ -128,5 +129,15 @@ describe('Package 3 sole-owner policy & manual close domain rules', () => {
   it('formats ISO YYYY-MM-DD dates to DD/MM/YYYY safely', () => {
     assert.equal(formatIsoDateToVn('2026-12-05'), '05/12/2026')
     assert.equal(formatIsoDateToVn(''), '02/12/2026')
+  })
+
+  it('formats ISO timestamps to DD/MM/YYYY HH:mm using wall-clock parts', () => {
+    assert.equal(
+      formatIsoDateTimeToVn('2026-09-02T11:05:28+07:00'),
+      '02/09/2026 11:05',
+    )
+    assert.equal(formatIsoDateTimeToVn('2026-09-02T11:05:28Z'), '02/09/2026 11:05')
+    assert.equal(formatIsoDateTimeToVn('not-a-timestamp'), 'not-a-timestamp')
+    assert.equal(formatIsoDateTimeToVn('2026-09-02'), '2026-09-02')
   })
 })

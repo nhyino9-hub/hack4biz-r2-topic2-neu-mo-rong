@@ -11,6 +11,7 @@ CHANNEL_KEYS = {
     "channel_code",
     "orders",
     "match_rate",
+    "matched_vnd",
     "gross_vnd",
     "deductions_vnd",
     "effective_fee_rate",
@@ -134,6 +135,14 @@ class ApiSmokeTests(unittest.TestCase):
             self.assertEqual(
                 sum(channel["orders"] for channel in dashboard["channels"]),
                 len(orders),
+            )
+            self.assertEqual(
+                sum(channel["matched_vnd"] for channel in dashboard["channels"]),
+                sum(
+                    order["customer_payable_vnd"]
+                    for order in orders
+                    if order["root_cause_code"] == "NONE"
+                ),
             )
 
     def test_orders_include_demo_orders_and_match_summary_contract(self) -> None:

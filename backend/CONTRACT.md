@@ -111,6 +111,7 @@ Approval: `0` for `NONE`/`IN_TRANSIT`; `2` when absolute action/exposure amount 
 
 - `orders`: sales orders per merchant/channel.
 - `match_rate`: `NONE / orders` (strict). `IN_TRANSIT` is exposed separately and never counted as matched for this ratio.
+- `matched_vnd`: sum of `customer_payable_vnd` of orders with `root_cause_code = 'NONE'` for the merchant, channel, latest `as_of_date`, and latest `rule_version` (`0` when none).
 - `gross_vnd`: sum of `customer_payable_vnd` (cash-collected view).
 - `deductions_vnd`: processing + commission + withholding + shipping merchant + penalty where applicable.
 - `effective_fee_rate`: `deductions_vnd / seller_basis`, null when basis is zero.
@@ -129,7 +130,7 @@ Never log or return customer names, payer names, phone numbers, full account num
 |---|---|
 | `Merchant` | `merchant_id`, `trade_name`, `business_type`, `channels[]` |
 | `MerchantDashboard` | `merchant_id`, `channels[]`, `ageing[]`, `non_revenue_credits[]` |
-| `DashboardChannelSummary` | `channel_code`, `orders`, `match_rate`, `gross_vnd`, `deductions_vnd`, `effective_fee_rate`, `avg_settlement_days`, `open_discrepancies`, `open_exposure_vnd` |
+| `DashboardChannelSummary` | `channel_code`, `orders`, `match_rate`, `matched_vnd`, `gross_vnd`, `deductions_vnd`, `effective_fee_rate`, `avg_settlement_days`, `open_discrepancies`, `open_exposure_vnd` |
 | `DashboardAgeingBucket` | `bucket` (`0-7`/`8-14`/`15-30`/`>30`), `exposure_vnd` |
 | `DashboardNonRevenueCredit` | `kind` (`interest`/`account_fee`/`owner_capital`), `label`, `amount_vnd` |
 | `OrderSummary` | `order_id`, `channel_code`, `order_time`, `customer_payable_vnd`, `root_cause_code`, `priority`, `open_exposure_vnd`, `approval_level`, `approval_status` |

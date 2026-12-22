@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.application.ai_bridge_service import AiBridgeService
@@ -769,15 +768,14 @@ class AuthAndConsentApiTests(unittest.TestCase):
             "/api/integrations/zalo/webhook",
         }
         checked: list[tuple[str, str]] = []
-        for route in self.app.routes:
-            if not isinstance(route, APIRoute):
+        openapi_paths: dict[str, dict[str, Any]] = self.app.openapi().get("paths", {})
+        for route_path, path_item in sorted(openapi_paths.items()):
+            if not route_path.startswith("/api"):
                 continue
-            if not route.path.startswith("/api"):
-                continue
-            if route.path in public_api_paths:
+            if route_path in public_api_paths:
                 continue
 
-            concrete_path = route.path
+            concrete_path = route_path
             for placeholder, value in (
                 ("{merchant_id}", "MCH-011"),
                 ("{order_id}", "ORD-10001"),
@@ -787,11 +785,12 @@ class AuthAndConsentApiTests(unittest.TestCase):
             if "{" in concrete_path:
                 concrete_path = re.sub(r"\{[^}]+\}", "test-id", concrete_path)
 
-            for method in sorted(route.methods or ()):
-                if method in ("HEAD", "OPTIONS"):
+            for method_lower in sorted(path_item.keys()):
+                method = method_lower.upper()
+                if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
                     continue
-                checked.append((method, route.path))
-                with self.subTest(method=method, path=route.path):
+                checked.append((method, route_path))
+                with self.subTest(method=method, path=route_path):
                     kwargs: dict[str, Any] = {}
                     if method in ("POST", "PUT", "PATCH"):
                         kwargs["json"] = {}
@@ -799,7 +798,7 @@ class AuthAndConsentApiTests(unittest.TestCase):
                     self.assertEqual(
                         res.status_code,
                         401,
-                        f"{method} {route.path} returned {res.status_code} without X-Session-Token",
+                        f"{method} {route_path} returned {res.status_code} without X-Session-Token",
                     )
 
         self.assertGreater(len(checked), 15)

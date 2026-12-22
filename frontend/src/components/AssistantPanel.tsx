@@ -133,6 +133,27 @@ function statusPillMeta(
   }
 }
 
+function modelCaptionLabel(
+  model: string,
+  locale: Locale,
+  isLiveMode: boolean,
+): string {
+  const normalized = model.trim().toLowerCase()
+  if (normalized.startsWith('deterministic')) {
+    return t(locale, 'ai.model.deterministic')
+  }
+  if (normalized === 'faq-fast-path') {
+    return t(locale, 'ai.model.faq')
+  }
+  if (normalized === 'guardrail-fast-path') {
+    return t(locale, 'ai.model.guardrail')
+  }
+  if (normalized.startsWith('mock')) {
+    return t(locale, isLiveMode ? 'ai.model.deterministic' : 'ai.model.mock')
+  }
+  return t(locale, 'ai.model.ai', { model })
+}
+
 function actionIcon(type: UiAction['type']) {
   switch (type) {
     case 'navigate':
@@ -569,7 +590,7 @@ export function AssistantPanel({
       >
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-2 border-b border-surface-border-subtle bg-surface-tint px-4 py-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span
                 aria-hidden="true"
@@ -578,15 +599,9 @@ export function AssistantPanel({
                 <Sparkles className="size-4" strokeWidth={2} />
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand-accent-red ring-2 ring-surface-tint" />
               </span>
-              <h2 className="text-[15px] font-semibold text-ink">
+              <h2 className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">
                 {t(locale, 'ai.title')}
               </h2>
-              <Badge
-                variant="outline"
-                className="border-surface-border bg-card text-[10.5px] font-semibold text-brand-dark"
-              >
-                {assistantService.isLiveMode() ? 'Live V2' : 'Mock V2'}
-              </Badge>
             </div>
             <p className="mt-1 truncate text-[11.5px] text-ink-muted tabular-nums">
               {t(locale, 'ai.contextPrefix')}{' '}
@@ -610,16 +625,22 @@ export function AssistantPanel({
             <Button
               type="button"
               variant={historyOpen ? 'secondary' : 'outline'}
-              size="xs"
+              size={savedThreads.length > 0 ? 'xs' : 'icon'}
               onClick={() => setHistoryOpen((prev) => !prev)}
               aria-expanded={historyOpen}
+              aria-label={
+                savedThreads.length > 0
+                  ? `${t(locale, 'ai.historyTitle')} (${savedThreads.length})`
+                  : t(locale, 'ai.historyTitle')
+              }
               title={t(locale, 'ai.historyTitle')}
-              className="h-8 rounded-full border-surface-border px-2 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              className={
+                savedThreads.length > 0
+                  ? 'h-8 rounded-full border-surface-border px-2 text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                  : 'size-8 rounded-full border-surface-border text-ink-secondary hover:bg-surface-hover hover:text-ink'
+              }
             >
               <History className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">
-                {t(locale, 'ai.historyToggle')}
-              </span>
               {savedThreads.length > 0 && (
                 <Badge
                   variant="outline"
@@ -632,20 +653,19 @@ export function AssistantPanel({
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="icon"
               onClick={handleNewChat}
               title={t(locale, 'ai.newChat')}
               aria-label={t(locale, 'ai.newChat')}
-              className="h-8 rounded-full border-surface-border bg-card px-2 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              className="size-8 rounded-full border-surface-border bg-card text-ink-secondary hover:bg-surface-hover hover:text-ink"
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
-              <span>{t(locale, 'ai.newChat')}</span>
             </Button>
             <button
               type="button"
               onClick={onClose}
               aria-label={t(locale, 'ai.closeAria')}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink-secondary transition-colors outline-none hover:bg-surface-hover hover:text-ink focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -864,13 +884,20 @@ export function AssistantPanel({
                     )}
                     {pill.label}
                   </span>
-                  <span className="font-mono text-[10.5px] text-ink-muted tabular-nums">
-                    {res.model} · {res.telemetry.elapsed_ms}ms
+                  <span
+                    title={`${res.model} · ${res.telemetry.elapsed_ms}ms`}
+                    className="text-[10.5px] text-ink-muted"
+                  >
+                    {modelCaptionLabel(
+                      res.model,
+                      locale,
+                      assistantService.isLiveMode(),
+                    )}
                   </span>
                 </div>
               )}
 
-              <p className="text-[13px] leading-relaxed text-ink">
+              <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink">
                 {entry.text}
               </p>
 

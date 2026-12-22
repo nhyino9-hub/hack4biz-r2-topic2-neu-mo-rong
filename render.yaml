@@ -18,7 +18,7 @@ services:
       - key: AI_HTTP_TIMEOUT_SECONDS
         value: "65"
       - key: AI_PROVIDER
-        value: "mock"
+        value: "gemini"
       - key: GITHUB_DATA_REPO
         value: "nhyino9-hub/hack4biz-r2-topic2-neu-mo-rong"
       - key: GITHUB_DATA_TAG

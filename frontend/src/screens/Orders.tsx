@@ -16,6 +16,7 @@ import type {
   OrderSummary,
 } from '@/domain/types'
 import { OrderDetail } from './OrderDetail.tsx'
+import { formatIsoDateTimeToVn } from '@/domain/approval'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -705,8 +706,8 @@ export function Orders({
                               {order.channel_code}
                             </Badge>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {order.order_time}
+                          <TableCell className="whitespace-nowrap tabular-nums">
+                            {formatIsoDateTimeToVn(order.order_time)}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
                             {formatVnd(order.customer_payable_vnd)}
