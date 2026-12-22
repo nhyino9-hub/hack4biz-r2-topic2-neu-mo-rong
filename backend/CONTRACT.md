@@ -142,6 +142,23 @@ Never log or return customer names, payer names, phone numbers, full account num
 
 API/read models are added in later gates. Contract version wins over the frontend mock if they drift.
 
+### Authentication & Session Requirement
+
+- All `/api/*` merchant read endpoints (`GET /api/merchants`, `GET /api/merchants/{merchant_id}/dashboard`, `GET /api/merchants/{merchant_id}/orders`, `GET /api/orders/{order_id}`, `GET /api/merchants/{merchant_id}/audit-logs`, `GET /api/merchants/{merchant_id}/consent`), AI endpoints (`POST /api/orders/{order_id}/explain`, `POST /api/orders/{order_id}/draft`, `POST /api/orders/{order_id}/vpbank-suggestion`, `POST /api/merchants/{merchant_id}/vpbank-advisory`, `POST /api/merchants/{merchant_id}/period-summary`, `POST /api/merchants/{merchant_id}/cashflow-summary`, `POST /api/assistant/query`, `GET /api/assistant/investigations/{investigation_id}`), and operations endpoints require a valid signed `X-Session-Token` header (issued by `POST /api/auth/demo` or `POST /api/auth/google`) and return HTTP `401` when missing or invalid.
+- Only `GET /health`, `POST /api/auth/demo`, `POST /api/auth/google`, `GET /api/auth/config`, and `POST /api/integrations/zalo/webhook` (authenticated via `X-Bot-Api-Secret-Token`) are public.
+- Signed-in sessions not authorized for a `merchant_id` (including unknown merchant IDs) receive HTTP `403` from RBAC before querying the database; unknown `order_id` lookups return HTTP `404` for order-level roles.
+- All AI endpoints — including `GET /api/assistant/investigations/{investigation_id}` — always resolve consent from the database (fail-closed `403` when `PENDING`, `REVOKED`, or when consent lookup fails) and ignore client-supplied consent booleans and `actor_role`.
+
+Example (`curl`):
+
+```bash
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/demo \
+  -H "Content-Type: application/json" \
+  -d '{"profile":"merchant_owner"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['session_token'])")
+
+curl -s http://127.0.0.1:8000/api/merchants -H "X-Session-Token: $TOKEN"
+```
+
 ## 13. Decision log and assumptions
 
 - Dataset stays outside Git; `B1_DATASET_DIR` default `backend/data`; manifest only in the repo.
@@ -152,3 +169,4 @@ API/read models are added in later gates. Contract version wins over the fronten
 - Ageing uses positive overdue exposure only; excess (negative) exposure is reported separately.
 - API priority values are the stable `P1`/`P2`/`P3`/`NONE` strings from the frontend mock; any numeric score stays internal.
 - `GET /api/merchants/{merchant_id}/approvers` returns a bare JSON array of tenant-scoped approver options (`[{id, display_name, role_label, is_current_user}]`, PII-masked, blocked for `rm_vpbank`).
+- All `/api/*` read, AI, and operations endpoints require `X-Session-Token` (HTTP `401` without a valid token); RBAC and DB-backed consent enforcement always run on signed-in sessions.
