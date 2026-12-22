@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.domain.faq import is_user_guide_prompt, user_guide_prompt_for_locale
 from app.domain.models import (
     ActorRole,
     AssistantQueryContext,
@@ -137,6 +138,15 @@ AGENT_TOOL_CATALOG: tuple[AgentToolSpec, ...] = (
         args_description='{"shelf": "reconciliation_playbook|vpbank_official", "query": "str", "root_cause_code": "str|null", "service_name": "str|null"}',
         allowed_roles=("merchant_owner", "accountant", "rm_vpbank"),
     ),
+    AgentToolSpec(
+        name="get_user_guide",
+        description=(
+            "Get step-by-step usage instructions for DOSANA features and screens "
+            "(overview, reconciliation, approval, reports_vpbank, import_csv, consent, assistant_zalo)."
+        ),
+        args_description='{"topic": "overview|reconciliation|approval|reports_vpbank|import_csv|consent|assistant_zalo"}',
+        allowed_roles=("merchant_owner", "accountant", "rm_vpbank"),
+    ),
 )
 
 
@@ -184,7 +194,8 @@ def build_agent_system_prompt(
         "1. 'answer': direct reply ONLY for DOSANA greetings/introductions, reconciliation concepts, "
         "clarifying questions about DOSANA data, or the final grounded answer after calling tools. "
         "NEVER answer unrelated general-knowledge or off-topic requests using 'answer'.\n"
-        "2. 'tool_call': call ONE allowed tool to fetch exact verified numbers/facts before answering. "
+        "2. 'tool_call': call ONE allowed tool to fetch exact verified numbers/facts or official usage instructions before answering. "
+        "When the user asks how to use DOSANA or any project feature/screen, call 'get_user_guide' so your walkthrough matches the real UI and role permissions. "
         "NEVER pass merchant_id in tool_args_json (it is automatically bound from the verified session).\n"
         "3. 'out_of_scope': polite refusal whenever the user asks about anything outside DOSANA's revenue "
         "reconciliation, cashflow, consent, or VPBank merchant payment scope (e.g. weather, food/recipes, "
@@ -292,16 +303,19 @@ def out_of_scope_suggested_questions(
     locale: Locale,
     order_id: str | None = None,
 ) -> tuple[str, ...]:
-    """Return concrete DOSANA AI feature prompts shown when declining an off-topic message."""
+    """Return 'Hướng dẫn sử dụng' / 'User guide' alongside concrete DOSANA AI chat prompts."""
+    guide_prompt = user_guide_prompt_for_locale(locale)
     if actor_role == "rm_vpbank":
         if locale == "en":
             return (
+                guide_prompt,
                 "Show aggregate cashflow summary for my assigned merchants",
                 "Show revenue overview for this merchant",
                 "Recommend VPBank channels and 01/08/2026 fee schedule",
                 "How does vpbank_sharing consent work?",
             )
         return (
+            guide_prompt,
             "Tóm tắt danh mục cửa hàng được phân công",
             "Tóm tắt tổng quan doanh thu cửa hàng này",
             "Đề xuất kênh thu và biểu phí VPBank 01/08/2026",
@@ -311,12 +325,14 @@ def out_of_scope_suggested_questions(
     if order_id:
         if locale == "en":
             return (
+                guide_prompt,
                 f"Why is order {order_id} discrepant?",
                 f"Reinvestigate order {order_id}",
                 f"Prepare an advisory draft for order {order_id}",
                 "How many anomalous transactions are there?",
             )
         return (
+            guide_prompt,
             f"Vì sao đơn {order_id} bị lệch tiền?",
             f"Kiểm tra lại đơn {order_id} bằng System 2",
             f"Điền sẵn bản nháp xử lý cho đơn {order_id}",
@@ -325,17 +341,50 @@ def out_of_scope_suggested_questions(
 
     if locale == "en":
         return (
+            guide_prompt,
             "How many anomalous transactions are there?",
             "Show revenue overview for this merchant",
             "How many new and resolved cases in November 2026?",
             "Recommend VPBank channels and 01/08/2026 fee schedule",
         )
     return (
+        guide_prompt,
         "Có bao nhiêu giao dịch bất thường?",
         "Tóm tắt tổng quan doanh thu cửa hàng này",
         "Tháng 11 có bao nhiêu hồ sơ mới và đã giải quyết?",
         "Đề xuất kênh thu và biểu phí VPBank 01/08/2026",
     )
+
+
+def ensure_fallback_suggestions(
+    candidates: Sequence[str],
+    *,
+    actor_role: ActorRole,
+    locale: Locale,
+    order_id: str | None = None,
+    max_total: int = 5,
+) -> tuple[str, ...]:
+    """Guarantee 'Hướng dẫn sử dụng' / 'User guide' appears first alongside 3-4 AI chat prompts."""
+    guide_prompt = user_guide_prompt_for_locale(locale)
+    defaults = out_of_scope_suggested_questions(
+        actor_role=actor_role,
+        locale=locale,
+        order_id=order_id,
+    )
+    merged: list[str] = [guide_prompt]
+    seen: set[str] = {guide_prompt.lower()}
+    for item in (*candidates, *defaults):
+        cleaned = (item or "").strip()
+        if not cleaned or is_user_guide_prompt(cleaned):
+            continue
+        low = cleaned.lower()
+        if low in seen:
+            continue
+        seen.add(low)
+        merged.append(cleaned)
+        if len(merged) >= max(2, max_total):
+            break
+    return tuple(merged)
 
 
 def default_system_feature_actions(

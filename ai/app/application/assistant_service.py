@@ -35,11 +35,13 @@ from app.domain.agent_tools import (
     build_out_of_scope_answer,
     default_suggested_questions,
     default_system_feature_actions,
+    ensure_fallback_suggestions,
     out_of_scope_suggested_questions,
 )
 from app.domain.faq import (
-    faq_answer_for_locale,
+    faq_answer_for_role,
     faq_suggestions_for_locale,
+    resolve_user_guide_entry,
 )
 from app.domain.guardrails import (
     detect_response_locale,
@@ -3046,7 +3048,15 @@ class AssistantService:
                     else f"Khớp FAQ cố định '{faq_hit.faq_id}', trả lời trực tiếp không gọi LLM.",
                 )
                 faq_actions: list[UiAction] = []
-                if faq_hit.screen_hint and (
+                if faq_hit.faq_id == "faq-app-usage":
+                    faq_actions.extend(
+                        default_system_feature_actions(
+                            actor_role=scoped_ctx.actor_role,
+                            merchant_id=merchant_id,
+                            locale=loc,
+                        )
+                    )
+                elif faq_hit.screen_hint and (
                     not is_rm or faq_hit.screen_hint in ("SC-5", "SC-6", "SC-7")
                 ):
                     faq_actions.append(
@@ -3058,6 +3068,7 @@ class AssistantService:
                                 else f"Mở màn hình {faq_hit.screen_hint}"
                             ),
                             params={"screen_id": faq_hit.screen_hint, "merchant_id": merchant_id},
+                            requires_confirm=(faq_hit.category == "app_guide"),
                         )
                     )
                 faq_suggestions = (
@@ -3069,7 +3080,7 @@ class AssistantService:
                     thread_id=scoped_ctx.thread_id,
                     status="answered",
                     answer=mask_output_text(
-                        f"{scope_reset_note}{faq_answer_for_locale(faq_hit, loc)}",
+                        f"{scope_reset_note}{faq_answer_for_role(faq_hit, loc, scoped_ctx.actor_role)}",
                         allowlist=(merchant_id,),
                     ),
                     facts={"faq_id": faq_hit.faq_id, "category": faq_hit.category},
@@ -3170,19 +3181,20 @@ class AssistantService:
         elif intent == "greeting":
             response = self._handle_greeting(ctx, events, prefix, t0, loc)
         else:
+            active_ord = None if ctx.actor_role == "rm_vpbank" else _resolve_target_order_id(ctx)
             response = AssistantResponse(
                 thread_id=ctx.thread_id,
                 status="needs_clarification",
                 answer=(
                     f"{prefix}Sorry, I didn't understand your request for merchant {merchant_id}. "
-                    "You can try asking one of these examples:\n"
+                    "You can click 'User guide' below for a walkthrough of DOSANA features, or try one of these AI prompts:\n"
                     '- "How many anomalous transactions are there?"\n'
                     '- "Show revenue overview for this merchant"\n'
                     '- "Recommend VPBank channels and fee schedule"'
                     if loc == "en"
                     else (
                         f"{prefix}Xin lỗi, mình chưa hiểu rõ yêu cầu của bạn cho cửa hàng {merchant_id}. "
-                        "Bạn có thể thử hỏi theo các ví dụ sau:\n"
+                        "Bạn có thể bấm 'Hướng dẫn sử dụng' bên dưới để xem hướng dẫn chi tiết các chức năng dự án, hoặc thử hỏi AI:\n"
                         '- "Có bao nhiêu giao dịch bất thường?"\n'
                         '- "Tổng quan doanh thu kỳ này ra sao?"\n'
                         '- "Đề xuất kênh thu và biểu phí VPBank"'
@@ -3203,13 +3215,29 @@ class AssistantService:
                 disclaimer=disclaimer,
                 model="deterministic-fast-path",
                 fallback_used=fallback_used,
+                suggested_questions=ensure_fallback_suggestions(
+                    (),
+                    actor_role=ctx.actor_role,
+                    locale=loc,
+                    order_id=active_ord,
+                ),
             )
 
-        suggestions = response.suggested_questions or default_suggested_questions(
-            actor_role=ctx.actor_role,
-            locale=loc,
-            order_id=None if ctx.actor_role == "rm_vpbank" else _resolve_target_order_id(ctx),
-        )
+        effective_fallback = response.fallback_used or fallback_used
+        target_ord = None if ctx.actor_role == "rm_vpbank" else _resolve_target_order_id(ctx)
+        if effective_fallback or response.status == "needs_clarification":
+            suggestions = ensure_fallback_suggestions(
+                response.suggested_questions,
+                actor_role=ctx.actor_role,
+                locale=loc,
+                order_id=target_ord,
+            )
+        else:
+            suggestions = response.suggested_questions or default_suggested_questions(
+                actor_role=ctx.actor_role,
+                locale=loc,
+                order_id=target_ord,
+            )
         merged_telemetry = replace(
             response.telemetry,
             model_turns=response.telemetry.model_turns + prior_model_turns,
@@ -3219,7 +3247,7 @@ class AssistantService:
         return replace(
             response,
             telemetry=merged_telemetry,
-            fallback_used=(response.fallback_used or fallback_used),
+            fallback_used=effective_fallback,
             suggested_questions=suggestions,
         )
 
@@ -3272,19 +3300,13 @@ class AssistantService:
             if ctx.actor_role == "rm_vpbank"
             else (ctx.page_context.order_id.upper() if ctx.page_context.order_id else None)
         )
-        default_ai_suggestions = out_of_scope_suggested_questions(
+        merged_suggestions = ensure_fallback_suggestions(
+            llm_suggestions or (),
             actor_role=ctx.actor_role,
             locale=loc,
             order_id=active_order,
+            max_total=5,
         )
-        merged_suggestions: list[str] = []
-        seen: set[str] = set()
-        for candidate in (*(llm_suggestions or ()), *default_ai_suggestions):
-            if candidate not in seen:
-                seen.add(candidate)
-                merged_suggestions.append(candidate)
-            if len(merged_suggestions) >= 4:
-                break
 
         raw_answer = build_out_of_scope_answer(
             actor_role=ctx.actor_role,
@@ -3582,6 +3604,20 @@ class AssistantService:
                                 else f"{prefix}Không thể đối khớp đầy đủ số liệu từ kết quả tra cứu của cửa hàng {merchant_id}. "
                                 "Vui lòng kiểm tra trực tiếp trên màn hình đối soát trước khi thao tác."
                             )
+                        fallback_suggestions = ensure_fallback_suggestions(
+                            suggestions,
+                            actor_role=ctx.actor_role,
+                            locale=loc,
+                            order_id=(
+                                None
+                                if ctx.actor_role == "rm_vpbank"
+                                else (
+                                    str(collected_facts["order_id"])
+                                    if collected_facts.get("order_id")
+                                    else _resolve_target_order_id(ctx)
+                                )
+                            ),
+                        )
                         return AssistantResponse(
                             thread_id=ctx.thread_id,
                             status=resolved_status,
@@ -3602,7 +3638,7 @@ class AssistantService:
                             disclaimer=disclaimer,
                             model=self._harness.effective_slow_model(),
                             fallback_used=True,
-                            suggested_questions=suggestions,
+                            suggested_questions=fallback_suggestions,
                         )
 
                     final_text = mask_output_text(f"{prefix}{raw_answer}", allowlist=allowlist)
@@ -3662,7 +3698,8 @@ class AssistantService:
                     disclaimer=disclaimer,
                     model=self._harness.effective_slow_model(),
                     fallback_used=True,
-                    suggested_questions=default_suggested_questions(
+                    suggested_questions=ensure_fallback_suggestions(
+                        (),
                         actor_role=ctx.actor_role,
                         locale=loc,
                         order_id=None if ctx.actor_role == "rm_vpbank" else _resolve_target_order_id(ctx),
@@ -3959,6 +3996,48 @@ class AssistantService:
                 ],
                 "evidence_refs": [c.doc_id for c in chunks],
                 "facts": {"rag_doc_ids": [c.doc_id for c in chunks]},
+            }
+
+        if tool_name == "get_user_guide":
+            topic = _opt_str(args.get("topic"), None) or ctx.question
+            entry = resolve_user_guide_entry(topic)
+            guide_text = faq_answer_for_role(entry, loc, ctx.actor_role)
+            is_rm_role = ctx.actor_role == "rm_vpbank"
+            guide_actions: list[UiAction] = []
+            if entry.faq_id == "faq-app-usage":
+                guide_actions.extend(
+                    default_system_feature_actions(
+                        actor_role=ctx.actor_role,
+                        merchant_id=merchant_id,
+                        locale=loc,
+                    )
+                )
+            elif entry.screen_hint and (
+                not is_rm_role or entry.screen_hint in ("SC-5", "SC-6", "SC-7")
+            ):
+                guide_actions.append(
+                    UiAction(
+                        type="navigate",
+                        label=(
+                            f"Open screen {entry.screen_hint}"
+                            if loc == "en"
+                            else f"Mở màn hình {entry.screen_hint}"
+                        ),
+                        params={"screen_id": entry.screen_hint, "merchant_id": merchant_id},
+                        requires_confirm=True,
+                    )
+                )
+            return {
+                "observation": {
+                    "guide_id": entry.faq_id,
+                    "topic": topic,
+                    "guide": guide_text,
+                    "screen_hint": entry.screen_hint,
+                },
+                "ui_actions": guide_actions,
+                "evidence_refs": [],
+                "facts": {"guide_id": entry.faq_id, "category": entry.category},
+                "handler_answer": guide_text,
             }
 
         return {"observation": {"error": f"Unknown tool: {tool_name}"}, "facts": {}}

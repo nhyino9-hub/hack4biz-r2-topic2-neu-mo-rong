@@ -326,5 +326,47 @@ describe('HttpAssistantService', () => {
     )
     assert.ok(rmRes.ui_actions.every((a) => a.requires_confirm === true))
     assert.ok((rmRes.suggested_questions?.length ?? 0) >= 4)
+    assert.equal(merchantRes.suggested_questions?.[0], 'Hướng dẫn sử dụng')
+    assert.equal(rmRes.suggested_questions?.[0], 'User guide')
+  })
+
+  it('answers user guide requests in offline mode with role-safe actions and AI follow-ups', async () => {
+    const svc = new HttpAssistantService('')
+    const viGuide = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      question: 'Hướng dẫn sử dụng',
+      page_context: {
+        screen_id: 'SC-1',
+        merchant_id: 'MCH-018',
+        as_of_date: '2026-12-02',
+      },
+    })
+    assert.equal(viGuide.status, 'answered')
+    assert.equal(viGuide.facts.faq_id, 'faq-app-usage')
+    assert.match(viGuide.answer, /SC-1/)
+    assert.match(viGuide.answer, /SC-2/)
+    assert.match(viGuide.answer, /Zalo/)
+    assert.ok(viGuide.ui_actions.length >= 4)
+    assert.ok(viGuide.ui_actions.every((a) => a.requires_confirm === true))
+    assert.ok((viGuide.suggested_questions?.length ?? 0) >= 3)
+
+    const rmGuide = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      actor_role: 'rm_vpbank',
+      locale: 'en',
+      question: 'User guide',
+      page_context: {
+        screen_id: 'SC-7',
+        merchant_id: 'MCH-011',
+        as_of_date: '2026-12-02',
+      },
+    })
+    assert.equal(rmGuide.status, 'answered')
+    assert.deepEqual(
+      rmGuide.ui_actions.map((a) => a.params.screen_id),
+      ['SC-7', 'SC-5', 'SC-6'],
+    )
   })
 })

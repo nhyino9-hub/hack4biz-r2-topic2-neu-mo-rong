@@ -1,6 +1,8 @@
 import { KNOWN_ROOT_CAUSE_CODES } from './rootCauses.ts'
 import type {
+  ActorRole,
   ApprovalStatus,
+  Locale,
   OrderPriority,
   OrderSummary,
   UiAction,
@@ -251,4 +253,97 @@ export function parseOrderFilterAction(
   }
 
   return patch
+}
+
+export const USER_GUIDE_PROMPT_VI = 'Hướng dẫn sử dụng'
+export const USER_GUIDE_PROMPT_EN = 'User guide'
+
+export function userGuidePromptForLocale(locale: Locale): string {
+  return locale === 'en' ? USER_GUIDE_PROMPT_EN : USER_GUIDE_PROMPT_VI
+}
+
+export function isUserGuideSuggestion(text: string): boolean {
+  const normalized = text.trim().toLowerCase()
+  return (
+    normalized === 'hướng dẫn sử dụng' ||
+    normalized === 'hướng dẫn sử dụng dosana' ||
+    normalized === 'hướng dẫn sử dụng dự án' ||
+    normalized === 'user guide' ||
+    normalized === 'dosana user guide'
+  )
+}
+
+export function defaultFallbackAiPrompts(
+  locale: Locale,
+  actorRole: ActorRole,
+  orderId?: string | null,
+): string[] {
+  const isEn = locale === 'en'
+  if (actorRole === 'rm_vpbank') {
+    return isEn
+      ? [
+          'Show aggregate cashflow summary for my assigned merchants',
+          'Show revenue overview for this merchant',
+          'Recommend VPBank channels and 01/08/2026 fee schedule',
+          'How does vpbank_sharing consent work?',
+        ]
+      : [
+          'Tóm tắt danh mục cửa hàng được phân công',
+          'Tóm tắt tổng quan doanh thu cửa hàng này',
+          'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
+          'Cơ chế đồng ý chia sẻ dữ liệu hoạt động ra sao?',
+        ]
+  }
+  if (orderId) {
+    return isEn
+      ? [
+          `Why is order ${orderId} discrepant?`,
+          `Reinvestigate order ${orderId}`,
+          `Prepare an advisory draft for order ${orderId}`,
+          'How many anomalous transactions are there?',
+        ]
+      : [
+          `Vì sao đơn ${orderId} bị lệch tiền?`,
+          `Kiểm tra lại đơn ${orderId} bằng System 2`,
+          `Điền sẵn bản nháp xử lý cho đơn ${orderId}`,
+          'Có bao nhiêu giao dịch bất thường?',
+        ]
+  }
+  return isEn
+    ? [
+        'How many anomalous transactions are there?',
+        'Show revenue overview for this merchant',
+        'How many new and resolved cases in November 2026?',
+        'Recommend VPBank channels and 01/08/2026 fee schedule',
+      ]
+    : [
+        'Có bao nhiêu giao dịch bất thường?',
+        'Tóm tắt tổng quan doanh thu cửa hàng này',
+        'Tháng 11 có bao nhiêu hồ sơ mới và đã giải quyết?',
+        'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
+      ]
+}
+
+export function buildFallbackSuggestions(
+  candidates: readonly string[] | undefined,
+  locale: Locale,
+  actorRole: ActorRole,
+  orderId?: string | null,
+  maxTotal: number = 5,
+): string[] {
+  const guidePrompt = userGuidePromptForLocale(locale)
+  const defaults = defaultFallbackAiPrompts(locale, actorRole, orderId)
+  const result: string[] = [guidePrompt]
+  const seen = new Set<string>([guidePrompt.toLowerCase()])
+
+  for (const item of [...(candidates ?? []), ...defaults]) {
+    const trimmed = item.trim()
+    if (!trimmed || isUserGuideSuggestion(trimmed)) continue
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(trimmed)
+    if (result.length >= Math.max(2, maxTotal)) break
+  }
+  return result
 }
