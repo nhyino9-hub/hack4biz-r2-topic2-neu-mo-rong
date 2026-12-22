@@ -123,6 +123,7 @@ export const MESSAGES = {
     'ai.historyDeleteAria': 'Xóa hội thoại {title}',
     'ai.suggestedFollowups': 'Gợi ý hỏi tiếp:',
     'ai.aiCapabilitiesLabel': 'Gợi ý chức năng AI:',
+    'ai.fallbackSuggestionsLabel': 'Gợi ý tiếp theo (Hướng dẫn & Chat AI):',
     'ai.systemFeaturesLabel': 'Chức năng hệ thống:',
     'ai.outOfScopeBadge': 'Ngoài phạm vi hỗ trợ',
     'ai.closeAria': 'Đóng bảng Hỏi AI',
@@ -169,6 +170,8 @@ export const MESSAGES = {
     'ai.quick.vpbankPrompt': 'Đề xuất kênh thu và biểu phí VPBank 01/08/2026 cho cửa hàng này',
     'ai.quick.rmPortfolio': 'Tổng hợp danh mục RM',
     'ai.quick.rmPortfolioPrompt': 'Tóm tắt chỉ số dòng tiền tổng hợp của các cửa hàng được phân công',
+    'ai.quick.userGuide': 'Hướng dẫn sử dụng',
+    'ai.quick.userGuidePrompt': 'Hướng dẫn sử dụng',
 
     // ImportData & AuditConsent additions
     'import.consentBanner': 'Cần bật đồng ý "Xử lý dữ liệu CSV" (data_processing) trước khi chọn hoặc kéo thả tệp.',
@@ -346,6 +349,7 @@ export const MESSAGES = {
     'ai.historyDeleteAria': 'Delete conversation {title}',
     'ai.suggestedFollowups': 'Suggested follow-ups:',
     'ai.aiCapabilitiesLabel': 'AI capabilities to try:',
+    'ai.fallbackSuggestionsLabel': 'Next steps (Guide & AI Chat):',
     'ai.systemFeaturesLabel': 'System features:',
     'ai.outOfScopeBadge': 'Out of scope',
     'ai.closeAria': 'Close AI Assistant panel',
@@ -392,6 +396,8 @@ export const MESSAGES = {
     'ai.quick.vpbankPrompt': 'Recommend VPBank channels and 01/08/2026 fee schedule',
     'ai.quick.rmPortfolio': 'RM portfolio summary',
     'ai.quick.rmPortfolioPrompt': 'Show aggregate cashflow summary for my assigned merchants',
+    'ai.quick.userGuide': 'User guide',
+    'ai.quick.userGuidePrompt': 'User guide',
 
     // ImportData & AuditConsent additions
     'import.consentBanner': 'CSV Data Processing consent (data_processing) is required before selecting or dropping CSV files.',

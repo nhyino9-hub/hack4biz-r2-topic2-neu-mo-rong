@@ -1533,6 +1533,120 @@ class AssistantAgentTests(unittest.TestCase):
         self.assertIsNone(rm_res.investigation_id)
         self.assertEqual(len(investigator.calls), 1)
 
+    def test_user_guide_features_and_fallback_guide_button_with_ai_suggestions(self) -> None:
+        # 1. Clicking "Hướng dẫn sử dụng" returns step-by-step project guide + safe screen links + AI prompts
+        svc_guide, slow_guide, _, _ = _make_service([])
+        res_guide = svc_guide.query(_base_ctx("Hướng dẫn sử dụng"))
+        self.assertEqual(res_guide.status, "answered")
+        self.assertEqual(res_guide.model, "faq-fast-path")
+        self.assertEqual(len(slow_guide.calls), 0)
+        self.assertIn("SC-1", res_guide.answer)
+        self.assertIn("SC-2", res_guide.answer)
+        self.assertIn("SC-4", res_guide.answer)
+        self.assertIn("SC-5", res_guide.answer)
+        self.assertIn("SC-6", res_guide.answer)
+        self.assertIn("Zalo", res_guide.answer)
+        self.assertTrue(all(a.requires_confirm for a in res_guide.ui_actions))
+        self.assertGreaterEqual(len(res_guide.suggested_questions), 3)
+
+        # 2. Specific feature usage guides match the specific entry (not shadowed by generic keyword)
+        res_csv = svc_guide.query(_base_ctx("Hướng dẫn sử dụng nạp CSV"))
+        self.assertEqual(res_csv.facts.get("faq_id"), "faq-guide-import-csv")
+        self.assertIn("data_processing", res_csv.answer)
+
+        res_reconcile = svc_guide.query(_base_ctx("Hướng dẫn sử dụng chức năng đối soát"))
+        self.assertEqual(res_reconcile.facts.get("faq_id"), "faq-guide-reconciliation")
+        self.assertIn("System 2", res_reconcile.answer)
+
+        res_zalo = svc_guide.query(_base_ctx("Hướng dẫn dùng chatbot Zalo"))
+        self.assertEqual(res_zalo.facts.get("faq_id"), "faq-guide-zalo-assistant")
+        self.assertIn("/summary", res_zalo.answer)
+
+        # 3. RM asking "Hướng dẫn sử dụng" gets RM-only guide (no SC-1/SC-2 order screens)
+        res_rm_guide = svc_guide.query(
+            _base_ctx("Hướng dẫn sử dụng", actor_role="rm_vpbank", consent_vpbank=True)
+        )
+        self.assertEqual(res_rm_guide.model, "faq-fast-path")
+        self.assertIn("SC-7", res_rm_guide.answer)
+        self.assertEqual(
+            {a.params.get("screen_id") for a in res_rm_guide.ui_actions},
+            {"SC-7", "SC-5", "SC-6"},
+        )
+
+        # 4. Live LLM Agent can invoke get_user_guide tool for freeform feature walkthroughs
+        svc_tool, _, _, _ = _make_service(
+            [
+                {
+                    "response_type": "tool_call",
+                    "answer": "",
+                    "tool_name": "get_user_guide",
+                    "tool_args_json": json.dumps({"topic": "reports_vpbank"}),
+                    "suggested_questions": [],
+                },
+                {
+                    "response_type": "answer",
+                    "answer": "Bạn mở màn hình SC-5 để xem báo cáo theo kỳ và tham khảo biểu phí VPBank 01/08/2026.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": ["Đề xuất kênh thu và biểu phí VPBank 01/08/2026"],
+                },
+            ]
+        )
+        res_tool_guide = svc_tool.query(_base_ctx("Chỉ giúp tôi các bước xem biểu phí và xuất báo cáo"))
+        self.assertEqual(res_tool_guide.status, "answered")
+        self.assertFalse(res_tool_guide.fallback_used)
+        self.assertEqual(res_tool_guide.facts.get("guide_id"), "faq-guide-reports-vpbank")
+        self.assertIn("SC-5", res_tool_guide.answer)
+
+        # 5. Out-of-scope fallback ALWAYS includes "Hướng dẫn sử dụng" AND multiple AI chat suggestions beside it
+        svc_oos, _, _, _ = _make_service(
+            [
+                {
+                    "response_type": "out_of_scope",
+                    "answer": "Xin lỗi, câu hỏi này ngoài phạm vi DOSANA.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": ["Có bao nhiêu giao dịch bất thường?"],
+                }
+            ]
+        )
+        res_oos = svc_oos.query(_base_ctx("Hôm nay ăn gì ngon?"))
+        self.assertEqual(res_oos.suggested_questions[0], "Hướng dẫn sử dụng")
+        self.assertGreaterEqual(len(res_oos.suggested_questions), 4)
+        self.assertTrue(any("bất thường" in q for q in res_oos.suggested_questions[1:]))
+
+        # 6. Clarify fallback & LLM error fallback also include "Hướng dẫn sử dụng" alongside AI chat prompts
+        svc_mock, _, _, _ = _make_service([], provider="mock")
+        res_clarify = svc_mock.query(_base_ctx("số liệu"))
+        self.assertEqual(res_clarify.status, "needs_clarification")
+        self.assertEqual(res_clarify.suggested_questions[0], "Hướng dẫn sử dụng")
+        self.assertGreaterEqual(len(res_clarify.suggested_questions), 4)
+
+        svc_err, _, _, _ = _make_service(
+            [ProviderCallError("Simulated upstream outage", reason="timeout")]
+        )
+        res_err_fb = svc_err.query(_base_ctx("Tổng quan doanh thu cửa hàng này ra sao?"))
+        self.assertTrue(res_err_fb.fallback_used)
+        self.assertEqual(res_err_fb.suggested_questions[0], "Hướng dẫn sử dụng")
+        self.assertGreaterEqual(len(res_err_fb.suggested_questions), 4)
+
+        # 7. Grounding fallback also includes "Hướng dẫn sử dụng" alongside AI chat prompts
+        svc_gfb, _, _, _ = _make_service(
+            [
+                {
+                    "response_type": "answer",
+                    "answer": "Đơn ORD-99999 bị lệch 5 triệu đồng.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": [],
+                }
+            ]
+        )
+        res_gfb = svc_gfb.query(_base_ctx("Kiểm tra tình hình lệch tiền giúp tôi"))
+        self.assertTrue(res_gfb.fallback_used)
+        self.assertEqual(res_gfb.suggested_questions[0], "Hướng dẫn sử dụng")
+        self.assertGreaterEqual(len(res_gfb.suggested_questions), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

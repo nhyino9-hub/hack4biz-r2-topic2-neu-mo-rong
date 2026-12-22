@@ -1,6 +1,9 @@
 import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { AssistantService } from '../application/ports.ts'
-import { filterSafeUiActions } from '../domain/assistantActions.ts'
+import {
+  buildFallbackSuggestions,
+  filterSafeUiActions,
+} from '../domain/assistantActions.ts'
 import type {
   AssistantQueryRequest,
   AssistantQueryResponse,
@@ -43,6 +46,133 @@ const OFFLINE_RM_DOMAIN_RE =
 
 const OFFLINE_ORDER_CUE_RE =
   /(?:đơn này|đơn hàng|giao dịch|vì sao|tại sao|giải thích|chi tiết|lệch|thiếu tiền|thu thừa|hoàn|phí|chứng từ|bản nháp|nháp|cấp duyệt|phê duyệt|this order|explain|why|detail|fee|refund|draft|approval|discrepan|status)/i
+
+const OFFLINE_USER_GUIDE_RE =
+  /(?:hướng\s*dẫn\s*(?:sử\s*dụng|cách\s*dùng|dùng|đối\s*soát|nạp|báo\s*cáo|zalo|chatbot|trợ\s*lý)|cách\s*(?:sử\s*dụng|dùng)\s*dosana|dosana\s*làm\s*được\s*gì|các\s*chức\s*năng\s*của\s*(?:dosana|dự\s*án)|user\s+guide|how\s+(?:to|do\s+i)\s+use\s+(?:dosana|order|import|reports|zalo|system\s*2)|what\s+can\s+dosana\s+do)/i
+
+function buildOfflineUserGuideResponse(
+  request: AssistantQueryRequest,
+  isEn: boolean,
+): AssistantQueryResponse {
+  const disclaimer = isEn ? ADVISORY_DISCLAIMER_EN : ADVISORY_DISCLAIMER
+  const merchantId = request.page_context.merchant_id
+  const asOfDate = request.page_context.as_of_date?.trim() || '2026-12-02'
+  const isRm = request.actor_role === 'rm_vpbank'
+
+  const answer = isRm
+    ? isEn
+      ? 'DOSANA User Guide for VPBank RM View (aggregate-only metrics — no individual order details or PII):\n1. RM Cashflow Health (SC-7): Track CS1–CS5 aggregate health across assigned merchants with dual consent.\n2. Reports & VPBank Advisory (SC-5): Review 7-criteria channel scoring and the official 01/08/2026 VPBank fee schedule (excl. VAT).\n3. Consent & Sharing (SC-6): Verify vpbank_sharing consent status (fail-closed when revoked/pending).\n4. AI Assistant: Ask for portfolio summaries, aggregate merchant metrics, or VPBank channel recommendations.'
+      : 'Hướng dẫn sử dụng DOSANA cho góc nhìn RM VPBank (chỉ xem chỉ số tổng hợp, không lộ chi tiết đơn & PII):\n1. Sức khỏe dòng tiền RM (SC-7): Xem chỉ số tổng hợp CS1–CS5 của các cửa hàng được phân công đã bật đồng ý kép.\n2. Báo cáo & Đề xuất kênh VPBank (SC-5): Xem đánh giá 7 tiêu chí và biểu phí VPBank 01/08/2026 (chưa VAT).\n3. Hồ sơ & Đồng ý chia sẻ (SC-6): Kiểm tra trạng thái đồng ý vpbank_sharing (tự khóa khi chưa bật hoặc đã thu hồi).\n4. Trợ lý AI DOSANA: Hỏi tóm tắt danh mục cửa hàng, tổng quan doanh thu tổng hợp hoặc tư vấn kênh VPBank.'
+    : isEn
+      ? 'DOSANA User Guide (Advisory-only Multi-Channel Revenue Reconciliation):\n1. Cashflow Overview (SC-1): Track GMV, match rate, in-transit funds (IN_TRANSIT), open exposure, and Daily Summary.\n2. Reconciliation & Order Detail (SC-2 / SC-3): Filter anomalies (P1 customer overpayments first), inspect 5-source evidence, run System 2 reinvestigation, or prepare advisory drafts.\n3. Action Queue & 2-Level Approval (SC-4): Manage Maker–Checker / Sole-Owner 2-Step approvals and manual closures.\n4. Reports & VPBank Advisory (SC-5): Review period reports and compare channels with the 01/08/2026 VPBank fee schedule.\n5. Import CSV & Consent (SC-6) & Audit Log (SC-8): Enable data_processing to validate CSV files, manage consents, and inspect audit history.\n6. AI Assistant & Zalo Bot: Ask cross-screen questions in chat or use Zalo commands (/help, /shops, /switch, /summary).'
+      : 'Hướng dẫn sử dụng DOSANA (Trợ lý đối soát doanh thu & dòng tiền đa kênh — chỉ tư vấn):\n1. Tổng quan dòng tiền (SC-1): Xem doanh thu (GMV), tỷ lệ khớp, tiền đang về (IN_TRANSIT), sai lệch mở và Tóm tắt chủ động.\n2. Đối soát giao dịch & Chi tiết đơn (SC-2 / SC-3): Lọc đơn lệch theo kênh/ưu tiên P1-P3, xem chứng từ 5 nguồn, bấm Kiểm tra lại (System 2) hoặc điền sẵn bản nháp xử lý.\n3. Yêu cầu xử lý & Duyệt 2 cấp (SC-4): Duyệt Maker–Checker (SME) hoặc Chủ hộ xác nhận 2 bước và đóng thủ công có lý do.\n4. Báo cáo & Kênh VPBank (SC-5): Xem/in báo cáo theo kỳ và tham khảo biểu phí VPBank 01/08/2026 (chưa VAT).\n5. Nạp dữ liệu CSV, Đồng ý (SC-6) & Nhật ký kiểm toán (SC-8): Bật quyền data_processing để nạp CSV, quản lý 3 quyền đồng ý độc lập và xem lịch sử kiểm toán.\n6. Trợ lý AI & Zalo Bot: Chat theo ngữ cảnh màn hình hoặc dùng lệnh Zalo (/help, /shops, /switch, /summary).'
+
+  const uiActions = isRm
+    ? [
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'RM Cashflow Health (SC-7)' : 'Sức khỏe dòng tiền RM (SC-7)',
+          params: { screen_id: 'SC-7', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Reports & VPBank Advisory (SC-5)' : 'Báo cáo & Kênh VPBank (SC-5)',
+          params: { screen_id: 'SC-5', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Consent & Sharing (SC-6)' : 'Hồ sơ & Đồng ý chia sẻ (SC-6)',
+          params: { screen_id: 'SC-6', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+      ]
+    : [
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Cashflow Overview (SC-1)' : 'Tổng quan dòng tiền (SC-1)',
+          params: { screen_id: 'SC-1', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Discrepancy Orders (SC-2)' : 'Đối soát giao dịch (SC-2)',
+          params: { screen_id: 'SC-2', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Action & Approval Queue (SC-4)' : 'Yêu cầu xử lý & duyệt (SC-4)',
+          params: { screen_id: 'SC-4', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Reports & VPBank Advisory (SC-5)' : 'Báo cáo & Kênh VPBank (SC-5)',
+          params: { screen_id: 'SC-5', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Consent & Privacy (SC-6)' : 'Hồ sơ & Đồng ý (SC-6)',
+          params: { screen_id: 'SC-6', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+      ]
+
+  const suggestedQuestions = isRm
+    ? isEn
+      ? [
+          'Show aggregate cashflow summary for my assigned merchants',
+          'Recommend VPBank channels and 01/08/2026 fee schedule',
+          'How does vpbank_sharing consent work?',
+        ]
+      : [
+          'Tóm tắt danh mục cửa hàng được phân công',
+          'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
+          'Cơ chế đồng ý chia sẻ dữ liệu hoạt động ra sao?',
+        ]
+    : isEn
+      ? [
+          'How many anomalous transactions are there?',
+          'Show revenue overview for this merchant',
+          'Recommend VPBank channels and 01/08/2026 fee schedule',
+        ]
+      : [
+          'Có bao nhiêu giao dịch bất thường?',
+          'Tóm tắt tổng quan doanh thu cửa hàng này',
+          'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
+        ]
+
+  return {
+    thread_id: request.thread_id,
+    status: 'answered',
+    answer,
+    facts: { merchant_id: merchantId, faq_id: 'faq-app-usage', category: 'app_guide' },
+    filters_used: { merchant_id: merchantId, route: 'offline_user_guide' },
+    evidence_refs: [],
+    ui_actions: uiActions,
+    data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
+    investigation_id: null,
+    investigation_report: null,
+    progress_events: [],
+    telemetry: {
+      model_turns: 0,
+      tool_calls: 0,
+      parallel_batches: 0,
+      compaction_count: 0,
+      agents_run: 0,
+      voting_outcome: 'not_applicable',
+      elapsed_ms: 10,
+    },
+    suggested_questions: suggestedQuestions,
+    advisory_only: true,
+    disclaimer,
+    model: 'faq-fast-path',
+    fallback_used: false,
+  }
+}
 
 function buildOfflineOutOfScopeResponse(
   request: AssistantQueryRequest,
@@ -116,47 +246,13 @@ function buildOfflineOutOfScopeResponse(
         },
       ]
 
-  const suggestedQuestions = isRm
-    ? isEn
-      ? [
-          'Show aggregate cashflow summary for my assigned merchants',
-          'Show revenue overview for this merchant',
-          'Recommend VPBank channels and 01/08/2026 fee schedule',
-          'How does vpbank_sharing consent work?',
-        ]
-      : [
-          'Tóm tắt danh mục cửa hàng được phân công',
-          'Tóm tắt tổng quan doanh thu cửa hàng này',
-          'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
-          'Cơ chế đồng ý chia sẻ dữ liệu hoạt động ra sao?',
-        ]
-    : activeOrder
-      ? isEn
-        ? [
-            `Why is order ${activeOrder} discrepant?`,
-            `Reinvestigate order ${activeOrder}`,
-            `Prepare an advisory draft for order ${activeOrder}`,
-            'How many anomalous transactions are there?',
-          ]
-        : [
-            `Vì sao đơn ${activeOrder} bị lệch tiền?`,
-            `Kiểm tra lại đơn ${activeOrder} bằng System 2`,
-            `Điền sẵn bản nháp xử lý cho đơn ${activeOrder}`,
-            'Có bao nhiêu giao dịch bất thường?',
-          ]
-      : isEn
-        ? [
-            'How many anomalous transactions are there?',
-            'Show revenue overview for this merchant',
-            'How many new and resolved cases in November 2026?',
-            'Recommend VPBank channels and 01/08/2026 fee schedule',
-          ]
-        : [
-            'Có bao nhiêu giao dịch bất thường?',
-            'Tóm tắt tổng quan doanh thu cửa hàng này',
-            'Tháng 11 có bao nhiêu hồ sơ mới và đã giải quyết?',
-            'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
-          ]
+  const suggestedQuestions = buildFallbackSuggestions(
+    undefined,
+    isEn ? 'en' : 'vi',
+    request.actor_role ?? 'merchant_owner',
+    activeOrder,
+    5,
+  )
 
   return {
     thread_id: request.thread_id,
@@ -201,6 +297,14 @@ function buildOfflineAssistantResponse(
     null
   const matchedOrder =
     explicitOrderInQuestion ?? request.page_context.order_id ?? null
+
+  if (
+    !request.explicit_reinvestigate &&
+    !explicitOrderInQuestion &&
+    OFFLINE_USER_GUIDE_RE.test(request.question)
+  ) {
+    return buildOfflineUserGuideResponse(request, isEn)
+  }
 
   if (
     !request.explicit_reinvestigate &&

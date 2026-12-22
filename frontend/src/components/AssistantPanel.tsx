@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowUpRight,
+  BookOpen,
   Check,
   CheckCircle2,
   CircleAlert,
@@ -27,7 +28,9 @@ import {
   useRevenueRepository,
 } from '@/di/context'
 import {
+  buildFallbackSuggestions,
   filterSafeUiActions,
+  isUserGuideSuggestion,
   parseOrderFilterAction,
 } from '@/domain/assistantActions'
 import { parseOrderPeriodParams } from '@/domain/orderPeriodFilter'
@@ -390,16 +393,35 @@ export function AssistantPanel({
 
   if (!open) return null
 
-  const quickPrompts: { label: string; prompt: string; reinvestigate?: boolean }[] =
+  const quickPrompts: {
+    label: string
+    prompt: string
+    reinvestigate?: boolean
+    isGuide?: boolean
+  }[] =
     actorRole === 'rm_vpbank'
       ? [
+          {
+            label: t(locale, 'ai.quick.userGuide'),
+            prompt: t(locale, 'ai.quick.userGuidePrompt'),
+            isGuide: true,
+          },
           {
             label: t(locale, 'ai.quick.rmPortfolio'),
             prompt: t(locale, 'ai.quick.rmPortfolioPrompt'),
           },
+          {
+            label: t(locale, 'ai.quick.vpbank'),
+            prompt: t(locale, 'ai.quick.vpbankPrompt'),
+          },
         ]
       : activeOrderId
         ? [
+            {
+              label: t(locale, 'ai.quick.userGuide'),
+              prompt: t(locale, 'ai.quick.userGuidePrompt'),
+              isGuide: true,
+            },
             {
               label: t(locale, 'ai.quick.explainOrder', { orderId: activeOrderId }),
               prompt: t(locale, 'ai.quick.explainOrderPrompt', { orderId: activeOrderId }),
@@ -415,6 +437,11 @@ export function AssistantPanel({
             },
           ]
         : [
+            {
+              label: t(locale, 'ai.quick.userGuide'),
+              prompt: t(locale, 'ai.quick.userGuidePrompt'),
+              isGuide: true,
+            },
             {
               label: t(locale, 'ai.quick.anomalies'),
               prompt: t(locale, 'ai.quick.anomaliesPrompt'),
@@ -432,6 +459,14 @@ export function AssistantPanel({
               prompt: t(locale, 'ai.quick.vpbankPrompt'),
             },
           ]
+
+  const errorFallbackSuggestions = buildFallbackSuggestions(
+    undefined,
+    locale,
+    actorRole,
+    actorRole === 'rm_vpbank' ? null : activeOrderId,
+    4,
+  )
 
   const sendQuestion = async (
     rawText: string,
@@ -833,8 +868,15 @@ export function AssistantPanel({
                     onClick={() =>
                       void sendQuestion(item.prompt, Boolean(item.reinvestigate))
                     }
-                    className="rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+                    className={
+                      item.isGuide
+                        ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-[11.5px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
+                        : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
+                    }
                   >
+                    {item.isGuide && (
+                      <BookOpen className="size-3 shrink-0" aria-hidden="true" />
+                    )}
                     {item.label}
                   </button>
                 ))}
@@ -855,6 +897,25 @@ export function AssistantPanel({
 
           const res = entry.response
           const isOutOfScope = res?.facts?.out_of_scope === true
+          const isFallbackResponse = Boolean(
+            res &&
+              (res.fallback_used ||
+                isOutOfScope ||
+                res.status === 'needs_clarification'),
+          )
+          const renderedSuggestions = res
+            ? isFallbackResponse
+              ? buildFallbackSuggestions(
+                  res.suggested_questions,
+                  locale,
+                  actorRole,
+                  actorRole === 'rm_vpbank' ? null : (entry.orderId ?? activeOrderId),
+                  5,
+                )
+              : Array.isArray(res.suggested_questions)
+                ? res.suggested_questions.slice(0, 5)
+                : []
+            : []
           const pill = res
             ? isOutOfScope
               ? {
@@ -1041,27 +1102,38 @@ export function AssistantPanel({
               )}
 
               {/* Suggested Follow-up Questions */}
-              {res &&
-                Array.isArray(res.suggested_questions) &&
-                res.suggested_questions.length > 0 && (
+              {res && renderedSuggestions.length > 0 && (
                   <div className="space-y-1.5 border-t border-surface-border-subtle pt-2">
                     <span className="block text-[10.5px] font-semibold text-ink-muted">
-                      {isOutOfScope
-                        ? t(locale, 'ai.aiCapabilitiesLabel')
+                      {isFallbackResponse
+                        ? t(locale, 'ai.fallbackSuggestionsLabel')
                         : t(locale, 'ai.suggestedFollowups')}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {res.suggested_questions.slice(0, 4).map((sq) => (
-                        <button
-                          key={sq}
-                          type="button"
-                          disabled={!canSend || loading}
-                          onClick={() => void sendQuestion(sq)}
-                          className="rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[11px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {sq}
-                        </button>
-                      ))}
+                      {renderedSuggestions.map((sq) => {
+                        const isGuideChip = isUserGuideSuggestion(sq)
+                        return (
+                          <button
+                            key={sq}
+                            type="button"
+                            disabled={!canSend || loading}
+                            onClick={() => void sendQuestion(sq)}
+                            className={
+                              isGuideChip
+                                ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-left text-[11px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
+                                : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[11px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
+                            }
+                          >
+                            {isGuideChip && (
+                              <BookOpen
+                                className="size-3 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{sq}</span>
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
                 )}
@@ -1083,10 +1155,40 @@ export function AssistantPanel({
         )}
 
         {error && (
-          <Alert variant="destructive">
-            <CircleAlert aria-hidden="true" />
-            <AlertDescription className="text-xs">{error}</AlertDescription>
-          </Alert>
+          <div className="space-y-2">
+            <Alert variant="destructive">
+              <CircleAlert aria-hidden="true" />
+              <AlertDescription className="text-xs">{error}</AlertDescription>
+            </Alert>
+            <div className="space-y-1.5 rounded-2xl border border-surface-border bg-card p-3">
+              <span className="block text-[10.5px] font-semibold text-ink-muted">
+                {t(locale, 'ai.fallbackSuggestionsLabel')}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {errorFallbackSuggestions.map((sq) => {
+                  const isGuideChip = isUserGuideSuggestion(sq)
+                  return (
+                    <button
+                      key={sq}
+                      type="button"
+                      disabled={!canSend || loading}
+                      onClick={() => void sendQuestion(sq)}
+                      className={
+                        isGuideChip
+                          ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-left text-[11px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
+                          : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[11px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
+                      }
+                    >
+                      {isGuideChip && (
+                        <BookOpen className="size-3 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{sq}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         )}
 
         <div ref={scrollEndRef} />

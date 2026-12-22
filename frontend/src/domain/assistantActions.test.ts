@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  buildFallbackSuggestions,
   filterSafeUiActions,
   isAnomalousOrder,
   isSafeUiAction,
+  isUserGuideSuggestion,
   navIdToScreenId,
   parseOrderFilterAction,
   screenIdToNavId,
@@ -113,5 +115,24 @@ describe('assistantActions domain rules', () => {
     assert.equal(isAnomalousOrder({ root_cause_code: 'IN_TRANSIT' }), false)
     assert.equal(isAnomalousOrder({ root_cause_code: 'DUPLICATE_CAPTURE' }), true)
     assert.equal(isAnomalousOrder({ root_cause_code: 'COD_NOT_REMITTED' }), true)
+  })
+
+  it('builds fallback suggestions with User Guide button first alongside AI chat prompts', () => {
+    const viMerchant = buildFallbackSuggestions(
+      ['Có bao nhiêu giao dịch bất thường?'],
+      'vi',
+      'merchant_owner',
+      null,
+    )
+    assert.equal(viMerchant[0], 'Hướng dẫn sử dụng')
+    assert.equal(isUserGuideSuggestion(viMerchant[0]), true)
+    assert.ok(viMerchant.length >= 4)
+    assert.ok(viMerchant.slice(1).every((item) => !isUserGuideSuggestion(item)))
+
+    const enRm = buildFallbackSuggestions(undefined, 'en', 'rm_vpbank', 'ORD-00047')
+    assert.equal(enRm[0], 'User guide')
+    assert.equal(isUserGuideSuggestion(enRm[0]), true)
+    assert.ok(enRm.length >= 4)
+    assert.ok(enRm.every((item) => !item.includes('ORD-')))
   })
 })
