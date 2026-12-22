@@ -243,12 +243,12 @@ class IntentUnderstandingTests(unittest.TestCase):
             ("vi sao don nay thieu tien", "order_explain"),
             ("don nay bi loi", "order_explain"),
             # Required clarify & collision guard cases
-            ("thời tiết hôm nay", "clarify"),
-            ("cà phê ngon không", "clarify"),
-            ("đơn giản thôi", "clarify"),
-            ("hoan hao qua", "clarify"),
+            ("thời tiết hôm nay", "out_of_scope"),
+            ("cà phê ngon không", "out_of_scope"),
+            ("đơn giản thôi", "out_of_scope"),
+            ("hoan hao qua", "out_of_scope"),
             ("phi cong", "clarify"),
-            ("an chao ngon khong", "clarify"),
+            ("an chao ngon khong", "out_of_scope"),
         )
         for question, expected_intent in cases:
             with self.subTest(question=question, expected=expected_intent):
@@ -280,14 +280,13 @@ class IntentUnderstandingTests(unittest.TestCase):
             with self.subTest(question=question, expected=expected_intent):
                 self.assertEqual(_classify_intent(_make_query(question)), expected_intent)
 
-    def test_rm_vpbank_always_routes_to_rm_portfolio(self) -> None:
+    def test_rm_vpbank_routes_to_rm_portfolio_unless_off_topic(self) -> None:
         questions = (
             "xin chào",
             "bạn làm được gì",
             "Có bnhieu giao dịch thất thường vậy",
             "tháng 11 bán được bao nhiêu",
-            "thời tiết hôm nay",
-            "cà phê ngon không",
+            "thang 11 the nao",
             "Kiểm tra lại đơn ORD-00373",
         )
         for question in questions:
@@ -297,6 +296,18 @@ class IntentUnderstandingTests(unittest.TestCase):
                         _make_query(question, actor_role="rm_vpbank", screen_id="SC-7")
                     ),
                     "rm_portfolio",
+                )
+        for question, expected in (
+            ("thời tiết hôm nay", "out_of_scope"),
+            ("cà phê ngon không", "out_of_scope"),
+            ("bieu phi vpbank", "vpbank_advisory"),
+        ):
+            with self.subTest(question=question):
+                self.assertEqual(
+                    _classify_intent(
+                        _make_query(question, actor_role="rm_vpbank", screen_id="SC-7")
+                    ),
+                    expected,
                 )
 
     def test_period_extraction_supports_normalized_and_abbreviated_months(self) -> None:
@@ -382,9 +393,9 @@ class IntentUnderstandingTests(unittest.TestCase):
 
         # Clarify (VI & EN) -> status needs_clarification, helpful message with 3 examples, no invented VND
         for clarify_q, loc in (
-            ("thời tiết hôm nay", "vi"),
-            ("cà phê ngon không", "vi"),
-            ("what is the weather today", "en"),
+            ("ai nợ tiền tôi", "vi"),
+            ("Tuần này thế nào?", "vi"),
+            ("how was last week", "en"),
         ):
             with self.subTest(clarify_q=clarify_q, locale=loc):
                 res = client.post(
@@ -512,10 +523,10 @@ class IntentUnderstandingTests(unittest.TestCase):
     def test_accent_collision_clarify_greeting_and_new_intents(self) -> None:
         cases: tuple[tuple[str, str], ...] = (
             # Accent-collision guards -> clarify
-            ("Cách tính lãi vay", "clarify"),
+            ("Cách tính lãi vay", "out_of_scope"),
             ("bạn nhập dữ liệu kiểu gì", "clarify"),
             ("đóng tiền điện", "clarify"),
-            ("tiện thể văn phòng ở đâu", "clarify"),
+            ("tiện thể văn phòng ở đâu", "out_of_scope"),
             ("thu trung bình mỗi ngày", "clarify"),
             # Greetings & bn/comma/identity phrases
             ("bn lam dc gi", "greeting"),
@@ -563,7 +574,7 @@ class IntentUnderstandingTests(unittest.TestCase):
             ("chi tiết", "order_explain"),
             ("đơn đó thì sao", "order_explain"),
             ("ok", "clarify"),
-            ("thời tiết hôm nay", "clarify"),
+            ("thời tiết hôm nay", "out_of_scope"),
         )
         for question, expected_intent in cases:
             with self.subTest(question=question, expected=expected_intent):
@@ -656,11 +667,11 @@ class IntentUnderstandingTests(unittest.TestCase):
             ),
         )
         non_order_cases: tuple[tuple[str, str], ...] = (
-            ("thời tiết hôm nay", "clarify"),
+            ("thời tiết hôm nay", "out_of_scope"),
             ("thoi tiet hom nay", "clarify"),
-            ("cà phê ngon không", "clarify"),
+            ("cà phê ngon không", "out_of_scope"),
             ("ok", "clarify"),
-            ("what do you eat?", "clarify"),
+            ("what do you eat?", "out_of_scope"),
             ("cảm ơn bạn", "greeting"),
             ("cam on ban", "greeting"),
             ("thanks", "greeting"),
@@ -1450,6 +1461,12 @@ class IntentUnderstandingTests(unittest.TestCase):
             "Sao lại thế?", "chuyện gì xảy ra", "what happened?", "bằng chứng", "cách khắc phục",
             "rủi ro thế nào", "ngày đặt hàng", "đơn đặt ngày nào", "bước tiếp theo",
             "khiếu nại thế nào", "có cần khiếu nại không",
+            "nguyên nhân là gì", "nguyên nhân do đâu", "what is the root cause", "trạng thái là gì",
+            "what is the status", "thu thừa bao nhiêu", "có thu thừa không",
+            "was the customer overpaid", "this transaction looks wrong",
+            "what about this transaction", "phi bao nhieu", "da hoan chua vay",
+            "quyết toán khi nào", "when is the settlement", "payout when", "status of my order",
+            "tiền phát cho khách chưa",
         )
         shop_wide = {
             "xem đơn lệch": "anomaly_query",
@@ -1467,8 +1484,11 @@ class IntentUnderstandingTests(unittest.TestCase):
             "what is the revenue, is it good?": "period_metrics",
             "doanh thu tháng này, nó tăng không": "period_metrics",
             "tháng trước thì sao": "period_metrics",
-            "thời tiết hôm nay": "clarify",
+            "thời tiết hôm nay": "out_of_scope",
             "ai no tien toi": "clarify",
+            "chuyển khoản nhầm rồi": "clarify",
+            "tồn kho còn bao nhiêu": "clarify",
+            "how do I use this app": "clarify",
             "tiền đã khớp được bao nhiêu": "period_metrics",
             "tháng này doanh thu bao nhiêu": "period_metrics",
             "vì sao doanh thu tháng này giảm": "period_metrics",

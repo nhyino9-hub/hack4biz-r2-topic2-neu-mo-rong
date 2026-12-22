@@ -529,7 +529,8 @@ export function AssistantPanel({
         }),
       )
 
-      if (autoNavigate) {
+      const isOutOfScope = safeResponse.facts?.out_of_scope === true
+      if (autoNavigate && !isOutOfScope) {
         const autoAction =
           safeActions.find(
             (a) =>
@@ -853,7 +854,15 @@ export function AssistantPanel({
           }
 
           const res = entry.response
-          const pill = res ? statusPillMeta(res.status, locale) : null
+          const isOutOfScope = res?.facts?.out_of_scope === true
+          const pill = res
+            ? isOutOfScope
+              ? {
+                  label: t(locale, 'ai.outOfScopeBadge'),
+                  className: 'bg-status-info-bg text-status-info-fg',
+                }
+              : statusPillMeta(res.status, locale)
+            : null
           const report = res?.investigation_report ?? null
           const draftContent =
             typeof res?.facts?.draft_content === 'string'
@@ -870,7 +879,7 @@ export function AssistantPanel({
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${pill.className}`}
                   >
-                    {res.status === 'answered' ? (
+                    {res.status === 'answered' && !isOutOfScope ? (
                       <CheckCircle2 className="size-3" aria-hidden="true" />
                     ) : (
                       <AlertTriangle className="size-3" aria-hidden="true" />
@@ -1006,21 +1015,28 @@ export function AssistantPanel({
 
               {/* Safe UI Actions */}
               {res && res.ui_actions.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {res.ui_actions.map((action, idx) => {
-                    const Icon = actionIcon(action.type)
-                    return (
-                      <button
-                        key={`${action.type}-${idx}`}
-                        type="button"
-                        onClick={() => onExecuteUiAction(action)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg"
-                      >
-                        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>{action.label}</span>
-                      </button>
-                    )
-                  })}
+                <div className="space-y-1.5 pt-1">
+                  {isOutOfScope && (
+                    <span className="block text-[10.5px] font-semibold text-ink-muted">
+                      {t(locale, 'ai.systemFeaturesLabel')}
+                    </span>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {res.ui_actions.map((action, idx) => {
+                      const Icon = actionIcon(action.type)
+                      return (
+                        <button
+                          key={`${action.type}-${idx}`}
+                          type="button"
+                          onClick={() => onExecuteUiAction(action)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg"
+                        >
+                          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span>{action.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -1030,10 +1046,12 @@ export function AssistantPanel({
                 res.suggested_questions.length > 0 && (
                   <div className="space-y-1.5 border-t border-surface-border-subtle pt-2">
                     <span className="block text-[10.5px] font-semibold text-ink-muted">
-                      {t(locale, 'ai.suggestedFollowups')}
+                      {isOutOfScope
+                        ? t(locale, 'ai.aiCapabilitiesLabel')
+                        : t(locale, 'ai.suggestedFollowups')}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {res.suggested_questions.slice(0, 3).map((sq) => (
+                      {res.suggested_questions.slice(0, 4).map((sq) => (
                         <button
                           key={sq}
                           type="button"

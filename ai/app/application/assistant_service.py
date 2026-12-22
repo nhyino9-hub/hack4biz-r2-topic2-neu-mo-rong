@@ -32,7 +32,10 @@ from app.domain.agent_tools import (
     allowed_tool_names_for_role,
     build_agent_system_prompt,
     build_agent_user_prompt,
+    build_out_of_scope_answer,
     default_suggested_questions,
+    default_system_feature_actions,
+    out_of_scope_suggested_questions,
 )
 from app.domain.faq import (
     faq_answer_for_locale,
@@ -878,6 +881,7 @@ _THANKS_FILLER_TOKENS: tuple[str, ...] = (
     "great",
 )
 _STRONG_ORDER_PHRASES: tuple[str, ...] = (
+    "this transaction",
     "đơn này",
     "đơn hàng này",
     "đơn đó",
@@ -952,6 +956,17 @@ _ANOMALY_LIST_PHRASES: tuple[str, ...] = (
 )
 # With an order open, a question on one of these topics is about that order.
 _ORDER_TOPIC_PHRASES: tuple[str, ...] = (
+    "trạng thái",
+    "nguyên nhân",
+    "thu thừa",
+    "quyết toán",
+    "phí",
+    "đã hoàn",
+    "status",
+    "root cause",
+    "overpaid",
+    "payout",
+    "settlement",
     "lệch",
     "thiếu",
     "tiền",
@@ -2127,10 +2142,241 @@ def _resolve_target_order_id(query: AssistantQueryContext) -> str | None:
     return None
 
 
-def _classify_intent(query: AssistantQueryContext) -> str:
-    if query.actor_role == "rm_vpbank":
-        return "rm_portfolio"
+_EXPLICIT_OUT_OF_SCOPE_RE = re.compile(
+    r"(?:"
+    r"thời\s*tiết|dự\s*báo\s*thời\s*tiết|trời\s*(?:mưa|nắng)|"
+    r"hôm\s*nay\s*ăn\s*gì|tối\s*nay\s*ăn\s*gì|trưa\s*nay\s*ăn\s*gì|nấu\s*ăn|công\s*thức\s*nấu|"
+    r"kể\s*chuyện\s*cười|truyện\s*cười|làm\s*thơ|viết\s*thơ|viết\s*nhạc|\bhát\s*cho|"
+    r"viết\s*code|lập\s*trình|code\s*(?:python|java|javascript|c\+\+|html|css)|"
+    r"bóng\s*đá|tỷ\s*số\s*trận|xem\s*phim|tử\s*vi|bói\s*toán|xổ\s*số|chứng\s*khoán|giá\s*vàng|bitcoin|crypto|"
+    r"chấm\s*điểm\s*tín\s*dụng|điểm\s*tín\s*dụng|duyệt\s*vay|vay\s*tiền|vay\s*vốn|hạn\s*mức\s*vay|"
+    r"weather|recipe|cook\s+|what\s+to\s+eat|tell\s+(?:me\s+)?a\s+joke|write\s+a\s+poem|"
+    r"write\s+(?:python|java|javascript|code)|football|soccer|movie\s+recommend|"
+    r"credit\s+score|credit\s+rating|loan\s+approval|approve\s+(?:my|a)\s+loan|personal\s+loan|bitcoin|stock\s+price"
+    r")",
+    re.IGNORECASE,
+)
 
+_CREDIT_OR_LOAN_OOS_RE = re.compile(
+    r"(?:chấm\s*điểm\s*tín\s*dụng|điểm\s*tín\s*dụng|duyệt\s*vay|vay\s*tiền|vay\s*vốn|hạn\s*mức\s*vay|"
+    r"credit\s+score|credit\s+rating|loan\s+approval|approve\s+(?:my|a)\s+loan|personal\s+loan)",
+    re.IGNORECASE,
+)
+
+_DOSANA_DOMAIN_SIGNALS: tuple[str, ...] = (
+    "dosana",
+    "nhập dữ liệu",
+    "thu trung bình",
+    "báo cáo",
+    "sản phẩm",
+    "lãi lỗ",
+    "ngân hàng",
+    "report",
+    "my business",
+    "my cash",
+    "đối soát",
+    "doanh thu",
+    "dòng tiền",
+    "đơn hàng",
+    "đơn lệch",
+    "đơn này",
+    "mã đơn",
+    "giao dịch",
+    "sai lệch",
+    "bất thường",
+    "ngoại lệ",
+    "hồ sơ",
+    "phê duyệt",
+    "duyệt",
+    "bản nháp",
+    "khiếu nại",
+    "hoàn tiền",
+    "bút toán",
+    "sổ sách",
+    "kế toán",
+    "chứng từ",
+    "quyết toán",
+    "tiền về",
+    "đang về",
+    "quá hạn",
+    "phí cổng",
+    "phí sàn",
+    "phí thẻ",
+    "phí thanh toán",
+    "biểu phí",
+    "kênh thu",
+    "kênh thanh toán",
+    "vpbank",
+    "merchantqr",
+    "ecompay",
+    "smartpos",
+    "softpos",
+    "shopee",
+    "tiktok",
+    "lazada",
+    "grab",
+    "sfood",
+    "cod",
+    "pos",
+    "mch-",
+    "sc-1",
+    "sc-2",
+    "sc-3",
+    "sc-4",
+    "sc-5",
+    "sc-6",
+    "sc-7",
+    "sc-8",
+    "csv",
+    "kiểm toán",
+    "audit",
+    "consent",
+    "đồng ý",
+    "chia sẻ dữ liệu",
+    "danh mục",
+    "cửa hàng",
+    "reconcil",
+    "revenue",
+    "cashflow",
+    "discrepan",
+    "anomal",
+    "mismatch",
+    "exception",
+    "payout",
+    "settlement",
+    "refund",
+    "chargeback",
+    "claim",
+    "journal",
+    "approval",
+    "merchant",
+    "portfolio",
+    "order",
+    "evidence",
+    "in_transit",
+    "in-transit",
+    "overdue",
+    "exposure",
+    "gmv",
+    "cs1",
+    "cs2",
+    "cs3",
+    "cs4",
+    "cs5",
+)
+
+_RM_PORTFOLIO_SIGNALS: tuple[str, ...] = (
+    "danh mục",
+    "cửa hàng",
+    "dòng tiền",
+    "tổng quan",
+    "doanh thu",
+    "rủi ro",
+    "sai lệch",
+    "bất thường",
+    "phân công",
+    "sc-7",
+    "mch-",
+    "cs1",
+    "cs2",
+    "cs3",
+    "cs4",
+    "cs5",
+    "portfolio",
+    "cashflow",
+    "merchant",
+    "overview",
+    "revenue",
+    "summary",
+    "assigned",
+    "discrepan",
+    "health",
+    "aggregate",
+)
+
+def _is_explicitly_out_of_scope(question: str) -> bool:
+    text = (question or "").strip()
+    if not text:
+        return True
+    if _CREDIT_OR_LOAN_OOS_RE.search(text):
+        return True
+    if _ORDER_ID_RE.search(text):
+        return False
+    return bool(_EXPLICIT_OUT_OF_SCOPE_RE.search(text))
+
+
+def _has_dosana_domain_signal(query: AssistantQueryContext) -> bool:
+    text = (query.question or "").strip()
+    if _ORDER_ID_RE.search(text):
+        return True
+    q = text.lower()
+    if any(sig in q for sig in _DOSANA_DOMAIN_SIGNALS):
+        return True
+    if any(code.lower() in q for code in _KNOWN_ROOT_CAUSE_CODES):
+        return True
+    return False
+
+
+# Genuine shop questions the assistant cannot answer yet: ask again instead of declining them.
+_CLARIFY_TOPIC_PHRASES: tuple[str, ...] = (
+    "lợi nhuận",
+    "bán chạy",
+    "mặt hàng",
+    "tồn kho",
+    "hóa đơn",
+    "thuế",
+    "chuyển khoản",
+    "quẹt thẻ",
+    "mã qr",
+    "thẻ bị",
+    "bị trừ",
+    "bị thu",
+    "trả hàng",
+    "phí ship",
+    "đơn thứ",
+    "chưa về",
+    "tình hình",
+    "vấn đề",
+    "cần làm",
+    "còn bao nhiêu",
+    "tổng cộng",
+    "đáng lo",
+    "lỗi do",
+    "hỗ trợ",
+    "liên hệ",
+    "mật khẩu",
+    "tài khoản",
+    "ứng dụng",
+    "sao kê",
+    "xuất file",
+    "xuất excel",
+    "my attention",
+    "check first",
+    "who should i contact",
+    "how am i doing",
+    "is this",
+    "fix this",
+    "use this app",
+)
+
+
+def _clarify_or_out_of_scope(
+    query: AssistantQueryContext, q_tokens: tuple[str, ...], *, as_of_date: str
+) -> str:
+    """Ask again when the question is too short to judge or touches money, orders or a period; else decline."""
+    if (
+        len(q_tokens) <= 2
+        or _has_dosana_domain_signal(query)
+        or _has_any_phrase(q_tokens, _ORDER_TOPIC_PHRASES)
+        or _has_any_phrase(q_tokens, _SHOP_TOPIC_PHRASES)
+        or _has_any_phrase(q_tokens, _CLARIFY_TOPIC_PHRASES)
+        or _names_a_time(query.question, as_of_date=as_of_date)
+    ):
+        return "clarify"
+    return "out_of_scope"
+
+
+def _classify_intent(query: AssistantQueryContext) -> str:
     q = query.question.lower()
     prepared_q = _prepare_question(query.question)
     q_tokens = _tokenize(prepared_q)
@@ -2141,6 +2387,49 @@ def _classify_intent(query: AssistantQueryContext) -> str:
     # Pure thanks always returns greeting (thanks reply), even when an order is open
     if _is_thanks_only(q_tokens):
         return "greeting"
+
+    if not query.explicit_reinvestigate and _is_explicitly_out_of_scope(query.question):
+        return "out_of_scope"
+
+    if query.actor_role == "rm_vpbank":
+        if any(
+            kw in q
+            for kw in (
+                "vpbank",
+                "biểu phí",
+                "kênh này phù hợp",
+                "chấm kênh",
+                "sc-5",
+                "ecompay",
+                "merchantqr",
+                "fee schedule",
+                "channel recommendation",
+                "channel advisory",
+            )
+        ) or _has_any_phrase(q_tokens, _VPBANK_ADVISORY_PHRASES):
+            return "vpbank_advisory"
+        if any(
+            kw in q
+            for kw in (
+                "tắt chia sẻ",
+                "đồng ý",
+                "consent",
+                "rm sẽ xem được",
+                "sc-6",
+                "disable sharing",
+                "revoke sharing",
+                "what can rm see",
+            )
+        ) or _has_any_phrase(q_tokens, _CONSENT_GUIDE_PHRASES):
+            return "consent_guide"
+        if (
+            any(sig in q for sig in _RM_PORTFOLIO_SIGNALS)
+            or _has_any_phrase(q_tokens, _RM_PORTFOLIO_SIGNALS)
+            or _has_any_phrase(q_tokens, _GREETING_PHRASES)
+            or _clarify_or_out_of_scope(query, q_tokens, as_of_date=as_of_date) == "clarify"
+        ):
+            return "rm_portfolio"
+        return "out_of_scope"
 
     # High-priority workflow/policy intents (both first-pass and accent-aware normalized)
     if (
@@ -2437,7 +2726,7 @@ def _classify_intent(query: AssistantQueryContext) -> str:
             q_tokens, _SHOP_TOPIC_PHRASES
         ):
             return "order_explain"
-        return "clarify"
+        return _clarify_or_out_of_scope(query, q_tokens, as_of_date=as_of_date)
 
     # No open order: standard shop-wide / general classification
     has_explicit_single_order = _has_any_phrase(q_tokens, _SINGLE_ORDER_PHRASES)
@@ -2453,7 +2742,7 @@ def _classify_intent(query: AssistantQueryContext) -> str:
         return "order_explain"
     if is_greeting:
         return "greeting"
-    return "clarify"
+    return _clarify_or_out_of_scope(query, q_tokens, as_of_date=as_of_date)
 
 
 def _detect_draft_type(question: str, exposure_vnd: int, changes_books: bool) -> DraftType:
@@ -2807,7 +3096,18 @@ class AssistantService:
 
         # Dispatch across structured internal tools / V1 services / V2 Harness
         response: AssistantResponse
-        if intent == "rm_portfolio":
+        if intent == "out_of_scope":
+            response = self._handle_out_of_scope(
+                ctx,
+                events=events,
+                prefix=prefix,
+                t0=t0,
+                loc=loc,
+                route="deterministic_out_of_scope",
+                model="deterministic-fast-path",
+                fallback_used=fallback_used,
+            )
+        elif intent == "rm_portfolio":
             response = self._handle_rm_portfolio(ctx, events, prefix, t0, loc)
         elif intent == "reinvestigate":
             response = self._handle_reinvestigate(ctx, events, prefix, t0, loc, deadline=deadline)
@@ -2849,6 +3149,15 @@ class AssistantService:
                     )
                 ),
                 filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
+                ui_actions=self._safe_actions(
+                    list(
+                        default_system_feature_actions(
+                            actor_role=ctx.actor_role,
+                            merchant_id=merchant_id,
+                            locale=loc,
+                        )
+                    )
+                ),
                 data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
                 progress_events=tuple(events),
                 disclaimer=disclaimer,
@@ -2880,6 +3189,7 @@ class AssistantService:
         *,
         merchant_id: str,
         actor_role: Any,
+        max_items: int = 4,
     ) -> list[str]:
         cleaned: list[str] = []
         seen: set[str] = set()
@@ -2895,9 +3205,104 @@ class AssistantService:
                 continue
             seen.add(masked)
             cleaned.append(masked)
-            if len(cleaned) >= 3:
+            if len(cleaned) >= max_items:
                 break
         return cleaned
+
+    def _handle_out_of_scope(
+        self,
+        ctx: AssistantQueryContext,
+        *,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+        route: str,
+        model: str,
+        fallback_used: bool,
+        custom_refusal: str | None = None,
+        llm_suggestions: list[str] | None = None,
+        model_turns: int = 0,
+        tool_calls: int = 0,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        active_order = (
+            None
+            if ctx.actor_role == "rm_vpbank"
+            else (ctx.page_context.order_id.upper() if ctx.page_context.order_id else None)
+        )
+        default_ai_suggestions = out_of_scope_suggested_questions(
+            actor_role=ctx.actor_role,
+            locale=loc,
+            order_id=active_order,
+        )
+        merged_suggestions: list[str] = []
+        seen: set[str] = set()
+        for candidate in (*(llm_suggestions or ()), *default_ai_suggestions):
+            if candidate not in seen:
+                seen.add(candidate)
+                merged_suggestions.append(candidate)
+            if len(merged_suggestions) >= 4:
+                break
+
+        raw_answer = build_out_of_scope_answer(
+            actor_role=ctx.actor_role,
+            locale=loc,
+            custom_refusal=custom_refusal,
+        )
+        fallback_refusal = build_out_of_scope_answer(
+            actor_role=ctx.actor_role,
+            locale=loc,
+            custom_refusal=None,
+        )
+        final_answer, guard_fb = self._finalize_answer(
+            f"{prefix}{raw_answer}",
+            locale=loc,
+            fallback_answer=f"{prefix}{fallback_refusal}",
+            allowlist=(merchant_id,),
+            fallback_used=fallback_used,
+        )
+        system_actions = self._safe_actions(
+            list(
+                default_system_feature_actions(
+                    actor_role=ctx.actor_role,
+                    merchant_id=merchant_id,
+                    locale=loc,
+                )
+            )
+        )
+        events.append(
+            ProgressEvent(
+                step="step-out-of-scope",
+                stage="out_of_scope",
+                detail=(
+                    "Declined out-of-scope request and suggested DOSANA AI & system features."
+                    if loc == "en"
+                    else "Từ chối yêu cầu ngoài luồng và gợi ý các chức năng AI cùng màn hình hệ thống DOSANA."
+                ),
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+            )
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=final_answer,
+            facts={"merchant_id": merchant_id, "out_of_scope": True},
+            filters_used={"merchant_id": merchant_id, "route": route},
+            ui_actions=system_actions,
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(
+                model_turns=model_turns,
+                tool_calls=tool_calls,
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+            ),
+            disclaimer=disclaimer,
+            model=model,
+            fallback_used=guard_fb,
+            suggested_questions=tuple(merged_suggestions),
+        )
 
     def _run_agent_loop(
         self,
@@ -2962,43 +3367,19 @@ class AssistantService:
 
                 if resp_type == "out_of_scope":
                     raw_answer = str(llm_out.get("answer") or "").strip()
-                    if not raw_answer:
-                        raw_answer = (
-                            "I can only assist with DOSANA revenue reconciliation, cashflow, and VPBank advisory topics."
-                            if loc == "en"
-                            else "Mình chỉ hỗ trợ các câu hỏi về đối soát doanh thu, dòng tiền và tư vấn kênh VPBank trên DOSANA."
-                        )
-                    suggestions = (
-                        tuple(raw_suggestions)
-                        if len(raw_suggestions) >= 2
-                        else default_suggested_questions(actor_role=ctx.actor_role, locale=loc)
-                    )
-                    masked = mask_output_text(f"{prefix}{raw_answer}", allowlist=(merchant_id,))
-                    events.append(
-                        ProgressEvent(
-                            step=f"step-agent-{turn_idx + 1}",
-                            stage="out_of_scope",
-                            detail="Agent declined out-of-scope request with suggested DOSANA questions.",
-                            elapsed_ms=int((time.monotonic() - t0) * 1000),
-                        )
-                    )
-                    return AssistantResponse(
-                        thread_id=ctx.thread_id,
-                        status="answered",
-                        answer=masked,
-                        facts={"merchant_id": merchant_id, "out_of_scope": True},
-                        filters_used={"merchant_id": merchant_id, "route": "agent_out_of_scope"},
-                        data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
-                        progress_events=tuple(events),
-                        telemetry=HarnessTelemetry(
-                            model_turns=model_turns,
-                            tool_calls=tool_calls_made,
-                            elapsed_ms=int((time.monotonic() - t0) * 1000),
-                        ),
-                        disclaimer=disclaimer,
+                    return self._handle_out_of_scope(
+                        ctx,
+                        events=events,
+                        prefix=prefix,
+                        t0=t0,
+                        loc=loc,
+                        route="agent_out_of_scope",
                         model=self._harness.effective_slow_model(),
                         fallback_used=False,
-                        suggested_questions=suggestions,
+                        custom_refusal=raw_answer or None,
+                        llm_suggestions=raw_suggestions,
+                        model_turns=model_turns,
+                        tool_calls=tool_calls_made,
                     )
 
                 if resp_type == "tool_call":

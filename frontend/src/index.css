@@ -292,3 +292,82 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* =========================================================================
+ * LANDING PAGE & DOSA SPRITE
+ * ========================================================================= */
+.dosa-sprite {
+  aspect-ratio: 166 / 104;
+  background-image: url('/brand/dosa-2d-expressions.png');
+  background-size: 800% auto;
+  background-position-y: 0;
+  background-repeat: no-repeat;
+  mix-blend-mode: multiply;
+}
+
+.landing-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 60;
+}
+
+.landing-skip-link:focus {
+  left: 1rem;
+}
+
+.landing-hero-surface {
+  background: linear-gradient(
+    180deg,
+    var(--surface-white) 0%,
+    var(--surface-tint) 58%,
+    var(--background) 100%
+  );
+}
+
+.landing-mascot-circle {
+  background: radial-gradient(
+    circle at 40% 34%,
+    var(--emerald-100) 0%,
+    var(--surface-mint) 64%,
+    var(--emerald-50) 100%
+  );
+  border: 1px solid var(--surface-border);
+}
+
+.landing-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 650ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.landing-reveal[data-visible='true'] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.landing-faq-item summary {
+  list-style: none;
+}
+
+.landing-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.landing-faq-item[open] .landing-faq-chevron {
+  transform: rotate(180deg);
+}
+
+.landing-faq-chevron {
+  transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
