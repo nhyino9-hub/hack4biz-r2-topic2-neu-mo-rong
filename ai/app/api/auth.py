@@ -6,6 +6,8 @@ import hmac
 import json
 from typing import Any
 
+from app.api.dependencies import resolve_ai_container
+
 
 class InternalApiKeyMiddleware:
     """Enforces X-Internal-API-Key on /v1/* using constant-time comparison before Pydantic validation."""
@@ -16,9 +18,9 @@ class InternalApiKeyMiddleware:
 
     def _resolve_auth_policy(self, scope: dict[str, Any]) -> tuple[bool, str]:
         fastapi_app = scope.get("app")
-        container = getattr(getattr(fastapi_app, "state", None), "container", None)
-        if container is None:
+        if fastapi_app is None or getattr(fastapi_app, "state", None) is None:
             return (bool(self._enforce_override), "")
+        container = resolve_ai_container(fastapi_app)
         cfg = container.config
         expected = cfg.internal_api_key or ""
         if self._enforce_override is not None:

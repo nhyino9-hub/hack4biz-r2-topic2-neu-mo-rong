@@ -42,12 +42,14 @@ import {
   hasRequiredAiConsent,
 } from '@/domain/auth'
 import { t, type MessageKey } from '@/domain/i18n'
+import { parseOrderPeriodParams } from '@/domain/orderPeriodFilter'
 import type {
   AuthSession,
   ConsentPurposeKey,
   Locale,
   Merchant,
   MerchantConsent,
+  OrderDateRange,
   OrderSummary,
   UiAction,
 } from '@/domain/types'
@@ -169,7 +171,7 @@ function App() {
   const [assistantOpen, setAssistantOpen] = useState<boolean>(false)
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null)
   const [orderFilterRequest, setOrderFilterRequest] = useState<
-    (OrderFilterPatch & { nonce: number }) | null
+    (OrderFilterPatch & { period?: OrderDateRange; nonce: number }) | null
   >(null)
   const [assistantActionNotice, setAssistantActionNotice] = useState<
     string | null
@@ -624,9 +626,10 @@ function App() {
 
     if (action.type === 'apply_filter') {
       const parsed = parseOrderFilterAction(action.params)
+      const period = parseOrderPeriodParams(action.params)
       setOrderOpenRequest(null)
       setActiveOrderId(null)
-      if (Object.keys(parsed).length === 0) {
+      if (Object.keys(parsed).length === 0 && !period) {
         setActiveNav('orders')
         setAssistantActionNotice(
           locale === 'en'
@@ -638,6 +641,7 @@ function App() {
       const nextNonce = ++orderFilterSeqRef.current
       setOrderFilterRequest({
         ...parsed,
+        ...(period ? { period } : {}),
         nonce: nextNonce,
       })
       setActiveNav('orders')

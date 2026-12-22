@@ -31,6 +31,7 @@ import {
   filterSafeUiActions,
   parseOrderFilterAction,
 } from '@/domain/assistantActions'
+import { parseOrderPeriodParams } from '@/domain/orderPeriodFilter'
 import {
   buildThreadTitle,
   selectMerchantHistoryTurns,
@@ -535,7 +536,8 @@ export function AssistantPanel({
               !a.requires_confirm &&
               (a.type === 'open_order' ||
                 (a.type === 'apply_filter' &&
-                  Object.keys(parseOrderFilterAction(a.params)).length > 0)),
+                  (Object.keys(parseOrderFilterAction(a.params)).length > 0 ||
+                    parseOrderPeriodParams(a.params) !== null))),
           ) ??
           safeActions.find(
             (a) => !a.requires_confirm && a.type === 'navigate',
