@@ -1,4 +1,4 @@
-import { ApiError } from '../application/errors.ts'
+import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { AssistantService } from '../application/ports.ts'
 import { filterSafeUiActions } from '../domain/assistantActions.ts'
 import type {
@@ -435,7 +435,7 @@ export class HttpAssistantService implements AssistantService {
     tokenProvider?: () => string | null,
   ) {
     this.baseUrl = baseUrl.trim()
-    this.fetchImpl = fetchImpl
+    this.fetchImpl = withNetworkErrorMessage(fetchImpl)
     this.timeoutMs = Math.max(100, timeoutMs)
     this.tokenProvider = tokenProvider
   }

@@ -1,4 +1,4 @@
-import { ApiError } from '../application/errors.ts'
+import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { AiAdvisorService } from '../application/ports.ts'
 import type {
   DraftOption,
@@ -44,7 +44,7 @@ export class HttpAiAdvisorService implements AiAdvisorService {
     tokenProvider?: () => string | null,
   ) {
     this.baseUrl = baseUrl.trim()
-    this.fetchImpl = fetchImpl
+    this.fetchImpl = withNetworkErrorMessage(fetchImpl)
     this.fallback = fallback
     this.inTransitLockReason = fallback.inTransitLockReason
     this.tokenProvider = tokenProvider

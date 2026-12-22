@@ -1,4 +1,4 @@
-import { ApiError } from '../application/errors.ts'
+import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { OperationsRepository } from '../application/ports.ts'
 import {
   DEFAULT_AS_OF_DATE,
@@ -81,7 +81,7 @@ export class HttpOpsRepository implements OperationsRepository {
     tokenProvider: () => string | null = () => null,
   ) {
     this.baseUrl = baseUrl.trim()
-    this.fetchImpl = fetchImpl
+    this.fetchImpl = withNetworkErrorMessage(fetchImpl)
     this.tokenProvider = tokenProvider
   }
 

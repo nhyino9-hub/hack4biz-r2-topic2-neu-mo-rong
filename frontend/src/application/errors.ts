@@ -3,7 +3,7 @@ export const NETWORK_ERROR_MESSAGE =
 
 const NO_PERMISSION_MESSAGE = 'Bạn không có quyền thực hiện thao tác này.'
 const CONSENT_REQUIRED_MESSAGE =
-  'Cửa hàng chưa đồng ý (hoặc đã thu hồi) quyền này. Mở mục Hồ sơ & đồng ý để cấp lại.'
+  'Cửa hàng chưa đồng ý (hoặc đã thu hồi) quyền này. Chủ cửa hàng có thể cấp lại ở mục Hồ sơ & đồng ý.'
 
 const VIETNAMESE_DIACRITIC_RE =
   /[ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư\u1EA0-\u1EF9]/
@@ -13,6 +13,9 @@ const FETCH_NETWORK_ERROR_MESSAGES = [
   'networkerror when attempting to fetch resource',
   'load failed',
   'fetch failed',
+  'network connection was lost',
+  'internet connection appears to be offline',
+  NETWORK_ERROR_MESSAGE.toLowerCase(),
 ] as const
 
 function formatApiErrorMessage(status: number, detail?: string): string {
@@ -75,4 +78,16 @@ export function isNetworkError(err: unknown): boolean {
   return FETCH_NETWORK_ERROR_MESSAGES.some((pattern) =>
     message.includes(pattern),
   )
+}
+
+/** Screens print `err.message`, so a lost connection must already carry the Vietnamese text. */
+export function withNetworkErrorMessage(fetchImpl: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    try {
+      return await fetchImpl(input, init)
+    } catch (err) {
+      if (!isNetworkError(err)) throw err
+      throw new TypeError(NETWORK_ERROR_MESSAGE, { cause: err })
+    }
+  }
 }
