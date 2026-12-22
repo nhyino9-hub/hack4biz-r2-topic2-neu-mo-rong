@@ -773,6 +773,263 @@ class V2AssistantAndHarnessTests(unittest.TestCase):
         self.assertEqual(res_anom_rev.json()["status"], "needs_clarification")
         self.assertEqual(res_anom_rev.json()["data_version"]["as_of_date"], "2026-12-06")
 
+    def test_sqlite_sandbox_proof1_contractual_net_and_proof2_effective_date_and_combined_bps(self) -> None:
+        from app.domain.models import SnapshotData
+
+        sandbox = SqliteMemorySandboxAdapter()
+
+        # Proof 1: Asymmetric capture fees + contractual_net_vnd must NOT use avg fee approximation
+        snap_asym = SnapshotData(
+            snapshot_id="snap-test-asym-dup",
+            merchant_id="MCH-011",
+            order_id="ORD-99010",
+            as_of_date="2026-12-02",
+            rule_version="b1-1",
+            tables={
+                "orders": (
+                    {
+                        "order_id": "ORD-99010",
+                        "order_time": "2026-10-10T10:00:00+07:00",
+                        "customer_payable_vnd": 300000,
+                        "contractual_net_vnd": 297000,
+                        "open_exposure_vnd": -291000,
+                    },
+                ),
+                "payments": (
+                    {
+                        "payment_id": "PAY-1",
+                        "order_id": "ORD-99010",
+                        "status": "success",
+                        "amount_vnd": 300000,
+                        "fee_vnd": 3000,
+                        "net_vnd": 297000,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                    {
+                        "payment_id": "PAY-2",
+                        "order_id": "ORD-99010",
+                        "status": "success",
+                        "amount_vnd": 300000,
+                        "fee_vnd": 9000,
+                        "net_vnd": 291000,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                ),
+                "refunds": (),
+                "contracts": (),
+                "settlement_lines": (),
+            },
+            evidence_ids=("PAY-1", "PAY-2"),
+        )
+        proofs_asym = sandbox.verify_shadow_ledger(snap_asym, "ORD-99010")
+        dup_asym = next(p for p in proofs_asym if p.metric_name == "duplicate_capture_check")
+        # expected_net=297000, actual_net=588000 => 297000 - 588000 = -291000 (not -294000)
+        self.assertEqual(dup_asym.recomputed_value_vnd, -291000)
+        self.assertEqual(dup_asym.delta_vnd, 0)
+
+        # Proof 1: Settlement refund line must not be double-subtracted with refunds table
+        snap_partial_stl = SnapshotData(
+            snapshot_id="snap-test-partial-stl",
+            merchant_id="MCH-011",
+            order_id="ORD-99011",
+            as_of_date="2026-12-02",
+            rule_version="b1-1",
+            tables={
+                "orders": (
+                    {
+                        "order_id": "ORD-99011",
+                        "order_time": "2026-10-10T10:00:00+07:00",
+                        "customer_payable_vnd": 300000,
+                        "contractual_net_vnd": 297000,
+                        "open_exposure_vnd": -197000,
+                    },
+                ),
+                "payments": (
+                    {
+                        "payment_id": "PAY-1",
+                        "order_id": "ORD-99011",
+                        "status": "success",
+                        "amount_vnd": 300000,
+                        "fee_vnd": 3000,
+                        "net_vnd": 297000,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                    {
+                        "payment_id": "PAY-2",
+                        "order_id": "ORD-99011",
+                        "status": "success",
+                        "amount_vnd": 300000,
+                        "fee_vnd": 3000,
+                        "net_vnd": 297000,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                ),
+                "refunds": (
+                    {
+                        "refund_id": "REF-P1",
+                        "order_id": "ORD-99011",
+                        "status": "succeeded",
+                        "amount_vnd": 100000,
+                    },
+                ),
+                "settlement_lines": (
+                    {"line_id": "STL-1", "line_type": "sale", "amount_vnd": 297000},
+                    {"line_id": "STL-2", "line_type": "sale", "amount_vnd": 297000},
+                    {"line_id": "STL-3", "line_type": "refund", "amount_vnd": -100000},
+                ),
+                "contracts": (),
+            },
+            evidence_ids=("PAY-1", "PAY-2", "REF-P1", "STL-1", "STL-2", "STL-3"),
+        )
+        proofs_partial = sandbox.verify_shadow_ledger(snap_partial_stl, "ORD-99011")
+        dup_partial = next(p for p in proofs_partial if p.metric_name == "duplicate_capture_check")
+        # settlement_net=494000 already includes -100000 refund => 297000 - 494000 = -197000
+        self.assertEqual(dup_partial.recomputed_value_vnd, -197000)
+        self.assertEqual(dup_partial.delta_vnd, 0)
+
+        # Proof 2: Effective date filter around MoMo 2026-10-15 rate change + combined bps + fixed fee
+        momo_contracts = (
+            {
+                "contract_id": "CTR-OLD",
+                "provider_code": "MOMO",
+                "method_code": "EWALLET",
+                "rail_code": "MOMO",
+                "effective_from": "2026-01-01",
+                "effective_to": "2026-10-14",
+                "percent_bps": "110",
+                "payment_fee_bps": "0",
+                "fixed_fee_vnd": "0",
+            },
+            {
+                "contract_id": "CTR-NEW",
+                "provider_code": "MOMO",
+                "method_code": "EWALLET",
+                "rail_code": "MOMO",
+                "effective_from": "2026-10-15",
+                "effective_to": "",
+                "percent_bps": "150",
+                "payment_fee_bps": "20",
+                "fixed_fee_vnd": "500",
+            },
+        )
+
+        # On 2026-10-14 (last day of 110 bps): 258,000 * 110 bps = 2,838; observed 30,838 => delta 28,000
+        snap_before = SnapshotData(
+            snapshot_id="snap-momo-before",
+            merchant_id="MCH-016",
+            order_id="ORD-99012",
+            as_of_date="2026-12-02",
+            rule_version="b1-1",
+            tables={
+                "orders": (
+                    {
+                        "order_id": "ORD-99012",
+                        "order_time": "2026-10-14T23:50:00+07:00",
+                        "customer_payable_vnd": 258000,
+                        "open_exposure_vnd": 28000,
+                    },
+                ),
+                "payments": (
+                    {
+                        "payment_id": "PAY-OLD",
+                        "order_id": "ORD-99012",
+                        "status": "success",
+                        "amount_vnd": 258000,
+                        "fee_vnd": 30838,
+                        "net_vnd": 227162,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                ),
+                "contracts": momo_contracts,
+                "refunds": (),
+                "settlement_lines": (),
+            },
+            evidence_ids=("PAY-OLD", "CTR-OLD"),
+        )
+        fee_before = next(
+            p
+            for p in sandbox.verify_shadow_ledger(snap_before, "ORD-99012")
+            if p.metric_name == "contract_fee_vs_observed_fee"
+        )
+        self.assertEqual(fee_before.recomputed_value_vnd, 2838)
+        self.assertEqual(fee_before.delta_vnd, 28000)
+        self.assertIn("CTR-OLD", fee_before.evidence_ids)
+        self.assertNotIn("CTR-NEW", fee_before.evidence_ids)
+
+        # On 2026-10-15 (new contract with percent_bps=150 + payment_fee_bps=20 + fixed=500):
+        # bps_fee(200000, 150) + bps_fee(200000, 20) + 500 = 3000 + 400 + 500 = 3900
+        snap_after = SnapshotData(
+            snapshot_id="snap-momo-after",
+            merchant_id="MCH-016",
+            order_id="ORD-99013",
+            as_of_date="2026-12-02",
+            rule_version="b1-1",
+            tables={
+                "orders": (
+                    {
+                        "order_id": "ORD-99013",
+                        "order_time": "2026-10-15T00:10:00+07:00",
+                        "customer_payable_vnd": 200000,
+                        "open_exposure_vnd": 1100,
+                    },
+                ),
+                "payments": (
+                    {
+                        "payment_id": "PAY-NEW",
+                        "order_id": "ORD-99013",
+                        "status": "success",
+                        "amount_vnd": 200000,
+                        "fee_vnd": 5000,
+                        "net_vnd": 195000,
+                        "provider_code": "MOMO",
+                        "method_code": "EWALLET",
+                    },
+                ),
+                "contracts": momo_contracts,
+                "refunds": (),
+                "settlement_lines": (),
+            },
+            evidence_ids=("PAY-NEW", "CTR-NEW"),
+        )
+        fee_after = next(
+            p
+            for p in sandbox.verify_shadow_ledger(snap_after, "ORD-99013")
+            if p.metric_name == "contract_fee_vs_observed_fee"
+        )
+        self.assertEqual(fee_after.recomputed_value_vnd, 3900)
+        self.assertEqual(fee_after.delta_vnd, 1100)
+        self.assertIn("CTR-NEW", fee_after.evidence_ids)
+        self.assertNotIn("CTR-OLD", fee_after.evidence_ids)
+
+        # Verify real dataset MoMo pre-15/10 order (ORD-00061) and ONEPAY CARD order (ORD-00223)
+        adapter = LocalDatasetToolAdapter()
+        snap_61 = adapter.create_snapshot("MCH-016", order_id="ORD-00061")
+        if snap_61 is not None:
+            fee_61 = next(
+                p
+                for p in sandbox.verify_shadow_ledger(snap_61, "ORD-00061")
+                if p.metric_name == "contract_fee_vs_observed_fee"
+            )
+            self.assertEqual(fee_61.recomputed_value_vnd, 2838)
+            self.assertEqual(fee_61.delta_vnd, 28000)
+            self.assertIn("CTR-0178", fee_61.evidence_ids)
+            self.assertNotIn("CTR-0179", fee_61.evidence_ids)
+
+        snap_223 = adapter.create_snapshot("MCH-028", order_id="ORD-00223")
+        if snap_223 is not None:
+            fee_223 = next(
+                p
+                for p in sandbox.verify_shadow_ledger(snap_223, "ORD-00223")
+                if p.metric_name == "contract_fee_vs_observed_fee"
+            )
+            self.assertEqual(fee_223.recomputed_value_vnd, 5034)
+            self.assertEqual(fee_223.delta_vnd, 20000)
+
 
 if __name__ == "__main__":
     unittest.main()
