@@ -279,4 +279,52 @@ describe('HttpAssistantService', () => {
     const res2 = await svc2.query(SAMPLE_REQ)
     assert.deepEqual(res2.suggested_questions, [])
   })
+
+  it('declines off-topic queries in offline mode and suggests AI + system features without auto-navigating', async () => {
+    const svc = new HttpAssistantService('')
+
+    // Merchant on SC-3 asking off-topic weather question -> out_of_scope refusal (not order detail)
+    const merchantRes = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      question: 'Hôm nay thời tiết Hà Nội thế nào?',
+      page_context: {
+        screen_id: 'SC-3',
+        merchant_id: 'MCH-018',
+        order_id: 'ORD-00223',
+        as_of_date: '2026-12-02',
+      },
+    })
+    assert.equal(merchantRes.status, 'answered')
+    assert.equal(merchantRes.facts.out_of_scope, true)
+    assert.match(merchantRes.answer, /ngoài phạm vi/i)
+    assert.ok((merchantRes.suggested_questions?.length ?? 0) >= 4)
+    assert.ok(merchantRes.ui_actions.length >= 4)
+    assert.ok(
+      merchantRes.ui_actions.every((a) => a.type === 'navigate' && a.requires_confirm === true),
+    )
+
+    // RM VPBank asking off-topic English question -> out_of_scope with RM-safe screens only
+    const rmRes = await svc.query({
+      ...SAMPLE_REQ,
+      explicit_reinvestigate: false,
+      actor_role: 'rm_vpbank',
+      locale: 'en',
+      question: 'Tell me a joke about football',
+      page_context: {
+        screen_id: 'SC-7',
+        merchant_id: 'MCH-011',
+        as_of_date: '2026-12-02',
+      },
+    })
+    assert.equal(rmRes.status, 'answered')
+    assert.equal(rmRes.facts.out_of_scope, true)
+    assert.match(rmRes.answer, /outside DOSANA/i)
+    assert.deepEqual(
+      rmRes.ui_actions.map((a) => a.params.screen_id),
+      ['SC-7', 'SC-5', 'SC-6'],
+    )
+    assert.ok(rmRes.ui_actions.every((a) => a.requires_confirm === true))
+    assert.ok((rmRes.suggested_questions?.length ?? 0) >= 4)
+  })
 })

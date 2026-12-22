@@ -1055,6 +1055,105 @@ class AssistantAgentTests(unittest.TestCase):
         res_draft = svc_draft.query(_base_ctx("Soạn nháp hoàn tiền cho đơn ORD-00047"))
         self.assertEqual(res_draft.status, "denied")
 
+    def test_out_of_scope_refusal_suggests_ai_and_system_features_across_live_mock_and_fallback(
+        self,
+    ) -> None:
+        # 1. Live LLM out_of_scope returns refusal + system feature ui_actions (requires_confirm) + AI prompts
+        svc_live, _, _, _ = _make_service(
+            [
+                {
+                    "response_type": "out_of_scope",
+                    "answer": "Xin lỗi, mình chỉ hỗ trợ đối soát doanh thu trên DOSANA.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": ["Có bao nhiêu giao dịch bất thường?"],
+                }
+            ]
+        )
+        res_live = svc_live.query(_base_ctx("Hôm nay ăn gì ngon?"))
+        self.assertEqual(res_live.status, "answered")
+        self.assertTrue(res_live.facts.get("out_of_scope"))
+        self.assertEqual(res_live.filters_used.get("route"), "agent_out_of_scope")
+        self.assertGreaterEqual(len(res_live.suggested_questions), 4)
+        self.assertGreaterEqual(len(res_live.ui_actions), 4)
+        self.assertTrue(all(a.type == "navigate" and a.requires_confirm for a in res_live.ui_actions))
+        screen_ids = {a.params.get("screen_id") for a in res_live.ui_actions}
+        self.assertTrue({"SC-1", "SC-2", "SC-4", "SC-5", "SC-6"}.issubset(screen_ids))
+
+        # 2. Deterministic mock mode refuses off-topic message even when SC-3 has an active order_id
+        svc_mock, _, tools_mock, _ = _make_service([], provider="mock")
+        ctx_sc3_oos = AssistantQueryContext(
+            thread_id="t-oos-sc3",
+            question="Hôm nay thời tiết Hà Nội thế nào?",
+            page_context=PageContext(
+                screen_id="SC-3",
+                merchant_id="MCH-018",
+                order_id="ORD-00047",
+                as_of_date="2026-12-02",
+            ),
+            actor_role="merchant_owner",
+            authorized_merchant_ids=("MCH-018",),
+            consent=ConsentContext(consent_ai_granted=True, consent_status="GRANTED"),
+            locale="vi",
+        )
+        res_sc3_oos = svc_mock.query(ctx_sc3_oos)
+        self.assertEqual(res_sc3_oos.status, "answered")
+        self.assertTrue(res_sc3_oos.facts.get("out_of_scope"))
+        self.assertEqual(res_sc3_oos.filters_used.get("route"), "deterministic_out_of_scope")
+        self.assertEqual(tools_mock.order_context_calls, 0)
+        self.assertIn("ngoài phạm vi", res_sc3_oos.answer.lower())
+        self.assertGreaterEqual(len(res_sc3_oos.suggested_questions), 4)
+        self.assertTrue(any("ORD-00047" in q for q in res_sc3_oos.suggested_questions))
+        self.assertTrue(all(a.requires_confirm for a in res_sc3_oos.ui_actions))
+
+        # 3. Valid contextual follow-up on SC-3 still routes to order_explain (no false positive refusal)
+        ctx_sc3_followup = AssistantQueryContext(
+            thread_id="t-sc3-ok",
+            question="Vì sao lệch vậy?",
+            page_context=PageContext(
+                screen_id="SC-3",
+                merchant_id="MCH-018",
+                order_id="ORD-00047",
+                as_of_date="2026-12-02",
+            ),
+            actor_role="merchant_owner",
+            authorized_merchant_ids=("MCH-018",),
+            consent=ConsentContext(consent_ai_granted=True, consent_status="GRANTED"),
+            locale="vi",
+        )
+        res_sc3_ok = svc_mock.query(ctx_sc3_followup)
+        self.assertFalse(res_sc3_ok.facts.get("out_of_scope", False))
+        self.assertEqual(res_sc3_ok.facts.get("order_id"), "ORD-00047")
+
+        # 4. RM VPBank off-topic query in mock mode declines and suggests ONLY RM-safe screens (SC-7, SC-5, SC-6)
+        res_rm_oos = svc_mock.query(
+            _base_ctx(
+                "Tell me a joke about football",
+                actor_role="rm_vpbank",
+                consent_vpbank=True,
+                locale="en",
+            )
+        )
+        self.assertEqual(res_rm_oos.status, "answered")
+        self.assertTrue(res_rm_oos.facts.get("out_of_scope"))
+        rm_screens = {a.params.get("screen_id") for a in res_rm_oos.ui_actions}
+        self.assertEqual(rm_screens, {"SC-7", "SC-5", "SC-6"})
+        self.assertTrue(all(a.requires_confirm for a in res_rm_oos.ui_actions))
+        self.assertGreaterEqual(len(res_rm_oos.suggested_questions), 4)
+        self.assertTrue(all("ORD-" not in q for q in res_rm_oos.suggested_questions))
+
+        # 5. Live LLM error on an off-topic message falls back cleanly to deterministic out_of_scope
+        svc_err, _, _, _ = _make_service(
+            [ProviderCallError("Simulated provider outage", reason="network_error")]
+        )
+        res_fb_oos = svc_err.query(_base_ctx("Viết code Python tính giai thừa giúp tôi"))
+        self.assertEqual(res_fb_oos.status, "answered")
+        self.assertTrue(res_fb_oos.fallback_used)
+        self.assertTrue(res_fb_oos.facts.get("out_of_scope"))
+        self.assertEqual(res_fb_oos.filters_used.get("route"), "deterministic_out_of_scope")
+        self.assertGreaterEqual(len(res_fb_oos.ui_actions), 4)
+        self.assertGreaterEqual(len(res_fb_oos.suggested_questions), 4)
+
 
 if __name__ == "__main__":
     unittest.main()
