@@ -374,7 +374,7 @@ Thứ tự ưu tiên nạp cấu hình: **Biến môi trường hệ thống / R
 | `AI_INTERNAL_KEY` | Khóa bí mật nội bộ Backend ↔ AI (`X-Internal-API-Key`) | **Bắt buộc đặt ở cả `ai/` và `backend/`** (để trống = fail-closed `401`). |
 | `GEMINI_API_KEY` | Khóa Google AI Studio (fallback sang `AI_API_KEY`) | Gửi qua header `x-goog-api-key`. |
 | `OPENROUTER_API_KEY` | Khóa OpenRouter (fallback sang `AI_API_KEY`) | Gửi qua header `Authorization: Bearer ...`. |
-| `AI_FAST_MODEL` | Mô hình cho **System 1 (Nhanh)** | Gemini: `gemini-2.5-flash-lite` · OpenRouter: `google/gemini-2.5-flash-lite` |
+| `AI_FAST_MODEL` | Mô hình cho **System 1 (Nhanh)** | Gemini: `gemini-3.5-flash-lite` · OpenRouter: `google/gemini-2.5-flash-lite` |
 | `AI_SLOW_MODEL` | Mô hình cho **System 2 (Sâu)** *(fallback `AI_MODEL`)* | Gemini: `gemini-3.5-flash-lite` *(lưu ý: Google đã ngừng `gemini-2.5-flash` trên AI Studio từ 01/12/2026)* · OpenRouter: `google/gemini-2.5-flash` *(tự thêm tiền tố `google/` nếu thiếu `/`)* |
 | `AI_TIMEOUT_SECONDS` | Trần tổng thời gian xử lý nội bộ | Kẹp cứng `[1..25]`, mặc định `25`. |
 | `AI_TEMPERATURE` / `AI_MAX_TOKENS` | Tham số sinh văn bản | Mặc định `0.1` và `1200`. |

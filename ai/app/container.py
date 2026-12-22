@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import httpx
@@ -38,6 +39,8 @@ from app.infrastructure.openrouter_adapter import (
 )
 from app.infrastructure.python_harness_runtime import PythonAgentHarnessRuntime
 from app.infrastructure.sqlite_sandbox import SqliteMemorySandboxAdapter
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -194,6 +197,16 @@ class AiContainer:
             effective_cfg = self.config
             if self.config.provider != "mock" and not self.config.resolve_api_key():
                 # Safe fallback to mock mode when API key is missing
+                env_var = (
+                    "OPENROUTER_API_KEY"
+                    if self.config.provider == "openrouter"
+                    else "GEMINI_API_KEY"
+                )
+                logger.warning(
+                    "AI_PROVIDER=%s is set but %s is missing; falling back to mock mode.",
+                    self.config.provider,
+                    env_var,
+                )
                 effective_cfg = AiConfig(
                     provider="mock",
                     model=self.config.model,

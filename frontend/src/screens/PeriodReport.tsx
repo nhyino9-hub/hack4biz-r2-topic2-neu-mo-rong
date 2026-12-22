@@ -226,9 +226,7 @@ export function PeriodReport({
     (sum, ch) => sum + ch.open_exposure_vnd,
     0,
   )
-  const matchedVnd = Math.round(
-    channels.reduce((sum, ch) => sum + ch.gross_vnd * ch.match_rate, 0),
-  )
+  const matchedVnd = channels.reduce((sum, ch) => sum + ch.matched_vnd, 0)
   const matchedRate = totalRevenueVnd > 0 ? matchedVnd / totalRevenueVnd : 0
 
   const inTransitOrders = orders.filter(

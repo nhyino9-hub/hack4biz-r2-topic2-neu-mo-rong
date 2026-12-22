@@ -134,11 +134,17 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
             client = TestClient(app)
 
             with patch.dict(os.environ, {"B1_OUTPUT_DB": str(missing_db)}):
-                self.assertEqual(client.get("/api/merchants").status_code, 503)
+                login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+                self.assertEqual(login.status_code, 200)
+                headers = {"X-Session-Token": login.json()["session_token"]}
+                self.assertEqual(client.get("/api/merchants", headers=headers).status_code, 503)
                 self.assertFalse(missing_db.exists())
 
             with patch.dict(os.environ, {"B1_OUTPUT_DB": str(empty_db)}):
-                self.assertEqual(client.get("/api/merchants").status_code, 503)
+                login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+                self.assertEqual(login.status_code, 200)
+                headers = {"X-Session-Token": login.json()["session_token"]}
+                self.assertEqual(client.get("/api/merchants", headers=headers).status_code, 503)
 
     def test_multi_run_dedup_chronological_ageing_nullable_kpis_and_populated_audit_consent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -198,9 +204,12 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"B1_OUTPUT_DB": str(db)}):
                 client = TestClient(create_app())
+                login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+                self.assertEqual(login.status_code, 200)
+                headers = {"X-Session-Token": login.json()["session_token"]}
 
                 # Dashboard: no duplicates across 2 dates, chronological ageing, null avg_settlement_days, no adjustment in non_revenue_credits
-                dash = client.get("/api/merchants/MCH-A/dashboard").json()
+                dash = client.get("/api/merchants/MCH-A/dashboard", headers=headers).json()
                 self.assertEqual([c["channel_code"] for c in dash["channels"]], ["POS", "WEB"])
                 self.assertEqual(
                     [b["bucket"] for b in dash["ageing"]],
@@ -211,33 +220,107 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
                     self.assertIsNone(ch["avg_settlement_days"])
 
                 # Orders: no duplicates across 2 dates, preserved APPROVED on ORD-1
-                orders = client.get("/api/merchants/MCH-A/orders").json()
+                orders = client.get("/api/merchants/MCH-A/orders", headers=headers).json()
                 self.assertEqual([o["order_id"] for o in orders], ["ORD-1", "ORD-2"])
                 self.assertEqual(orders[0]["approval_status"], "APPROVED")
 
                 # Order detail: unconfirmed settlement line included in evidence; ORD-2 contractual_net_vnd is null
-                d1 = client.get("/api/orders/ORD-1").json()
+                d1 = client.get("/api/orders/ORD-1", headers=headers).json()
                 self.assertTrue(any(ev["record_id"] == "LN-1" for ev in d1["evidence"]))
-                d2 = client.get("/api/orders/ORD-2").json()
+                d2 = client.get("/api/orders/ORD-2", headers=headers).json()
                 self.assertIsNone(d2["contractual_net_vnd"])
 
                 # Populated audit logs and latest consent (ORDER BY at DESC)
-                logs = client.get("/api/merchants/MCH-A/audit-logs").json()
+                logs = client.get("/api/merchants/MCH-A/audit-logs", headers=headers).json()
                 self.assertEqual(len(logs), 1)
                 self.assertEqual(logs[0]["source_record_ids"], ["PAY-1"])
-                consent = client.get("/api/merchants/MCH-A/consent").json()
+                consent = client.get("/api/merchants/MCH-A/consent", headers=headers).json()
                 self.assertEqual(consent["status"], "REVOKED")
                 self.assertEqual(consent["representative_name"], "New Rep")
 
-                # All 5 unknown-ID 404 endpoints
-                for path in (
+                # Unknown order stays 404; unknown merchant IDs are unauthorized for the
+                # signed-in session so RBAC rejects them with 403 before querying the DB.
+                self.assertEqual(
+                    client.get("/api/orders/ORD-MISSING", headers=headers).status_code,
+                    404,
                     "/api/orders/ORD-MISSING",
+                )
+                for path in (
                     "/api/merchants/MCH-MISSING/dashboard",
                     "/api/merchants/MCH-MISSING/orders",
                     "/api/merchants/MCH-MISSING/audit-logs",
                     "/api/merchants/MCH-MISSING/consent",
                 ):
-                    self.assertEqual(client.get(path).status_code, 404, path)
+                    self.assertEqual(client.get(path, headers=headers).status_code, 403, path)
+
+    def test_dashboard_matched_vnd_sums_only_none_orders_latest_rule_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "out.sqlite"
+            ds = _build_synthetic_dataset()
+            cfg = Config(Path(tmp), db, date(2026, 12, 2), TZ)
+            run_pipeline(cfg, dataset=ds, persist=True)
+
+            # Set WEB to 2 orders with different amounts:
+            # ORD-1 unmatched (900_000), ORD-2 matched NONE (100_000).
+            # match_rate * gross_vnd = 0.5 * 1_000_000 = 500_000, whereas true matched_vnd = 100_000.
+            # Also insert an older rule_version row on the same date to ensure only latest rule_version is summed.
+            con = sqlite3.connect(db)
+            try:
+                con.execute(
+                    "UPDATE reconciliation_results "
+                    "SET channel_code = 'WEB', customer_payable_vnd = 900000, root_cause_code = 'SETTLEMENT_LATE' "
+                    "WHERE order_id = 'ORD-1' AND as_of_date = '2026-12-02'"
+                )
+                con.execute(
+                    "UPDATE reconciliation_results "
+                    "SET channel_code = 'WEB', customer_payable_vnd = 100000, root_cause_code = 'NONE' "
+                    "WHERE order_id = 'ORD-2' AND as_of_date = '2026-12-02'"
+                )
+                con.execute(
+                    "UPDATE merchant_channel_kpis "
+                    "SET orders = 2, matched_orders = 1, match_rate = 0.5, gross_vnd = 1000000 "
+                    "WHERE merchant_id = 'MCH-A' AND channel_code = 'WEB' AND as_of_date = '2026-12-02'"
+                )
+                con.execute(
+                    "INSERT INTO reconciliation_results ("
+                    "order_id, merchant_id, channel_code, provider_code, method_code, rail_code, "
+                    "contract_id, order_time, gmv_vnd, seller_basis_vnd, customer_payable_vnd, "
+                    "processing_fee_vnd, commission_vnd, withholding_vnd, shipping_merchant_vnd, "
+                    "contractual_net_vnd, estimated_net_vnd, rail_assumption, expected_payout_date, "
+                    "actual_net_vnd, open_exposure_vnd, root_cause_code, is_exception, priority, "
+                    "owner_team, approval_level, approval_status, changes_books, evidence_json, "
+                    "contributing_signals_json, rule_version, contract_version, as_of_date, computed_at"
+                    ") "
+                    "SELECT "
+                    "order_id, merchant_id, channel_code, provider_code, method_code, rail_code, "
+                    "contract_id, order_time, gmv_vnd, seller_basis_vnd, 777777, "
+                    "processing_fee_vnd, commission_vnd, withholding_vnd, shipping_merchant_vnd, "
+                    "contractual_net_vnd, estimated_net_vnd, rail_assumption, expected_payout_date, "
+                    "actual_net_vnd, open_exposure_vnd, 'NONE', is_exception, priority, "
+                    "owner_team, approval_level, approval_status, changes_books, evidence_json, "
+                    "contributing_signals_json, 'b0-0', contract_version, as_of_date, computed_at "
+                    "FROM reconciliation_results "
+                    "WHERE order_id = 'ORD-2' AND as_of_date = '2026-12-02'"
+                )
+                con.commit()
+            finally:
+                con.close()
+
+            with patch.dict(os.environ, {"B1_OUTPUT_DB": str(db)}):
+                client = TestClient(create_app())
+                login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+                self.assertEqual(login.status_code, 200)
+                headers = {"X-Session-Token": login.json()["session_token"]}
+                res = client.get("/api/merchants/MCH-A/dashboard", headers=headers)
+                self.assertEqual(res.status_code, 200)
+                dash = res.json()
+                by_channel = {ch["channel_code"]: ch for ch in dash["channels"]}
+                self.assertEqual(by_channel["WEB"]["matched_vnd"], 100000)
+                self.assertNotEqual(
+                    by_channel["WEB"]["matched_vnd"],
+                    int(by_channel["WEB"]["gross_vnd"] * by_channel["WEB"]["match_rate"]),
+                )
+                self.assertEqual(by_channel["POS"]["matched_vnd"], 0)
 
     def test_config_empty_env_vars_and_cors_origins(self) -> None:
         with patch.dict(

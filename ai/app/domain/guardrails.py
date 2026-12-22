@@ -53,6 +53,10 @@ _VI_DIACRITICS_RE = re.compile(
     r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
     re.IGNORECASE,
 )
+_EN_CLEAR_WORD_RE = re.compile(
+    r"\b(?:why|what|how|when|which|where|is|are|from|orders|revenue)\b",
+    re.IGNORECASE,
+)
 _EN_SIGNAL_RE = re.compile(
     r"\b(?:why|what|how|when|which|where|show|list|filter|explain|check|recheck|reinvestigate|"
     r"orders?|anomal(?:y|ies)|discrepanc(?:y|ies)|exception(?:s)?|mismatch(?:es)?|high[- ]risk|"
@@ -383,6 +387,19 @@ def detect_response_locale(question: str, requested_locale: Locale = "vi") -> Lo
     text = question.strip()
     if text:
         if _VI_DIACRITICS_RE.search(text):
+            return "vi"
+        if _EN_CLEAR_WORD_RE.search(text):
+            return "en"
+        if requested_locale != "en" and re.search(
+            r"\b(?:khong|duoc|nhieu|bnhieu|giao|dich|lech|thuong|thang|tien|nhap|"
+            r"duyet|kenh|bieu|chua|giu|kiem|chao|giup|thieu|hoan|doanh|nguoi|"
+            r"soan|dien|khach|chuyen|khoan|khieu|nhung|cua|toi|nao|"
+            r"bao\s+nhieu|don\s+(?:lech|hang|nay|nao|loi)|bi\s+(?:lech|loi)|"
+            r"phi\s+vpbank|qua\s+han|tong\s+quan|vi\s+sao|tai\s+sao|ho\s+so|"
+            r"but\s+toan|dang\s+ve)\b",
+            text,
+            re.IGNORECASE,
+        ):
             return "vi"
         if _EN_SIGNAL_RE.search(text):
             return "en"

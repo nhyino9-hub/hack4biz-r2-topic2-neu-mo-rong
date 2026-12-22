@@ -1030,6 +1030,255 @@ class V2AssistantAndHarnessTests(unittest.TestCase):
             self.assertEqual(fee_223.recomputed_value_vnd, 5034)
             self.assertEqual(fee_223.delta_vnd, 20000)
 
+    def test_evidence_links_fallback_when_evidence_json_has_plain_ids_and_missing_table(self) -> None:
+        import sqlite3
+        import tempfile
+
+        def _create_base_table(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """
+                CREATE TABLE reconciliation_results (
+                    order_id TEXT NOT NULL,
+                    merchant_id TEXT NOT NULL,
+                    channel_code TEXT NOT NULL,
+                    method_code TEXT NOT NULL,
+                    order_time TEXT NOT NULL,
+                    gmv_vnd INTEGER NOT NULL,
+                    seller_basis_vnd INTEGER NOT NULL,
+                    customer_payable_vnd INTEGER NOT NULL,
+                    processing_fee_vnd INTEGER,
+                    commission_vnd INTEGER,
+                    withholding_vnd INTEGER,
+                    shipping_merchant_vnd INTEGER NOT NULL,
+                    contractual_net_vnd INTEGER,
+                    estimated_net_vnd INTEGER,
+                    rail_assumption INTEGER NOT NULL,
+                    expected_payout_date TEXT,
+                    open_exposure_vnd INTEGER NOT NULL,
+                    root_cause_code TEXT NOT NULL,
+                    is_exception INTEGER NOT NULL,
+                    priority TEXT NOT NULL,
+                    owner_team TEXT NOT NULL,
+                    approval_level INTEGER NOT NULL,
+                    approval_status TEXT NOT NULL,
+                    changes_books INTEGER NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    contributing_signals_json TEXT NOT NULL,
+                    rule_version TEXT NOT NULL,
+                    as_of_date TEXT NOT NULL,
+                    computed_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO reconciliation_results VALUES (
+                    'ORD-00047', 'MCH-018', 'WEB', 'COD', '2026-11-18T10:00:00+07:00',
+                    450000, 450000, 450000, 0, 0, 0, 31540, 418460, NULL, 0,
+                    '2026-11-25', 418460, 'COD_NOT_REMITTED', 1, 'P2', 'ops', 1,
+                    'PROPOSED', 0, '["PAY-00047", "COD-00047"]', '[]',
+                    'b1-1', '2026-12-02', '2026-12-02T23:59:59+07:00'
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO reconciliation_results VALUES (
+                    'ORD-00048', 'MCH-018', 'WEB', 'QR', '2026-11-19T10:00:00+07:00',
+                    300000, 300000, 300000, 900, 0, 0, 0, 299100, NULL, 0,
+                    '2026-11-20', 0, 'NONE', 0, 'NONE', 'ops', 0,
+                    'NONE', 0, '[]', '[]',
+                    'b1-1', '2026-12-02', '2026-12-02T23:59:59+07:00'
+                )
+                """
+            )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # 1. DB with evidence_links table -> builds EvidenceItem scoped to (order_id, merchant_id, as_of_date)
+            db_with_links = Path(tmpdir) / "with_links.sqlite"
+            conn = sqlite3.connect(db_with_links)
+            try:
+                _create_base_table(conn)
+                conn.execute(
+                    """
+                    CREATE TABLE evidence_links (
+                        order_id TEXT NOT NULL,
+                        merchant_id TEXT NOT NULL,
+                        source_table TEXT NOT NULL,
+                        source_record_id TEXT NOT NULL,
+                        evidence_type TEXT NOT NULL,
+                        amount_vnd INTEGER,
+                        match_method TEXT NOT NULL,
+                        as_of_date TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.executemany(
+                    "INSERT INTO evidence_links VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        ("ORD-00047", "MCH-018", "cod_shipments", "COD-00047", "cod_collected", 450000, "order_id", "2026-12-02"),
+                        ("ORD-00047", "MCH-018", "payments", "PAY-00047", "payment_capture", 450000, "order_id", "2026-12-02"),
+                        # Different merchant & different as_of_date must be ignored
+                        ("ORD-00047", "MCH-999", "payments", "PAY-OTHER-MCH", "payment_capture", 450000, "order_id", "2026-12-02"),
+                        ("ORD-00047", "MCH-018", "payments", "PAY-OLD-DATE", "payment_capture", 450000, "order_id", "2026-11-01"),
+                    ],
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            adapter = LocalDatasetToolAdapter(db_path=db_with_links, data_root=Path(tmpdir))
+            order_ctx = adapter.get_order_context("MCH-018", "ORD-00047")
+            self.assertIsNotNone(order_ctx)
+            assert order_ctx is not None
+            ev_ids = [ev.record_id for ev in order_ctx.evidence]
+            self.assertEqual(ev_ids, ["COD-00047", "PAY-00047"])
+            sources = {ev.record_id: ev.source for ev in order_ctx.evidence}
+            self.assertEqual(sources["COD-00047"], "COD")
+            self.assertEqual(sources["PAY-00047"], "Payment")
+            self.assertEqual(order_ctx.evidence[0].amount_vnd, 450000)
+
+            # End-to-end claim draft & explain include real evidence (never "chưa có chứng từ đính kèm")
+            cfg = AiConfig.from_env(env_file=None, environ={"AI_PROVIDER": "mock"})
+            client = TestClient(create_app(container=build_ai_container(config=cfg, tool_gateway=adapter)))
+            draft_res = client.post(
+                "/v1/assistant/query",
+                json={
+                    "thread_id": "thread-ev-draft",
+                    "question": "Soạn nháp khiếu nại cho đơn ORD-00047",
+                    "consent_ai_granted": True,
+                    "page_context": {"screen_id": "SC-3", "merchant_id": "MCH-018", "order_id": "ORD-00047"},
+                },
+            )
+            self.assertEqual(draft_res.status_code, 200)
+            d_body = draft_res.json()
+            self.assertEqual(d_body["status"], "answered")
+            self.assertIn("COD-00047", d_body["evidence_refs"])
+            self.assertIn("PAY-00047", d_body["evidence_refs"])
+            draft_content = d_body["facts"]["draft_content"]
+            self.assertIn("COD-00047", draft_content)
+            self.assertNotIn("chưa có chứng từ đính kèm", draft_content)
+
+            # Verify get_anomaly_summary exposes exact matched_vnd & matched_orders
+            summary = adapter.get_anomaly_summary("MCH-018")
+            self.assertIsNotNone(summary)
+            assert summary is not None
+            self.assertEqual(summary["matched_orders"], 1)
+            self.assertEqual(summary["matched_vnd"], 300000)
+
+            # 2. DB without evidence_links table -> keeps graceful empty evidence behavior
+            db_no_links = Path(tmpdir) / "no_links.sqlite"
+            conn2 = sqlite3.connect(db_no_links)
+            try:
+                _create_base_table(conn2)
+                conn2.commit()
+            finally:
+                conn2.close()
+
+            adapter_no_links = LocalDatasetToolAdapter(db_path=db_no_links, data_root=Path(tmpdir))
+            order_no_links = adapter_no_links.get_order_context("MCH-018", "ORD-00047")
+            self.assertIsNotNone(order_no_links)
+            assert order_no_links is not None
+            self.assertEqual(order_no_links.evidence, ())
+
+            # 3. Duplicate record_id across OMS (sales_orders) & GL (gl_journal):
+            #    keep both EvidenceItems, but dedupe where IDs are listed (evidence_refs, explanation text, draft text).
+            db_dup_id = Path(tmpdir) / "dup_evidence_id.sqlite"
+            conn3 = sqlite3.connect(db_dup_id)
+            try:
+                _create_base_table(conn3)
+                conn3.execute(
+                    """
+                    CREATE TABLE evidence_links (
+                        order_id TEXT NOT NULL,
+                        merchant_id TEXT NOT NULL,
+                        source_table TEXT NOT NULL,
+                        source_record_id TEXT NOT NULL,
+                        evidence_type TEXT NOT NULL,
+                        amount_vnd INTEGER,
+                        match_method TEXT NOT NULL,
+                        as_of_date TEXT NOT NULL
+                    )
+                    """
+                )
+                conn3.executemany(
+                    "INSERT INTO evidence_links VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        ("ORD-00047", "MCH-018", "sales_orders", "ORD-00047", "order_record", 450000, "order_id", "2026-12-02"),
+                        ("ORD-00047", "MCH-018", "gl_journal", "ORD-00047", "gl_entry", 450000, "order_id", "2026-12-02"),
+                        ("ORD-00047", "MCH-018", "cod_shipments", "COD-00047", "cod_collected", 450000, "order_id", "2026-12-02"),
+                        ("ORD-00047", "MCH-018", "payments", "PAY-00047", "payment_capture", 450000, "order_id", "2026-12-02"),
+                    ],
+                )
+                conn3.commit()
+            finally:
+                conn3.close()
+
+            dup_adapter = LocalDatasetToolAdapter(db_path=db_dup_id, data_root=Path(tmpdir))
+            dup_order = dup_adapter.get_order_context("MCH-018", "ORD-00047")
+            self.assertIsNotNone(dup_order)
+            assert dup_order is not None
+            # Both OMS and GL EvidenceItems are preserved
+            oms_gl_sources = [ev.source for ev in dup_order.evidence if ev.record_id == "ORD-00047"]
+            self.assertEqual(sorted(oms_gl_sources), ["GL", "OMS"])
+
+            dup_client = TestClient(
+                create_app(container=build_ai_container(config=cfg, tool_gateway=dup_adapter))
+            )
+
+            # Explanation: evidence_refs & explanation text list ORD-00047 once per evidence list
+            exp_res = dup_client.post(
+                "/v1/assistant/query",
+                json={
+                    "thread_id": "thread-ev-dedupe-explain",
+                    "question": "Giải thích đơn ORD-00047 giúp mình",
+                    "consent_ai_granted": True,
+                    "page_context": {"screen_id": "SC-3", "merchant_id": "MCH-018", "order_id": "ORD-00047"},
+                },
+            )
+            self.assertEqual(exp_res.status_code, 200)
+            exp_body = exp_res.json()
+            self.assertEqual(exp_body["evidence_refs"].count("ORD-00047"), 1)
+            self.assertEqual(len(exp_body["evidence_refs"]), len(set(exp_body["evidence_refs"])))
+            self.assertIn("chứng từ liên quan: COD-00047, ORD-00047, PAY-00047.", exp_body["answer"])
+            self.assertIn("kiểm tra lại chứng từ (COD-00047, ORD-00047, PAY-00047)", exp_body["answer"])
+            self.assertNotIn("ORD-00047, PAY-00047, ORD-00047", exp_body["answer"])
+
+            # Draft: evidence_refs & draft text list ORD-00047 once
+            dup_draft_res = dup_client.post(
+                "/v1/assistant/query",
+                json={
+                    "thread_id": "thread-ev-dedupe-draft",
+                    "question": "Soạn nháp khiếu nại cho đơn ORD-00047",
+                    "consent_ai_granted": True,
+                    "page_context": {"screen_id": "SC-3", "merchant_id": "MCH-018", "order_id": "ORD-00047"},
+                },
+            )
+            self.assertEqual(dup_draft_res.status_code, 200)
+            dup_draft_body = dup_draft_res.json()
+            self.assertEqual(dup_draft_body["evidence_refs"].count("ORD-00047"), 1)
+            self.assertEqual(
+                len(dup_draft_body["evidence_refs"]),
+                len(set(dup_draft_body["evidence_refs"])),
+            )
+            draft_lines = [
+                line
+                for line in dup_draft_body["facts"]["draft_content"].splitlines()
+                if "Chứng từ đính kèm:" in line
+            ]
+            self.assertEqual(len(draft_lines), 1)
+            self.assertEqual(draft_lines[0].count("ORD-00047"), 1)
+            prefill_action = next(
+                a for a in dup_draft_body["ui_actions"] if a["type"] == "prefill_draft"
+            )
+            action_lines = [
+                line
+                for line in prefill_action["params"]["content"].splitlines()
+                if "Chứng từ đính kèm:" in line
+            ]
+            self.assertEqual(len(action_lines), 1)
+            self.assertEqual(action_lines[0].count("ORD-00047"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

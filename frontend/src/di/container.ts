@@ -18,6 +18,7 @@ import { HttpAuthService } from '../infrastructure/httpAuthService.ts'
 import { HttpConsentWriter } from '../infrastructure/httpConsentWriter.ts'
 import { HttpOpsRepository } from '../infrastructure/httpOpsRepository.ts'
 import { HttpRevenueRepository } from '../infrastructure/httpRevenueRepository.ts'
+import { createSessionAwareFetch } from '../infrastructure/sessionAwareFetch.ts'
 
 export interface AppServices {
   readonly revenueRepository: RevenueRepository
@@ -29,6 +30,7 @@ export interface AppServices {
   readonly consentWriter: ConsentWriter
   readonly authService: AuthService
   readonly sessionStorage: SessionStorage
+  readonly onSessionExpired: (listener: () => void) => () => void
 }
 
 export function createDefaultAppServices(
@@ -40,19 +42,46 @@ export function createDefaultAppServices(
     overrides.consentStorage ?? new BrowserConsentStorage()
   const tokenProvider = () => sessionStorage.getToken()
 
+  const sessionExpiredListeners = new Set<() => void>()
+  const notifySessionExpired = () => {
+    for (const listener of Array.from(sessionExpiredListeners)) {
+      listener()
+    }
+  }
+  const defaultOnSessionExpired = (listener: () => void): (() => void) => {
+    sessionExpiredListeners.add(listener)
+    return () => {
+      sessionExpiredListeners.delete(listener)
+    }
+  }
+  const sessionAwareFetch = createSessionAwareFetch(
+    tokenProvider,
+    notifySessionExpired,
+  )
+
   return {
     revenueRepository:
       overrides.revenueRepository ??
-      new HttpRevenueRepository(undefined, undefined, tokenProvider),
+      new HttpRevenueRepository(undefined, sessionAwareFetch, tokenProvider),
     opsRepository:
       overrides.opsRepository ??
-      new HttpOpsRepository(undefined, undefined, tokenProvider),
+      new HttpOpsRepository(undefined, sessionAwareFetch, tokenProvider),
     aiAdvisor:
       overrides.aiAdvisor ??
-      new HttpAiAdvisorService(undefined, undefined, undefined, tokenProvider),
+      new HttpAiAdvisorService(
+        undefined,
+        sessionAwareFetch,
+        undefined,
+        tokenProvider,
+      ),
     assistantService:
       overrides.assistantService ??
-      new HttpAssistantService(undefined, undefined, undefined, tokenProvider),
+      new HttpAssistantService(
+        undefined,
+        sessionAwareFetch,
+        undefined,
+        tokenProvider,
+      ),
     chatHistoryStorage:
       overrides.chatHistoryStorage ?? new BrowserChatHistoryStorage(),
     consentStorage,
@@ -60,11 +89,12 @@ export function createDefaultAppServices(
       overrides.consentWriter ??
       new HttpConsentWriter(
         undefined,
-        undefined,
+        sessionAwareFetch,
         tokenProvider,
         consentStorage,
       ),
     authService: overrides.authService ?? new HttpAuthService(),
     sessionStorage,
+    onSessionExpired: overrides.onSessionExpired ?? defaultOnSessionExpired,
   }
 }

@@ -107,6 +107,7 @@ class ReadQueries:
                 channel_rows = []
                 ageing_rows = []
                 non_revenue_rows = []
+                matched_by_channel: dict[str, int] = {}
             else:
                 channel_rows = connection.execute(
                     "SELECT channel_code, orders, match_rate, gross_vnd, deductions_vnd, "
@@ -116,6 +117,27 @@ class ReadQueries:
                     "WHERE merchant_id = ? AND as_of_date = ? ORDER BY channel_code",
                     (merchant_id, latest_as_of),
                 ).fetchall()
+                latest_rule_row = connection.execute(
+                    "SELECT rule_version FROM reconciliation_results "
+                    "WHERE merchant_id = ? AND as_of_date = ? "
+                    "ORDER BY rule_version DESC, computed_at DESC LIMIT 1",
+                    (merchant_id, latest_as_of),
+                ).fetchone()
+                if latest_rule_row is None:
+                    matched_by_channel = {}
+                else:
+                    matched_rows = connection.execute(
+                        "SELECT channel_code, COALESCE(SUM(customer_payable_vnd), 0) AS matched_vnd "
+                        "FROM reconciliation_results "
+                        "WHERE merchant_id = ? AND as_of_date = ? AND rule_version = ? "
+                        "AND root_cause_code = 'NONE' "
+                        "GROUP BY channel_code",
+                        (merchant_id, latest_as_of, latest_rule_row["rule_version"]),
+                    ).fetchall()
+                    matched_by_channel = {
+                        row["channel_code"]: int(row["matched_vnd"])
+                        for row in matched_rows
+                    }
                 ageing_rows = connection.execute(
                     "SELECT bucket, exposure_vnd FROM merchant_ageing "
                     "WHERE merchant_id = ? AND as_of_date = ? ORDER BY bucket",
@@ -132,6 +154,7 @@ class ReadQueries:
                 "channel_code": row["channel_code"],
                 "orders": row["orders"],
                 "match_rate": round(row["match_rate"], 6),
+                "matched_vnd": matched_by_channel.get(row["channel_code"], 0),
                 "gross_vnd": row["gross_vnd"],
                 "deductions_vnd": row["deductions_vnd"],
                 "effective_fee_rate": (

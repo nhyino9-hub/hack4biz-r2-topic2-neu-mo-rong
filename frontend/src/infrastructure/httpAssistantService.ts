@@ -1,4 +1,4 @@
-import { ApiError } from '../application/errors.ts'
+import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { AssistantService } from '../application/ports.ts'
 import { filterSafeUiActions } from '../domain/assistantActions.ts'
 import type {
@@ -32,6 +32,161 @@ function isEnglishOffline(request: AssistantQueryRequest): boolean {
   )
 }
 
+const OFFLINE_CREDIT_OR_LOAN_OOS_RE =
+  /(?:chấm\s*điểm\s*tín\s*dụng|điểm\s*tín\s*dụng|duyệt\s*vay|vay\s*tiền|vay\s*vốn|hạn\s*mức\s*vay|credit\s+score|credit\s+rating|loan\s+approval|approve\s+(?:my|a)\s+loan|personal\s+loan)/i
+
+const OFFLINE_EXPLICIT_OOS_RE =
+  /(?:thời\s*tiết|dự\s*báo\s*thời\s*tiết|trời\s*(?:mưa|nắng)|hôm\s*nay\s*ăn\s*gì|tối\s*nay\s*ăn\s*gì|nấu\s*ăn|công\s*thức\s*nấu|kể\s*chuyện\s*cười|truyện\s*cười|làm\s*thơ|viết\s*thơ|viết\s*code|lập\s*trình|bóng\s*đá|xem\s*phim|tử\s*vi|xổ\s*số|bitcoin|crypto|weather|recipe|what\s+to\s+eat|tell\s+(?:me\s+)?a\s+joke|write\s+a\s+poem|write\s+(?:python|java|javascript|code)|football|soccer|movie\s+recommend|stock\s+price)/i
+
+const OFFLINE_RM_DOMAIN_RE =
+  /(?:danh mục|cửa hàng|dòng tiền|tổng quan|doanh thu|rủi ro|sai lệch|bất thường|phân công|vpbank|biểu phí|đồng ý|chia sẻ|consent|sc-5|sc-6|sc-7|mch-|portfolio|cashflow|merchant|overview|revenue|summary|assigned|discrepan|health|fee schedule)/i
+
+const OFFLINE_ORDER_CUE_RE =
+  /(?:đơn này|đơn hàng|giao dịch|vì sao|tại sao|giải thích|chi tiết|lệch|thiếu tiền|thu thừa|hoàn|phí|chứng từ|bản nháp|nháp|cấp duyệt|phê duyệt|this order|explain|why|detail|fee|refund|draft|approval|discrepan|status)/i
+
+function buildOfflineOutOfScopeResponse(
+  request: AssistantQueryRequest,
+  isEn: boolean,
+): AssistantQueryResponse {
+  const disclaimer = isEn ? ADVISORY_DISCLAIMER_EN : ADVISORY_DISCLAIMER
+  const merchantId = request.page_context.merchant_id
+  const asOfDate = request.page_context.as_of_date?.trim() || '2026-12-02'
+  const isRm = request.actor_role === 'rm_vpbank'
+  const activeOrder = isRm ? null : (request.page_context.order_id ?? null)
+
+  const answer = isRm
+    ? isEn
+      ? "Sorry, this request is outside DOSANA's scope for the VPBank RM view. I only assist with aggregate cashflow summaries for assigned merchants, VPBank channel & fee schedule advisory, and data-sharing consent guidance. Please choose an AI option or system screen below:"
+      : 'Xin lỗi, nội dung này nằm ngoài phạm vi hỗ trợ của Trợ lý DOSANA (góc nhìn RM VPBank). Mình chỉ hỗ trợ tổng hợp dòng tiền danh mục cửa hàng được phân công, tư vấn kênh & biểu phí VPBank và hướng dẫn cơ chế đồng ý chia sẻ dữ liệu. Bạn hãy chọn một chức năng AI hoặc màn hình hệ thống bên dưới:'
+    : isEn
+      ? "Sorry, this request is outside DOSANA's scope. I only assist with revenue reconciliation, cashflow monitoring, discrepancy investigation, advisory drafts, and VPBank payment channel recommendations. Please choose an AI capability or system screen below:"
+      : 'Xin lỗi, nội dung này nằm ngoài phạm vi hỗ trợ của Trợ lý DOSANA. Mình chỉ hỗ trợ đối soát doanh thu, theo dõi dòng tiền, phân tích đơn lệch, soạn bản nháp xử lý (chỉ tư vấn) và tư vấn kênh thanh toán VPBank. Bạn hãy chọn một chức năng AI hoặc màn hình hệ thống bên dưới:'
+
+  const uiActions = isRm
+    ? [
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'RM Cashflow Health (SC-7)' : 'Sức khỏe dòng tiền RM (SC-7)',
+          params: { screen_id: 'SC-7', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Reports & VPBank Advisory (SC-5)' : 'Báo cáo & Kênh VPBank (SC-5)',
+          params: { screen_id: 'SC-5', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Consent & Sharing (SC-6)' : 'Hồ sơ & Đồng ý chia sẻ (SC-6)',
+          params: { screen_id: 'SC-6', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+      ]
+    : [
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Cashflow Overview (SC-1)' : 'Tổng quan dòng tiền (SC-1)',
+          params: { screen_id: 'SC-1', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Discrepancy Orders (SC-2)' : 'Đối soát giao dịch (SC-2)',
+          params: { screen_id: 'SC-2', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Action & Approval Queue (SC-4)' : 'Yêu cầu xử lý & duyệt (SC-4)',
+          params: { screen_id: 'SC-4', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Reports & VPBank Advisory (SC-5)' : 'Báo cáo & Kênh VPBank (SC-5)',
+          params: { screen_id: 'SC-5', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+        {
+          type: 'navigate' as const,
+          label: isEn ? 'Consent & Privacy (SC-6)' : 'Hồ sơ & Đồng ý (SC-6)',
+          params: { screen_id: 'SC-6', merchant_id: merchantId },
+          requires_confirm: true,
+        },
+      ]
+
+  const suggestedQuestions = isRm
+    ? isEn
+      ? [
+          'Show aggregate cashflow summary for my assigned merchants',
+          'Show revenue overview for this merchant',
+          'Recommend VPBank channels and 01/08/2026 fee schedule',
+          'How does vpbank_sharing consent work?',
+        ]
+      : [
+          'Tóm tắt danh mục cửa hàng được phân công',
+          'Tóm tắt tổng quan doanh thu cửa hàng này',
+          'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
+          'Cơ chế đồng ý chia sẻ dữ liệu hoạt động ra sao?',
+        ]
+    : activeOrder
+      ? isEn
+        ? [
+            `Why is order ${activeOrder} discrepant?`,
+            `Reinvestigate order ${activeOrder}`,
+            `Prepare an advisory draft for order ${activeOrder}`,
+            'How many anomalous transactions are there?',
+          ]
+        : [
+            `Vì sao đơn ${activeOrder} bị lệch tiền?`,
+            `Kiểm tra lại đơn ${activeOrder} bằng System 2`,
+            `Điền sẵn bản nháp xử lý cho đơn ${activeOrder}`,
+            'Có bao nhiêu giao dịch bất thường?',
+          ]
+      : isEn
+        ? [
+            'How many anomalous transactions are there?',
+            'Show revenue overview for this merchant',
+            'How many new and resolved cases in November 2026?',
+            'Recommend VPBank channels and 01/08/2026 fee schedule',
+          ]
+        : [
+            'Có bao nhiêu giao dịch bất thường?',
+            'Tóm tắt tổng quan doanh thu cửa hàng này',
+            'Tháng 11 có bao nhiêu hồ sơ mới và đã giải quyết?',
+            'Đề xuất kênh thu và biểu phí VPBank 01/08/2026',
+          ]
+
+  return {
+    thread_id: request.thread_id,
+    status: 'answered',
+    answer,
+    facts: { merchant_id: merchantId, out_of_scope: true },
+    filters_used: { merchant_id: merchantId, route: 'offline_out_of_scope' },
+    evidence_refs: [],
+    ui_actions: uiActions,
+    data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
+    investigation_id: null,
+    investigation_report: null,
+    progress_events: [],
+    telemetry: {
+      model_turns: 0,
+      tool_calls: 0,
+      parallel_batches: 0,
+      compaction_count: 0,
+      agents_run: 0,
+      voting_outcome: 'not_applicable',
+      elapsed_ms: 10,
+    },
+    suggested_questions: suggestedQuestions,
+    advisory_only: true,
+    disclaimer,
+    model: 'mock',
+    fallback_used: false,
+  }
+}
+
 function buildOfflineAssistantResponse(
   request: AssistantQueryRequest,
 ): AssistantQueryResponse {
@@ -46,6 +201,14 @@ function buildOfflineAssistantResponse(
     null
   const matchedOrder =
     explicitOrderInQuestion ?? request.page_context.order_id ?? null
+
+  if (
+    !request.explicit_reinvestigate &&
+    (OFFLINE_CREDIT_OR_LOAN_OOS_RE.test(request.question) ||
+      (!explicitOrderInQuestion && OFFLINE_EXPLICIT_OOS_RE.test(request.question)))
+  ) {
+    return buildOfflineOutOfScopeResponse(request, isEn)
+  }
 
   if (request.actor_role === 'rm_vpbank') {
     if (explicitOrderInQuestion) {
@@ -77,6 +240,9 @@ function buildOfflineAssistantResponse(
         model: 'mock',
         fallback_used: false,
       }
+    }
+    if (!OFFLINE_RM_DOMAIN_RE.test(request.question)) {
+      return buildOfflineOutOfScopeResponse(request, isEn)
     }
     return {
       thread_id: request.thread_id,
@@ -339,7 +505,10 @@ function buildOfflineAssistantResponse(
     }
   }
 
-  if (matchedOrder) {
+  if (
+    matchedOrder &&
+    (explicitOrderInQuestion !== null || OFFLINE_ORDER_CUE_RE.test(request.question))
+  ) {
     return {
       thread_id: request.thread_id,
       status: 'answered',
@@ -379,47 +548,55 @@ function buildOfflineAssistantResponse(
     }
   }
 
-  return {
-    thread_id: request.thread_id,
-    status: 'answered',
-    answer: isEn
-      ? `DOSANA Assistant is tracking merchant ${merchantId} on ${request.page_context.screen_id}. Ask about an order ID (e.g. ORD-00047, ORD-00373, ORD-00223), period case metrics, or the VPBank 01/08/2026 fee schedule.`
-      : `Trợ lý DOSANA đang nhận ngữ cảnh cửa hàng ${merchantId} tại màn hình ${request.page_context.screen_id}. Hãy hỏi về một mã đơn (vd. ORD-00047, ORD-00373, ORD-00223), thống kê hồ sơ theo kỳ, hoặc biểu phí VPBank 01/08/2026.`,
-    facts: { merchant_id: merchantId, screen_id: request.page_context.screen_id },
-    filters_used: { merchant_id: merchantId, screen_id: request.page_context.screen_id },
-    evidence_refs: [],
-    ui_actions: [
-      {
-        type: 'navigate',
-        label: isEn ? 'Open Discrepancy Orders (SC-2)' : 'Mở Đối soát giao dịch (SC-2)',
-        params: { screen_id: 'SC-2', merchant_id: merchantId },
-        requires_confirm: false,
+  if (
+    /(?:vpbank|biểu phí|kênh|tổng quan|doanh thu|dòng tiền|đồng ý|consent|đối soát|sc-1|sc-2|sc-4|sc-5|sc-6|overview|revenue|cashflow|fee schedule|channel|reconcil)/i.test(
+      request.question,
+    )
+  ) {
+    return {
+      thread_id: request.thread_id,
+      status: 'answered',
+      answer: isEn
+        ? `DOSANA Assistant is tracking merchant ${merchantId} on ${request.page_context.screen_id}. Ask about an order ID (e.g. ORD-00047, ORD-00373, ORD-00223), period case metrics, or the VPBank 01/08/2026 fee schedule.`
+        : `Trợ lý DOSANA đang nhận ngữ cảnh cửa hàng ${merchantId} tại màn hình ${request.page_context.screen_id}. Hãy hỏi về một mã đơn (vd. ORD-00047, ORD-00373, ORD-00223), thống kê hồ sơ theo kỳ, hoặc biểu phí VPBank 01/08/2026.`,
+      facts: { merchant_id: merchantId, screen_id: request.page_context.screen_id },
+      filters_used: { merchant_id: merchantId, screen_id: request.page_context.screen_id },
+      evidence_refs: [],
+      ui_actions: [
+        {
+          type: 'navigate',
+          label: isEn ? 'Open Discrepancy Orders (SC-2)' : 'Mở Đối soát giao dịch (SC-2)',
+          params: { screen_id: 'SC-2', merchant_id: merchantId },
+          requires_confirm: false,
+        },
+        {
+          type: 'navigate',
+          label: isEn ? 'Open Reports & VPBank Advisory (SC-5)' : 'Mở Báo cáo & Kênh VPBank (SC-5)',
+          params: { screen_id: 'SC-5', merchant_id: merchantId },
+          requires_confirm: false,
+        },
+      ],
+      data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
+      investigation_id: null,
+      investigation_report: null,
+      progress_events: [],
+      telemetry: {
+        model_turns: 0,
+        tool_calls: 0,
+        parallel_batches: 0,
+        compaction_count: 0,
+        agents_run: 0,
+        voting_outcome: 'not_applicable',
+        elapsed_ms: 10,
       },
-      {
-        type: 'navigate',
-        label: isEn ? 'Open Reports & VPBank Advisory (SC-5)' : 'Mở Báo cáo & Kênh VPBank (SC-5)',
-        params: { screen_id: 'SC-5', merchant_id: merchantId },
-        requires_confirm: false,
-      },
-    ],
-    data_version: { as_of_date: asOfDate, rule_version: 'b1-v1' },
-    investigation_id: null,
-    investigation_report: null,
-    progress_events: [],
-    telemetry: {
-      model_turns: 0,
-      tool_calls: 0,
-      parallel_batches: 0,
-      compaction_count: 0,
-      agents_run: 0,
-      voting_outcome: 'not_applicable',
-      elapsed_ms: 10,
-    },
-    advisory_only: true,
-    disclaimer,
-    model: 'mock',
-    fallback_used: false,
+      advisory_only: true,
+      disclaimer,
+      model: 'mock',
+      fallback_used: false,
+    }
   }
+
+  return buildOfflineOutOfScopeResponse(request, isEn)
 }
 
 export class HttpAssistantService implements AssistantService {
@@ -435,7 +612,7 @@ export class HttpAssistantService implements AssistantService {
     tokenProvider?: () => string | null,
   ) {
     this.baseUrl = baseUrl.trim()
-    this.fetchImpl = fetchImpl
+    this.fetchImpl = withNetworkErrorMessage(fetchImpl)
     this.timeoutMs = Math.max(100, timeoutMs)
     this.tokenProvider = tokenProvider
   }

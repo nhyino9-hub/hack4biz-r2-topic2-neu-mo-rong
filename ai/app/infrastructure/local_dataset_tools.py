@@ -21,11 +21,25 @@ from app.domain.models import (
     OrderFees,
     PeriodOverviewMetrics,
     SnapshotData,
+    format_vnd,
 )
 from app.domain.pii import mask_text
 
 VN_TZ = timezone(timedelta(hours=7))
 _PII_COLUMNS = frozenset({"payer_name", "customer_name", "customer_phone", "customer_email"})
+_EVIDENCE_SOURCE_MAP: dict[str, str] = {
+    "sales_orders": "OMS",
+    "payments": "Payment",
+    "refunds": "Refund",
+    "cod_shipments": "COD",
+    "settlements": "Settlement",
+    "settlement_lines": "Settlement",
+    "bank_statement": "BankStatement",
+    "gl_journal": "GL",
+    "ar_subledger": "GL",
+    "ops_tickets": "Ticket",
+    "cash_drawer_daily": "Settlement",
+}
 
 
 def _default_repo_root() -> Path:
@@ -92,6 +106,58 @@ def _sanitize_row(row: dict[str, Any], allowlist: Sequence[str] = ()) -> dict[st
     return cleaned
 
 
+def _load_evidence_links(
+    conn: sqlite3.Connection,
+    *,
+    order_id: str,
+    merchant_id: str,
+    as_of_date: str,
+    allowlist: list[str],
+) -> list[EvidenceItem]:
+    try:
+        ev_rows = conn.execute(
+            """
+            SELECT source_table, source_record_id, evidence_type, amount_vnd, match_method
+            FROM evidence_links
+            WHERE order_id = ? AND merchant_id = ? AND as_of_date = ?
+            ORDER BY source_table, source_record_id, evidence_type
+            """,
+            (order_id, merchant_id, as_of_date),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+
+    items: list[EvidenceItem] = []
+    seen: set[tuple[str, str]] = set()
+    for ev_row in ev_rows:
+        source_table = str(ev_row["source_table"] or "").strip()
+        source = _EVIDENCE_SOURCE_MAP.get(source_table, source_table or "System")
+        rec_id = str(ev_row["source_record_id"] or "").strip()
+        key = (source, rec_id)
+        if rec_id and key in seen:
+            continue
+        if rec_id:
+            seen.add(key)
+            allowlist.append(rec_id)
+        ev_type = str(ev_row["evidence_type"] or "").strip()
+        match_method = str(ev_row["match_method"] or "").strip()
+        amount_vnd = _safe_opt_int(ev_row["amount_vnd"])
+        summary_parts = [part for part in (ev_type, match_method) if part]
+        if amount_vnd is not None:
+            summary_parts.append(format_vnd(amount_vnd))
+        summary = mask_text(" · ".join(summary_parts), allowlist=allowlist)
+        items.append(
+            EvidenceItem(
+                source=source,
+                record_id=rec_id,
+                summary=summary,
+                amount_vnd=amount_vnd,
+                mismatch=None,
+            )
+        )
+    return items
+
+
 class LocalDatasetToolAdapter:
     """Implements ToolGatewayPort against local SQLite + CSV dataset (zero network calls)."""
 
@@ -155,21 +221,38 @@ class LocalDatasetToolAdapter:
             raw_evidence = json.loads(row["evidence_json"] or "[]")
             allowlist = [order_id, merchant_id]
             evidence_items: list[EvidenceItem] = []
+            seen_evidence: set[tuple[str, str]] = set()
             for item in raw_evidence:
                 if not isinstance(item, dict):
                     continue
-                rec_id = str(item.get("record_id") or item.get("source_record_id") or "")
+                source = str(item.get("source") or item.get("source_table") or "System").strip() or "System"
+                rec_id = str(item.get("record_id") or item.get("source_record_id") or "").strip()
+                key = (source, rec_id)
+                if rec_id and key in seen_evidence:
+                    continue
                 if rec_id:
+                    seen_evidence.add(key)
                     allowlist.append(rec_id)
                 evidence_items.append(
                     EvidenceItem(
-                        source=str(item.get("source") or item.get("source_table") or "System"),
+                        source=source,
                         record_id=rec_id,
                         summary=mask_text(str(item.get("summary") or ""), allowlist=allowlist),
                         amount_vnd=_safe_opt_int(item.get("amount_vnd")),
                         mismatch=item.get("mismatch"),
                     )
                 )
+
+            if not evidence_items:
+                as_of_date = str(row["as_of_date"] or "") if "as_of_date" in row.keys() else ""
+                if as_of_date:
+                    evidence_items = _load_evidence_links(
+                        conn,
+                        order_id=order_id,
+                        merchant_id=merchant_id,
+                        as_of_date=as_of_date,
+                        allowlist=allowlist,
+                    )
 
             signals_raw = json.loads(row["contributing_signals_json"] or "[]")
             signals = tuple(str(s) for s in signals_raw if s)
@@ -306,7 +389,9 @@ class LocalDatasetToolAdapter:
                 f"""
                 SELECT
                     COUNT(*) AS total_orders,
-                    COALESCE(SUM(CASE WHEN root_cause_code = 'IN_TRANSIT' THEN 1 ELSE 0 END), 0) AS in_transit_count
+                    COALESCE(SUM(CASE WHEN root_cause_code = 'IN_TRANSIT' THEN 1 ELSE 0 END), 0) AS in_transit_count,
+                    COALESCE(SUM(CASE WHEN root_cause_code = 'NONE' THEN 1 ELSE 0 END), 0) AS matched_orders,
+                    COALESCE(SUM(CASE WHEN root_cause_code = 'NONE' THEN customer_payable_vnd ELSE 0 END), 0) AS matched_vnd
                 FROM reconciliation_results
                 WHERE {' AND '.join(scope_clauses)}
                 """,
@@ -390,6 +475,8 @@ class LocalDatasetToolAdapter:
                 "merchant_id": merchant_id,
                 "total_orders": int(scope_row["total_orders"]) if scope_row else 0,
                 "in_transit_excluded": int(scope_row["in_transit_count"]) if scope_row else 0,
+                "matched_orders": int(scope_row["matched_orders"]) if scope_row else 0,
+                "matched_vnd": int(scope_row["matched_vnd"]) if scope_row else 0,
                 "total_anomalies": int(agg_row["total_anomalies"]) if agg_row else 0,
                 "total_open_exposure_vnd": int(agg_row["total_open_exposure_vnd"]) if agg_row else 0,
                 "total_abs_exposure_vnd": int(agg_row["total_abs_exposure_vnd"]) if agg_row else 0,

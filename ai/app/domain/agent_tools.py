@@ -7,7 +7,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from app.domain.models import ActorRole, AssistantQueryContext, ConversationTurn, Locale
+from app.domain.models import (
+    ActorRole,
+    AssistantQueryContext,
+    ConversationTurn,
+    Locale,
+    UiAction,
+)
 from app.domain.pii import escape_reconciliation_tags, sanitize_untrusted_text
 
 MAX_AGENT_TOOL_LOOPS = 3
@@ -170,17 +176,22 @@ def build_agent_system_prompt(
         f"{lang_note}\n"
         "You must output ONLY a valid JSON object matching the schema with response_type in "
         "['answer', 'tool_call', 'out_of_scope']:\n"
-        "1. 'answer': direct reply for greetings, concepts, clarifying questions, or final grounded answer after calling tools.\n"
+        "1. 'answer': direct reply ONLY for DOSANA greetings/introductions, reconciliation concepts, "
+        "clarifying questions about DOSANA data, or the final grounded answer after calling tools. "
+        "NEVER answer unrelated general-knowledge or off-topic requests using 'answer'.\n"
         "2. 'tool_call': call ONE allowed tool to fetch exact verified numbers/facts before answering. "
         "NEVER pass merchant_id in tool_args_json (it is automatically bound from the verified session).\n"
-        "3. 'out_of_scope': polite short refusal when the user asks something completely outside DOSANA "
-        "(e.g. weather, recipes, coding, personal credit score/loan approval), plus 2-3 helpful DOSANA questions in suggested_questions.\n"
+        "3. 'out_of_scope': polite refusal whenever the user asks about anything outside DOSANA's revenue "
+        "reconciliation, cashflow, consent, or VPBank merchant payment scope (e.g. weather, food/recipes, "
+        "coding/programming, jokes, sports/entertainment, general trivia, personal credit score/loan approval, "
+        "or unrelated advice). Explain briefly what DOSANA supports and include 3-4 concrete DOSANA questions "
+        "in suggested_questions so the user can choose.\n"
         f"{tool_limit_note}\n"
         "STRICT SAFETY & GROUNDING RULES:\n"
         "- Advisory-only: NEVER claim you executed a refund, filed a claim, posted a journal entry, or approved a loan/credit score.\n"
         "- NEVER invent VND amounts, order IDs (ORD-xxxxx), or dates. Every VND amount, order ID, and date in your answer MUST come verbatim from tool results.\n"
         "- NEVER output customer PII (names, phone numbers, bank account numbers).\n"
-        "- Always provide 2-3 relevant follow-up questions in suggested_questions.\n"
+        "- Always provide 2-4 relevant follow-up questions in suggested_questions.\n"
         f"ALLOWED TOOLS:\n{tools_block}"
     )
 
@@ -265,4 +276,156 @@ def default_suggested_questions(
         "Có bao nhiêu giao dịch bất thường?",
         "Tóm tắt tổng quan doanh thu cửa hàng này",
         "Đề xuất kênh thu và biểu phí VPBank 01/08/2026",
+    )
+
+
+def out_of_scope_suggested_questions(
+    *,
+    actor_role: ActorRole,
+    locale: Locale,
+    order_id: str | None = None,
+) -> tuple[str, ...]:
+    """Return concrete DOSANA AI feature prompts shown when declining an off-topic message."""
+    if actor_role == "rm_vpbank":
+        if locale == "en":
+            return (
+                "Show aggregate cashflow summary for my assigned merchants",
+                "Show revenue overview for this merchant",
+                "Recommend VPBank channels and 01/08/2026 fee schedule",
+                "How does vpbank_sharing consent work?",
+            )
+        return (
+            "Tóm tắt danh mục cửa hàng được phân công",
+            "Tóm tắt tổng quan doanh thu cửa hàng này",
+            "Đề xuất kênh thu và biểu phí VPBank 01/08/2026",
+            "Cơ chế đồng ý chia sẻ dữ liệu hoạt động ra sao?",
+        )
+
+    if order_id:
+        if locale == "en":
+            return (
+                f"Why is order {order_id} discrepant?",
+                f"Reinvestigate order {order_id}",
+                f"Prepare an advisory draft for order {order_id}",
+                "How many anomalous transactions are there?",
+            )
+        return (
+            f"Vì sao đơn {order_id} bị lệch tiền?",
+            f"Kiểm tra lại đơn {order_id} bằng System 2",
+            f"Điền sẵn bản nháp xử lý cho đơn {order_id}",
+            "Có bao nhiêu giao dịch bất thường?",
+        )
+
+    if locale == "en":
+        return (
+            "How many anomalous transactions are there?",
+            "Show revenue overview for this merchant",
+            "How many new and resolved cases in November 2026?",
+            "Recommend VPBank channels and 01/08/2026 fee schedule",
+        )
+    return (
+        "Có bao nhiêu giao dịch bất thường?",
+        "Tóm tắt tổng quan doanh thu cửa hàng này",
+        "Tháng 11 có bao nhiêu hồ sơ mới và đã giải quyết?",
+        "Đề xuất kênh thu và biểu phí VPBank 01/08/2026",
+    )
+
+
+def default_system_feature_actions(
+    *,
+    actor_role: ActorRole,
+    merchant_id: str,
+    locale: Locale,
+) -> tuple[UiAction, ...]:
+    """Return role-safe system navigation shortcuts (requires_confirm=True to prevent auto-navigation)."""
+    if actor_role == "rm_vpbank":
+        if locale == "en":
+            specs = (
+                ("SC-7", "RM Cashflow Health (SC-7)"),
+                ("SC-5", "Reports & VPBank Advisory (SC-5)"),
+                ("SC-6", "Consent & Sharing (SC-6)"),
+            )
+        else:
+            specs = (
+                ("SC-7", "Sức khỏe dòng tiền RM (SC-7)"),
+                ("SC-5", "Báo cáo & Kênh VPBank (SC-5)"),
+                ("SC-6", "Hồ sơ & Đồng ý chia sẻ (SC-6)"),
+            )
+    else:
+        if locale == "en":
+            specs = (
+                ("SC-1", "Cashflow Overview (SC-1)"),
+                ("SC-2", "Discrepancy Orders (SC-2)"),
+                ("SC-4", "Action & Approval Queue (SC-4)"),
+                ("SC-5", "Reports & VPBank Advisory (SC-5)"),
+                ("SC-6", "Consent & Privacy (SC-6)"),
+            )
+        else:
+            specs = (
+                ("SC-1", "Tổng quan dòng tiền (SC-1)"),
+                ("SC-2", "Đối soát giao dịch (SC-2)"),
+                ("SC-4", "Yêu cầu xử lý & duyệt (SC-4)"),
+                ("SC-5", "Báo cáo & Kênh VPBank (SC-5)"),
+                ("SC-6", "Hồ sơ & Đồng ý (SC-6)"),
+            )
+
+    return tuple(
+        UiAction(
+            type="navigate",
+            label=label,
+            params={"screen_id": screen_id, "merchant_id": merchant_id},
+            requires_confirm=True,
+        )
+        for screen_id, label in specs
+    )
+
+
+def build_out_of_scope_answer(
+    *,
+    actor_role: ActorRole,
+    locale: Locale,
+    custom_refusal: str | None = None,
+) -> str:
+    """Build a polite refusal explaining DOSANA's scope and inviting the user to pick features below."""
+    cleaned = (custom_refusal or "").strip()
+    if cleaned:
+        lowered = cleaned.lower()
+        has_prompt = (
+            any(tok in lowered for tok in ("bên dưới", "chọn", "gợi ý"))
+            if locale == "vi"
+            else any(tok in lowered for tok in ("below", "choose", "select", "pick"))
+        )
+        if has_prompt:
+            return cleaned
+        nudge = (
+            " Please choose an AI capability or system screen below to continue."
+            if locale == "en"
+            else " Bạn có thể chọn nhanh chức năng AI hoặc màn hình hệ thống bên dưới để tiếp tục."
+        )
+        return f"{cleaned.rstrip('. ')}.{nudge}"
+
+    if actor_role == "rm_vpbank":
+        if locale == "en":
+            return (
+                "Sorry, this request is outside DOSANA's scope for the VPBank RM view. "
+                "I only assist with aggregate cashflow summaries for assigned merchants, "
+                "VPBank channel & fee schedule advisory, and data-sharing consent guidance. "
+                "Please choose an AI option or system screen below:"
+            )
+        return (
+            "Xin lỗi, nội dung này nằm ngoài phạm vi hỗ trợ của Trợ lý DOSANA (góc nhìn RM VPBank). "
+            "Mình chỉ hỗ trợ tổng hợp dòng tiền danh mục cửa hàng được phân công, tư vấn kênh & biểu phí VPBank "
+            "và hướng dẫn cơ chế đồng ý chia sẻ dữ liệu. Bạn hãy chọn một chức năng AI hoặc màn hình hệ thống bên dưới:"
+        )
+
+    if locale == "en":
+        return (
+            "Sorry, this request is outside DOSANA's scope. I only assist with revenue reconciliation, "
+            "cashflow monitoring, discrepancy investigation, advisory drafts, and VPBank payment channel recommendations. "
+            "Please choose an AI capability or system screen below:"
+        )
+    return (
+        "Xin lỗi, nội dung này nằm ngoài phạm vi hỗ trợ của Trợ lý DOSANA. "
+        "Mình chỉ hỗ trợ đối soát doanh thu, theo dõi dòng tiền, phân tích đơn lệch, soạn bản nháp xử lý (chỉ tư vấn) "
+        "và tư vấn kênh thanh toán VPBank. Bạn hãy chọn một chức năng AI hoặc màn hình hệ thống bên dưới:"
     )

@@ -33,6 +33,7 @@ class DashboardChannelSummary(BaseModel):
     channel_code: str
     orders: int
     match_rate: float
+    matched_vnd: int
     gross_vnd: int
     deductions_vnd: int
     effective_fee_rate: float | None

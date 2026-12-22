@@ -15,6 +15,7 @@ export interface DashboardChannelSummary {
   channel_code: string
   orders: number
   match_rate: number
+  matched_vnd: number
   gross_vnd: number
   deductions_vnd: number
   effective_fee_rate: number | null
@@ -51,6 +52,11 @@ export type ApprovalStatus =
   | 'PENDING_APPROVAL'
   | 'APPROVED'
   | 'REJECTED'
+
+export interface OrderDateRange {
+  periodFrom: string
+  periodTo: string
+}
 
 export interface OrderSummary {
   order_id: string

@@ -31,6 +31,7 @@ import {
   filterSafeUiActions,
   parseOrderFilterAction,
 } from '@/domain/assistantActions'
+import { parseOrderPeriodParams } from '@/domain/orderPeriodFilter'
 import {
   buildThreadTitle,
   selectMerchantHistoryTurns,
@@ -131,6 +132,27 @@ function statusPillMeta(
         className: 'bg-status-danger-bg text-status-danger-fg',
       }
   }
+}
+
+function modelCaptionLabel(
+  model: string,
+  locale: Locale,
+  isLiveMode: boolean,
+): string {
+  const normalized = model.trim().toLowerCase()
+  if (normalized.startsWith('deterministic')) {
+    return t(locale, 'ai.model.deterministic')
+  }
+  if (normalized === 'faq-fast-path') {
+    return t(locale, 'ai.model.faq')
+  }
+  if (normalized === 'guardrail-fast-path') {
+    return t(locale, 'ai.model.guardrail')
+  }
+  if (normalized.startsWith('mock')) {
+    return t(locale, isLiveMode ? 'ai.model.deterministic' : 'ai.model.mock')
+  }
+  return t(locale, 'ai.model.ai', { model })
 }
 
 function actionIcon(type: UiAction['type']) {
@@ -507,14 +529,16 @@ export function AssistantPanel({
         }),
       )
 
-      if (autoNavigate) {
+      const isOutOfScope = safeResponse.facts?.out_of_scope === true
+      if (autoNavigate && !isOutOfScope) {
         const autoAction =
           safeActions.find(
             (a) =>
               !a.requires_confirm &&
               (a.type === 'open_order' ||
                 (a.type === 'apply_filter' &&
-                  Object.keys(parseOrderFilterAction(a.params)).length > 0)),
+                  (Object.keys(parseOrderFilterAction(a.params)).length > 0 ||
+                    parseOrderPeriodParams(a.params) !== null))),
           ) ??
           safeActions.find(
             (a) => !a.requires_confirm && a.type === 'navigate',
@@ -568,7 +592,7 @@ export function AssistantPanel({
       >
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-2 border-b border-surface-border-subtle bg-surface-tint px-4 py-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span
                 aria-hidden="true"
@@ -577,15 +601,9 @@ export function AssistantPanel({
                 <Sparkles className="size-4" strokeWidth={2} />
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand-accent-red ring-2 ring-surface-tint" />
               </span>
-              <h2 className="text-[15px] font-semibold text-ink">
+              <h2 className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">
                 {t(locale, 'ai.title')}
               </h2>
-              <Badge
-                variant="outline"
-                className="border-surface-border bg-card text-[10.5px] font-semibold text-brand-dark"
-              >
-                {assistantService.isLiveMode() ? 'Live V2' : 'Mock V2'}
-              </Badge>
             </div>
             <p className="mt-1 truncate text-[11.5px] text-ink-muted tabular-nums">
               {t(locale, 'ai.contextPrefix')}{' '}
@@ -609,16 +627,22 @@ export function AssistantPanel({
             <Button
               type="button"
               variant={historyOpen ? 'secondary' : 'outline'}
-              size="xs"
+              size={savedThreads.length > 0 ? 'xs' : 'icon'}
               onClick={() => setHistoryOpen((prev) => !prev)}
               aria-expanded={historyOpen}
+              aria-label={
+                savedThreads.length > 0
+                  ? `${t(locale, 'ai.historyTitle')} (${savedThreads.length})`
+                  : t(locale, 'ai.historyTitle')
+              }
               title={t(locale, 'ai.historyTitle')}
-              className="h-8 rounded-full border-surface-border px-2 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              className={
+                savedThreads.length > 0
+                  ? 'h-8 rounded-full border-surface-border px-2 text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                  : 'size-8 rounded-full border-surface-border text-ink-secondary hover:bg-surface-hover hover:text-ink'
+              }
             >
               <History className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">
-                {t(locale, 'ai.historyToggle')}
-              </span>
               {savedThreads.length > 0 && (
                 <Badge
                   variant="outline"
@@ -631,20 +655,19 @@ export function AssistantPanel({
             <Button
               type="button"
               variant="outline"
-              size="xs"
+              size="icon"
               onClick={handleNewChat}
               title={t(locale, 'ai.newChat')}
               aria-label={t(locale, 'ai.newChat')}
-              className="h-8 rounded-full border-surface-border bg-card px-2 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              className="size-8 rounded-full border-surface-border bg-card text-ink-secondary hover:bg-surface-hover hover:text-ink"
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
-              <span>{t(locale, 'ai.newChat')}</span>
             </Button>
             <button
               type="button"
               onClick={onClose}
               aria-label={t(locale, 'ai.closeAria')}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-surface-border bg-card text-ink-secondary transition-colors outline-none hover:bg-surface-hover hover:text-ink focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -831,7 +854,15 @@ export function AssistantPanel({
           }
 
           const res = entry.response
-          const pill = res ? statusPillMeta(res.status, locale) : null
+          const isOutOfScope = res?.facts?.out_of_scope === true
+          const pill = res
+            ? isOutOfScope
+              ? {
+                  label: t(locale, 'ai.outOfScopeBadge'),
+                  className: 'bg-status-info-bg text-status-info-fg',
+                }
+              : statusPillMeta(res.status, locale)
+            : null
           const report = res?.investigation_report ?? null
           const draftContent =
             typeof res?.facts?.draft_content === 'string'
@@ -848,20 +879,27 @@ export function AssistantPanel({
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${pill.className}`}
                   >
-                    {res.status === 'answered' ? (
+                    {res.status === 'answered' && !isOutOfScope ? (
                       <CheckCircle2 className="size-3" aria-hidden="true" />
                     ) : (
                       <AlertTriangle className="size-3" aria-hidden="true" />
                     )}
                     {pill.label}
                   </span>
-                  <span className="font-mono text-[10.5px] text-ink-muted tabular-nums">
-                    {res.model} · {res.telemetry.elapsed_ms}ms
+                  <span
+                    title={`${res.model} · ${res.telemetry.elapsed_ms}ms`}
+                    className="text-[10.5px] text-ink-muted"
+                  >
+                    {modelCaptionLabel(
+                      res.model,
+                      locale,
+                      assistantService.isLiveMode(),
+                    )}
                   </span>
                 </div>
               )}
 
-              <p className="text-[13px] leading-relaxed text-ink">
+              <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink">
                 {entry.text}
               </p>
 
@@ -977,21 +1015,28 @@ export function AssistantPanel({
 
               {/* Safe UI Actions */}
               {res && res.ui_actions.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {res.ui_actions.map((action, idx) => {
-                    const Icon = actionIcon(action.type)
-                    return (
-                      <button
-                        key={`${action.type}-${idx}`}
-                        type="button"
-                        onClick={() => onExecuteUiAction(action)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg"
-                      >
-                        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>{action.label}</span>
-                      </button>
-                    )
-                  })}
+                <div className="space-y-1.5 pt-1">
+                  {isOutOfScope && (
+                    <span className="block text-[10.5px] font-semibold text-ink-muted">
+                      {t(locale, 'ai.systemFeaturesLabel')}
+                    </span>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {res.ui_actions.map((action, idx) => {
+                      const Icon = actionIcon(action.type)
+                      return (
+                        <button
+                          key={`${action.type}-${idx}`}
+                          type="button"
+                          onClick={() => onExecuteUiAction(action)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg"
+                        >
+                          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span>{action.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -1001,10 +1046,12 @@ export function AssistantPanel({
                 res.suggested_questions.length > 0 && (
                   <div className="space-y-1.5 border-t border-surface-border-subtle pt-2">
                     <span className="block text-[10.5px] font-semibold text-ink-muted">
-                      {t(locale, 'ai.suggestedFollowups')}
+                      {isOutOfScope
+                        ? t(locale, 'ai.aiCapabilitiesLabel')
+                        : t(locale, 'ai.suggestedFollowups')}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {res.suggested_questions.slice(0, 3).map((sq) => (
+                      {res.suggested_questions.slice(0, 4).map((sq) => (
                         <button
                           key={sq}
                           type="button"

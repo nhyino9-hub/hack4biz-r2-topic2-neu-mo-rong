@@ -304,7 +304,7 @@ export function Overview({
     0,
   )
   const reconciledVnd = dashboard.channels.reduce(
-    (sum, ch) => sum + ch.gross_vnd * ch.match_rate,
+    (sum, ch) => sum + ch.matched_vnd,
     0,
   )
 

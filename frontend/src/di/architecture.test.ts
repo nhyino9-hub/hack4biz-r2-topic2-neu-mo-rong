@@ -245,6 +245,23 @@ describe('Frontend DI container', () => {
     assert.equal(summary.as_of_date, '2026-12-03')
     assert.equal(summary.match_rate, null)
 
+    const summaryWithOrders = await offlineOps.getDailySummary('MCH-018', {
+      fallbackOrders: [
+        {
+          order_id: 'ORD-OFF-TEST-1',
+          channel_code: 'SHOPEE',
+          order_time: '2026-12-02T09:00:00+07:00',
+          customer_payable_vnd: 500_000,
+          root_cause_code: 'SETTLEMENT_LATE',
+          priority: 'P2',
+          open_exposure_vnd: 500_000,
+          approval_level: 1,
+          approval_status: 'NONE',
+        },
+      ],
+    })
+    assert.equal(summaryWithOrders.match_rate, null)
+
     const resetRes = await offlineOps.resetMcpSync('MCH-018')
     assert.equal(resetRes.as_of_date, '2026-12-02')
     assert.equal(resetRes.total_simulated_count, 0)

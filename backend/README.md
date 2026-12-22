@@ -59,13 +59,41 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 Endpoints:
 
 ```text
-GET /health
-GET /api/merchants
-GET /api/merchants/{merchant_id}/dashboard
-GET /api/merchants/{merchant_id}/orders
-GET /api/orders/{order_id}
-GET /api/merchants/{merchant_id}/audit-logs   # [] trong B1
-GET /api/merchants/{merchant_id}/consent      # PENDING trong B1
+# Public (không cần X-Session-Token)
+GET  /health
+POST /api/auth/demo
+POST /api/auth/google
+GET  /api/auth/config
+POST /api/integrations/zalo/webhook           # xác thực bằng X-Bot-Api-Secret-Token
+
+# Bắt buộc header X-Session-Token (trả về 401 nếu thiếu hoặc token không hợp lệ)
+GET  /api/merchants
+GET  /api/merchants/{merchant_id}/dashboard
+GET  /api/merchants/{merchant_id}/orders
+GET  /api/orders/{order_id}
+GET  /api/merchants/{merchant_id}/audit-logs   # [] trong B1
+GET  /api/merchants/{merchant_id}/consent      # PENDING trong B1
+POST /api/orders/{order_id}/explain
+POST /api/orders/{order_id}/draft
+POST /api/orders/{order_id}/vpbank-suggestion
+POST /api/merchants/{merchant_id}/vpbank-advisory
+POST /api/merchants/{merchant_id}/period-summary
+POST /api/merchants/{merchant_id}/cashflow-summary
+POST /api/assistant/query
+GET  /api/assistant/investigations/{investigation_id}
+```
+
+Mọi endpoint đọc dữ liệu, AI và vận hành dưới `/api/*` (trừ các endpoint public liệt kê ở trên) đều bắt buộc header `X-Session-Token` (lấy qua `POST /api/auth/demo` hoặc `POST /api/auth/google`) và trả về HTTP `401` nếu thiếu hoặc không hợp lệ. Toàn bộ endpoint AI (bao gồm cả `GET /api/assistant/investigations/{investigation_id}`) luôn kiểm tra đồng thuận (consent) từ database (fail-closed `403` khi `PENDING`, `REVOKED` hoặc khi tra cứu consent lỗi) và không tin giá trị consent hay `actor_role` do client gửi lên.
+
+Ví dụ gọi bằng `curl`:
+
+```bash
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/demo \
+  -H "Content-Type: application/json" \
+  -d '{"profile":"merchant_owner"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['session_token'])")
+
+curl -s http://127.0.0.1:8000/api/merchants -H "X-Session-Token: $TOKEN"
+curl -s http://127.0.0.1:8000/api/merchants/MCH-018/dashboard -H "X-Session-Token: $TOKEN"
 ```
 
 Field JSON khớp `frontend/src/domain/types.ts` và `frontend/src/infrastructure/httpRevenueRepository.ts`. Chạy `run` trước khi `serve` để có output database. PII (tên khách/người trả, SĐT, số tài khoản) không được trả về hoặc ghi log. Tenant isolation theo `merchant_id` ở các endpoint merchant.

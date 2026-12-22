@@ -176,6 +176,8 @@ export function AuditConsent({
   const isRmReadOnly = actorRole === 'rm_vpbank'
   const isConsentForcedOff = isApiConsentRevoked || Boolean(consentError)
   const isToggleDisabled = isConsentForcedOff || isRmReadOnly
+  const isVpbankSharingGranted =
+    !isConsentForcedOff && purposeState.vpbank_sharing
 
   const handleRetry = () => {
     setLoading(true)
@@ -592,30 +594,30 @@ export function AuditConsent({
                     <Alert
                       role="note"
                       className={
-                        consent.status === 'GRANTED'
-                          ? 'border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-900'
-                          : 'border-amber-300 bg-amber-50 px-4 py-3 text-amber-900'
+                        isVpbankSharingGranted
+                          ? 'border-status-success-fg/30 bg-status-success-bg px-4 py-3 text-status-success-fg'
+                          : 'border-status-warning-fg/30 bg-status-warning-bg px-4 py-3 text-status-warning-fg'
                       }
                     >
-                      {consent.status === 'GRANTED' ? (
+                      {isVpbankSharingGranted ? (
                         <CircleCheck
-                          className="text-emerald-700"
+                          className="text-status-success-fg"
                           aria-hidden="true"
                         />
                       ) : (
                         <TriangleAlert
-                          className="text-amber-700"
+                          className="text-status-warning-fg"
                           aria-hidden="true"
                         />
                       )}
                       <AlertDescription
                         className={
-                          consent.status === 'GRANTED'
-                            ? 'text-sm font-medium text-emerald-900'
-                            : 'text-sm font-medium text-amber-900'
+                          isVpbankSharingGranted
+                            ? 'text-sm font-medium text-status-success-fg'
+                            : 'text-sm font-medium text-status-warning-fg'
                         }
                       >
-                        {consent.status === 'GRANTED'
+                        {isVpbankSharingGranted
                           ? 'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.'
                           : 'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).'}
                       </AlertDescription>

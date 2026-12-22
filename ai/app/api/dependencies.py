@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from typing import Any
 
 from fastapi import Depends, Request
 
@@ -15,16 +16,20 @@ from app.container import AiContainer, build_ai_container
 _CONTAINER_LOCK = threading.Lock()
 
 
-def get_ai_container(request: Request) -> AiContainer:
-    configured: AiContainer | None = getattr(request.app.state, "container", None)
+def resolve_ai_container(fastapi_app: Any) -> AiContainer:
+    configured: AiContainer | None = getattr(fastapi_app.state, "container", None)
     if configured is not None:
         return configured
     with _CONTAINER_LOCK:
-        configured = getattr(request.app.state, "container", None)
+        configured = getattr(fastapi_app.state, "container", None)
         if configured is None:
             configured = build_ai_container()
-            request.app.state.container = configured
+            fastapi_app.state.container = configured
         return configured
+
+
+def get_ai_container(request: Request) -> AiContainer:
+    return resolve_ai_container(request.app)
 
 
 def get_advisor_service(

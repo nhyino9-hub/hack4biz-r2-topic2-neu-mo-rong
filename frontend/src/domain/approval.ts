@@ -105,3 +105,12 @@ export function formatIsoDateToVn(isoDate: string | null | undefined): string {
   if (!match) return '02/12/2026'
   return `${match[3]}/${match[2]}/${match[1]}`
 }
+
+export function formatIsoDateTimeToVn(isoDateTime: string): string {
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(
+      isoDateTime.trim(),
+    )
+  if (!match) return isoDateTime
+  return `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]}`
+}

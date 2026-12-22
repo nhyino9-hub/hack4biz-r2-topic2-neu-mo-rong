@@ -57,15 +57,6 @@ def get_zalo_bot_service(
     return container.get_zalo_bot_service()
 
 
-def get_optional_session(
-    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
-    auth_service: AuthService = Depends(get_auth_service),
-) -> SessionClaims | None:
-    if x_session_token is None or not x_session_token.strip():
-        return None
-    return auth_service.verify_token(x_session_token)
-
-
 def get_required_session(
     x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
     auth_service: AuthService = Depends(get_auth_service),

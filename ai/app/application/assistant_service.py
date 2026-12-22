@@ -6,10 +6,12 @@ import calendar
 import json
 import re
 import time
+import unicodedata
 from collections import OrderedDict
 from collections.abc import Mapping
-from dataclasses import asdict, replace
-from datetime import date
+from dataclasses import asdict, dataclass, replace
+from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any
 
 from app.application.advisor_service import OrderAdvisorService
@@ -30,7 +32,10 @@ from app.domain.agent_tools import (
     allowed_tool_names_for_role,
     build_agent_system_prompt,
     build_agent_user_prompt,
+    build_out_of_scope_answer,
     default_suggested_questions,
+    default_system_feature_actions,
+    out_of_scope_suggested_questions,
 )
 from app.domain.faq import (
     faq_answer_for_locale,
@@ -57,6 +62,7 @@ from app.domain.models import (
     HarnessTelemetry,
     InvestigationReport,
     Locale,
+    OrderContext,
     ProgressEvent,
     TargetContext,
     UiAction,
@@ -66,12 +72,7 @@ from app.domain.models import (
 )
 
 _ORDER_ID_RE = re.compile(r"\bORD-\d{5}\b", re.IGNORECASE)
-_ISO_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
-_VN_DATE_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?\b")
-_MONTH_RE = re.compile(
-    r"(?:tháng|month)\s*(\d{1,2})(?:\s*/?\s*(20\d{2}))?",
-    re.IGNORECASE,
-)
+_ISO_DATE_RE = re.compile(r"(?<!\d)(20\d{2}-\d{2}-\d{2})(?!\d)")
 _EN_MONTH_NAMES: dict[str, int] = {
     "january": 1,
     "february": 2,
@@ -86,6 +87,1087 @@ _EN_MONTH_NAMES: dict[str, int] = {
     "november": 11,
     "december": 12,
 }
+_EN_MONTH_NAMES_PAT = "|".join(_EN_MONTH_NAMES.keys())
+
+_EN_MAY_MODAL_FOLLOW_RE = re.compile(
+    r"^\s+(?:i|we|you|he|she|it|they|there|this|that)\b",
+    re.IGNORECASE,
+)
+_EN_MONTH_TOKEN_RE = re.compile(
+    rf"\b({_EN_MONTH_NAMES_PAT})\b(?:\s*(?:,|/)?\s*(20\d{{2}})\b)?",
+    re.IGNORECASE,
+)
+
+_PREPARED_MONTH_RE = re.compile(
+    r"(?<!\w)(?:tháng|thang|month)\s*(\d{1,2})(?:\s*(?:/|-|\s+năm|\s+nam)?\s*(20\d{2}))?(?!\w)",
+    re.IGNORECASE,
+)
+_PREPARED_MONTH_NUM_RE = re.compile(
+    r"(?<!\w)(?:tháng|thang)\s+(?:1[0-2]|0?[1-9])(?!\w)"
+)
+
+_RANGE_CONN_PAT = r"(?:\s*[-–]\s*|\s+(?:đến|den|tới|toi|to|through|until)\s+)"
+_ISO_RANGE_RE = re.compile(
+    r"(?:(?<!\w)(?:từ|tu|from)\s+)?"
+    r"(?<!\d)(20\d{2}-\d{2}-\d{2})(?!\d)"
+    + _RANGE_CONN_PAT
+    + r"(?<!\d)(20\d{2}-\d{2}-\d{2})(?!\d)",
+    re.IGNORECASE,
+)
+_VN_RANGE_RE = re.compile(
+    r"(?:(?<!\w)(?:từ|tu|from)\s+)?"
+    r"(?:(?<!\w)(?:ngày|ngay)\s+)?"
+    r"(?<!\d)(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?(?!\d)"
+    + _RANGE_CONN_PAT
+    + r"(?:(?<!\w)(?:ngày|ngay)\s+)?"
+    r"(?<!\d)(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?(?!\d)",
+    re.IGNORECASE,
+)
+_MONTH_RANGE_RE = re.compile(
+    r"(?:(?<!\w)(?:từ|tu|from)\s+)?"
+    r"(?<!\w)(?:tháng|thang|month)\s*(\d{1,2})(?:\s*(?:/|-|\s+năm|\s+nam)\s*(20\d{2}))?"
+    + _RANGE_CONN_PAT
+    + r"(?:tháng|thang|month)\s*(\d{1,2})(?:\s*(?:/|-|\s+năm|\s+nam)\s*(20\d{2}))?(?!\w)",
+    re.IGNORECASE,
+)
+_MAX_QUESTION_CHARS = 2000  # intent and time are read from the start of the question only
+_PERIOD_MARK = "\x01"  # stands for a resolved period in the question
+_NOW_MARK = "\x02"  # stands for "đến nay", "trở đi"
+_VAGUE_TIME_MARK = "\x03"  # stands for a d/m that may be a date or a fraction
+_EN_MONTH_ABBRS: dict[str, int] = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7,
+    "aug": 8, "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+_EN_MONTH_NUMBERS: dict[str, int] = {**_EN_MONTH_NAMES, **_EN_MONTH_ABBRS}
+_EN_MONTH_ANY_PAT = "|".join(sorted(_EN_MONTH_NUMBERS, key=len, reverse=True))
+_EN_MONTH_DAY_RE = re.compile(
+    rf"\b({_EN_MONTH_ANY_PAT})\b\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?(?![\w/])(?:\s*,?\s*(20\d{{2}})\b)?",
+    re.IGNORECASE,
+)
+_EN_DAY_MONTH_RE = re.compile(
+    rf"(?<![\w/])(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_EN_MONTH_ANY_PAT})\b\.?(?:\s*,?\s*(20\d{{2}})\b)?",
+    re.IGNORECASE,
+)
+_EN_MONTH_ABBR_RE = re.compile(
+    rf"(?:(?:\b(in|for|of|during|since|from|to|until|through|and)\s+|([-–])\s*))?\b({'|'.join(_EN_MONTH_ABBRS)})\b\.?"
+    rf"(?:\s*,?\s*(20\d{{2}})\b|(\s*)(?=(?:[-–]|to\b|and\b)\s*(?:{_EN_MONTH_ANY_PAT})\b))?",
+    re.IGNORECASE,
+)
+_NOW_WORDS_PAT = r"(?:hôm\s+nay|hom\s+nay|nay|bây\s+giờ|bay\s+gio|giờ|gio|hiện\s+tại|hien\s+tai|hiện\s+nay|hien\s+nay|now|today|present)"
+_DAY_UNIT_PAT = r"(?:ngày|ngay)"
+_FRACTION_RE = re.compile(
+    r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])(?=\s+(?:tổng\s+|tong\s+|số\s+|so\s+)?"
+    r"(?:đơn|don|doanh\s+thu|giao\s+dịch|giao\s+dich)(?!\w)(?!\s+(?:nào|nao)))"
+)
+_DATE_LEAD_RE = re.compile(
+    r"(?:(?<!\w)(?:ngày|ngay|hôm|hom|từ|tu|đến|den|tới|trước|truoc|sau|và|va|giữa|giua|on|from|to|since)|[-–])\s*$"
+)
+# Ordered rewrites that bring common spellings to the few forms the resolvers know.
+_TIME_REWRITES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern), replacement)
+    for pattern, replacement in (
+        (r"(?<![\d/])24/7(?![\d/])", " "),
+        (r"(?<!\w)(?:quí|qui)(?!\w)", "quý"),
+        (r"(?<!\w)q\s?([1-4])(?!\w)", r"quý \1"),
+        (r"(?<!\w)(tuần|tuan|tháng|thang|quý|quy)\s+(?:vừa\s+rồi|vua\s+roi|rồi|roi)(?!\w)", r"\1 trước"),
+        # 1.11 đến 15.11 -> 1/11 đến 15/11 (a single 28.11 may be an amount, so it is only reported)
+        (
+            r"(?<![\w.,/\-])(\d{1,2})[.-](\d{1,2})(?:\s+[-–]\s+|\s+(?:đến|den|tới|to)\s+)(\d{1,2})[.-](\d{1,2})(?![\w/\-]|[.,]\d)",
+            r"\1/\2 đến \3/\4",
+        ),
+        (r"(?<![\w.,/\-])(\d{1,2})-(20\d{2})(?![\w\-])", r"\1/\2"),
+        (r"(?<![\d\-.])(\d{1,2})[-.](\d{1,2})[-./](20\d{2})(?!\d)", r"\1/\2/\3"),
+        (r"(?<![\d/])(\d{1,2}/\d{1,2})/(\d{2})(?![\d/])", r"\1/20\2"),
+        (
+            r"(?<!\w)(?:ngày|ngay)\s+(\d{1,2})\s+(?:tháng|thang)\s+(\d{1,2})(?:\s*(?:/|,|năm|nam)?\s*(20\d{2}))(?!\d)",
+            r"ngày \1/\2/\3",
+        ),
+        (r"(?<!\w)(?:ngày|ngay)\s+(\d{1,2})\s+(?:tháng|thang)\s+(\d{1,2})(?![\d/])", r"ngày \1/\2"),
+        # 20-25 tháng 11, 20 tháng 11
+        (
+            r"(?<![\w/.,\-])(\d{1,2})\s*(?:-|–|đến|den|tới)\s*(\d{1,2})\s+(?:tháng|thang)\s+(\d{1,2})(?![\d/])",
+            r"\1/\3 đến \2/\3",
+        ),
+        (
+            r"(?<![\w/.,\-])(?<!top )(?<!tốp )(?<!đơn )(?<!don )(?<!trong )(\d{1,2})\s+(?:tháng|thang)\s+(\d{1,2})(?![\d/])",
+            r"\1/\2",
+        ),
+        (r"(?<![\d/])(?<!quý )(?<!quy )(?:(?:tháng|thang|month)\s*)?(?<![\d/])(\d{1,2})/(20\d{2})(?!\d)", r"tháng \1/\2"),
+        # 1-15/11 -> 1/11 đến 15/11
+        (
+            r"(?<![\d/.\-])(?<!tháng )(?<!thang )(?<!quý )(?<!quy )(\d{1,2})\s*(?:-|–|đến|den|tới|to)\s*(?:(?:ngày|ngay)\s+)?(\d{1,2})/(\d{1,2})((?:/20\d{2})?)(?![\d/])",
+            r"\1/\3\4 đến \2/\3\4",
+        ),
+        (
+            r"(?<!\w)(?:trong\s+)?(?:vòng\s+|vong\s+)?(\d{1,4})\s+(?:ngày|ngay)\s+"
+            r"(?:vừa\s+qua|vua\s+qua|vừa\s+rồi|vua\s+roi|gần\s+nhất|gan\s+nhat|trở\s+lại(?:\s+đây)?|tro\s+lai(?:\s+day)?)(?!\w)",
+            r"\1 ngày qua",
+        ),
+        (
+            r"(?<!\w)trong\s+(?:vòng\s+|vong\s+)?(\d{1,4})\s+(?:ngày|ngay)(?!\s+(?:qua|gần|gan|tới|toi|sau|trước|truoc|nữa|nua|đầu|dau|cuối|cuoi|tiếp|tiep)(?!\w))(?!\w)",
+            r"\1 ngày qua",
+        ),
+        (r"\bpast\s+week\b", "7 ngày qua"),
+        (r"\bpast\s+month\b", "30 ngày qua"),
+        # 2025 -> năm 2025, but not money, order numbers or a year that is part of a date
+        (
+            r"(?<![\w/\-.,])(?:(?:năm|nam|year|in)\s+)?(20[12]\d)(?![\w/\-]|[.,]\d|\s*(?:đơn|don|đồng|dong|₫|nghìn|nghin|ngàn|ngan|triệu|trieu|orders?))",
+            r"năm \1",
+        ),
+        (
+            r"(?:\s+(?:đến|den|tới|to|until|till)\s+|\s*[-–]\s*)" + _NOW_WORDS_PAT + r"(?!\w)",
+            f" {_NOW_MARK} ",
+        ),
+        (r"(?<!\w)(?:trở\s+đi|tro\s+di|onwards?)(?!\w)", f" {_NOW_MARK} "),
+    )
+)
+_BETWEEN_RE = re.compile(r"(?<!\w)(?:giữa|giua|between)\s+(.{1,30}?)\s+(?:và|va|and)\s+")
+_COMPARE_RE = re.compile(r"(?<!\w)(?:so\s+sánh|so\s+sanh|compare|chênh|chenh)(?!\w)")
+_SHORT_MONTH_RANGE_RE = re.compile(
+    r"(?<!\w)(?:tháng|thang)\s*(\d{1,2})\s*(-|–|đến|den|tới|to|và|va|and|,)\s*(\d{1,2})(?![\d/])"
+    r"(?!\s*(?:đơn|don|giao|ngày|ngay|triệu|trieu|orders?))"
+)
+_ROLLING_UNIT_RE = re.compile(
+    r"(?<!\w)(?:(\d+|nửa|nua|mấy|may|vài|vai|hai|ba|bốn|bon|nhiều|nhieu|các|cac|những|nhung)\s+)?"
+    r"(tuần|tuan|tháng|thang)\s+qua(?!\w)"
+)
+# "từ X", "từ X đến nay", "X đến nay" -> from the start of X to the as-of date
+_OPEN_RANGE_RE = re.compile(
+    rf"(?<!\w)(?:(?:kể|ke|tính|tinh)\s+)?(?:từ|tu|since|(from))\s+(?:{_DAY_UNIT_PAT}\s+)?{_PERIOD_MARK}(\s*{_NOW_MARK})?"
+    rf"|{_PERIOD_MARK}\s*{_NOW_MARK}"
+)
+# A connector right beside the resolved period changes its meaning ("trước 15/11", "15/11 - 20").
+_BOUND_CONNECTOR_RE = re.compile(
+    r"(?<!\w)(?:trước|truoc|sau|(?<!quan )đến|(?<!quan )den|tới|before|after|until|till|"
+    r"dưới|duoi|ngoài|ngoai|trừ|tru|không\s+tính|khong\s+tinh|by|through|up\s+to|as\s+of|excluding|except|excl|without|"
+    r"so\s+với|so\s+voi|hơn|hon|than|compared\s+(?:to|with)|vs|versus)\s+"
+    rf"(?:{_DAY_UNIT_PAT}\s+)?{_PERIOD_MARK}"
+    rf"|\d\s*[-–]\s*{_PERIOD_MARK}"
+    rf"|\d(?:st|nd|rd|th)\s+(?:to|-|–|until|through|and)\s+(?:the\s+)?{_PERIOD_MARK}"
+    rf"|{_PERIOD_MARK}\s+(?:to\s+date|\d{{1,2}}(?=\s*(?:$|[?.!])))"
+    rf"|(?<![\w\-])(?:\d{{1,3}}|nửa|nua|mấy|may|vài|vai|hai|ba)\s+{_PERIOD_MARK}"
+    r"|(?<!\w)(?:hết|het|đầu|dau|cuối|cuoi|giữa|giua|nửa|nua|early|late|mid|beginning\s+of|start\s+of|end\s+of|half\s+of)\s+"
+    rf"(?:the\s+)?{_PERIOD_MARK}"
+    rf"|{_PERIOD_MARK}\s*(?:[-–]|(?:đến|den|tới|to|until|through)(?!\w))\s*(?=\d|{_PERIOD_MARK}|ngày|tháng|thang|tuần|tuan|quý|quy|cuối|cuoi)"
+    rf"|{_PERIOD_MARK}\s*(?:trở\s+về|tro\s+ve)(?!\w)"
+    rf"|{_PERIOD_MARK}\s*(?:và|va|and|,)\s*\d{{1,2}}(?!\d)(?!\s*(?:đơn|don|giao|orders?|₫|đ))"
+)
+_NUM_WORD_PAT = r"(?:\d+|mấy|may|vài|vai|hai|ba|bốn|bon|năm|sáu|bảy|bay|mười|muoi|nhiều|nhieu)"
+# Harmless uses of a time unit: they do not name one period.
+_NEUTRAL_TIME_RE = re.compile(
+    r"(?<!\w)(?:mỗi|moi|hàng|hang|theo|từng|tung|một|mot|bao\s+nhiêu|bao\s+nhieu|qua\s+các)\s+(?:ngày|ngay|tuần|tuan|tháng|thang|quý|quy|năm|nam)(?!\w|\s+(?:qua|gần|gan|trước|truoc|nay))"
+    r"|(?<!\w)(?:ngày|tuần|tuan|tháng|thang|quý|năm|nam)\s+(?:nào|nao)(?!\w)"
+    rf"|(?<!\w)(?:trong|cả|ca|hồi|hoi)\s+(?:(?:ngày|tuần|tuan|tháng|thang|quý|năm)\s+)?(?={_PERIOD_MARK})"
+    rf"|(?<!\w)(?:ngày|ngay)\s+(?={_PERIOD_MARK})"
+    r"|(?<!\w)(?:quý\s+(?:khách|vị|anh|chị)|quy\s+(?:khach|vi|anh|chi|trinh|dinh|tac))(?!\w)"
+    r"|\b(?:per|each|every|by|which|what)\s+(?:day|week|month|quarter|year)\b"
+)
+# Whatever time wording is left once resolved periods and neutral uses are removed. "ngay", "quy" and
+# "nam"/"năm" are also common non-time words, so those count only beside a number or a relative word.
+_LEFTOVER_TIME_RE = re.compile(
+    _VAGUE_TIME_MARK
+    + r"|(?<!\w)(?:ngày|hôm|tuần|tuan|tháng|thang|quý)(?!\w)"
+    + r"|(?<!\w)(?:năm|nam|hom)\s+(?:qua|vừa|vua|gần|gan|trước|truoc|sau|tới|này|nay|rồi|roi|ngoái|ngoai|kia|đó)(?!\w)"
+    + rf"|(?<!\w){_NUM_WORD_PAT}\s*(?:ngay|quy|giờ|gio|tiếng|tieng|h)\s+"
+    + r"(?:qua|vừa|vua|gần|gan|trước|truoc|trở|tro|nay|liền|lien|tới|sau)(?!\w)"
+    + r"|(?<!\w)\d+\s+(?:ngay|năm|nam)(?!\w)"
+    + r"|(?<!\w)trong\s+(?:ngay|nam)(?!\w)"
+    + r"|(?<!\w)quy\s+(?:một|mot|hai|ba|bốn|bon|tư|i{1,3}|iv)(?!\w)"
+    + r"|(?<!\w)(?:gần\s+đây|gan\s+day|dạo\s+này|dao\s+nay|kỳ\s+trước|ky\s+truoc|"
+    + r"(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem|bữa|bua)\s+(?:nay|qua))(?!\w)"
+    + r"|\b(?:days?|weeks?|weekends?|months?|quarters?|years?|hours?\s+ago|h[12]|last\s+(?:period|night))\b"
+    + r"|\b(?:recently|lately|tonight|this\s+(?:morning|afternoon|evening))\b"
+    # 28.11 or 28-11 on its own, but not a price, a percentage or "3-5 đơn"
+    + r"|(?<![\w.,/\-])(?:0?[1-9]|[12]\d|3[01])[.-](?:0?[1-9]|1[0-2])(?![\w/\-]|[.,]\d|\s*(?:%|tr|k|đ|₫|triệu|trieu|nghìn|nghin|ngàn|ngan|đơn|don|giao))"
+)
+
+_LAST_N_DAYS_RE = re.compile(
+    r"(?<!\w)(\d{1,4})\s+(?:ngày|ngay)\s+(?:qua|gần\s+đây|gan\s+day)(?!\w)"
+    r"|\b(?:last|past)\s+(\d{1,4})\s+days?\b",
+    re.IGNORECASE,
+)
+_VN_SINGLE_DATE_RE = re.compile(
+    r"(?:(?<!\w)(?:ngày|ngay)\s+)?(?<!\d)(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?(?!\d)",
+    re.IGNORECASE,
+)
+_REL_QUARTER_RE = re.compile(
+    r"(?<!\w)(?:quý|quy)\s+(này|nay|trước|truoc)(?!\w)|\b(this|last)\s+quarter\b",
+    re.IGNORECASE,
+)
+_REL_MONTH_RE = re.compile(
+    r"(?<!\w)(?:tháng|thang)\s+(này|nay|trước|truoc)(?!\w)|\b(this|last)\s+month\b",
+    re.IGNORECASE,
+)
+_REL_WEEK_RE = re.compile(
+    r"(?<!\w)(?:tuần|tuan)\s+(này|nay|trước|truoc)(?!\w)|\b(this|last)\s+week\b",
+    re.IGNORECASE,
+)
+_REL_DAY_RE = re.compile(
+    r"(?<!\w)(hôm\s+kia|hom\s+kia|day\s+before\s+yesterday"
+    r"|hôm\s+qua|hom\s+qua|yesterday|hôm\s+nay|hom\s+nay|today)(?!\w)",
+    re.IGNORECASE,
+)
+_YEAR_RE = re.compile(
+    r"(?<!\w)(?:năm|nam)\s+(nay)(?!\w)"
+    r"|\b(this)\s+year\b"
+    r"|(?<!\w)(?:năm|nam|year|in)\s+(20\d{2})(?!\w|[-/])",
+    re.IGNORECASE,
+)
+_VN_WEEKDAY_RE = re.compile(
+    r"(?<!\w)(?:thứ|thu)\s*(?:[2-7]|hai|ba|tư|tu|năm|nam|sáu|sau|bảy|bay)(?!\w)"
+    r"|(?<!\w)(?:chủ\s+nhật|chu\s+nhat)(?!\w)",
+    re.IGNORECASE,
+)
+_EN_WEEKDAY_FULL_RE = re.compile(
+    r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+    re.IGNORECASE,
+)
+_EN_WEEKDAY_ABBR_RE = re.compile(
+    r"\b(?:(?:last|this|next|past)\s+(?:mon|tue|wed|thu|fri|sat|sun)"
+    r"|(?:mon|tue|wed|thu|fri|sat|sun)(?:\s*[-–]\s*|\s+(?:to|through|until)\s+)(?:mon|tue|wed|thu|fri|sat|sun))\b",
+    re.IGNORECASE,
+)
+_UNSUPPORTED_REL_TIME_RE = re.compile(
+    r"(?<!\w)(?:tuần|tuan|tháng|thang|quý|quy|năm|nam)\s+(?:trước|truoc)\s+(?:nữa|nua)(?!\w)"
+    r"|(?<!\w)(?:tuần|tuan|tháng|thang|quý|quy|năm|nam)\s+(?:tới|toi|sau|vừa\s+rồi|vua\s+roi)(?!\w)"
+    r"|(?<!\w)(?:năm|nam)\s+(?:ngoái|ngoai|trước|truoc)(?!\w)"
+    r"|(?<!\w)(?:ngày\s+mai|ngay\s+mai|hôm\s+trước|hom\s+truoc)(?!\w)"
+    r"|(?<!\w)(?:tuần|tuan)\s+(?:thứ\s+|thu\s+)?\d+(?!\w)"
+    r"|(?<!\w)(?:đầu|dau|cuối|cuoi|giữa|giua)\s+(?:tuần|tuan|tháng|thang|quý|quy|năm|nam)(?!\w)"
+    r"|(?<!\w)\d+\s+(?:tuần|tuan|tháng|thang|quý|quy|năm|nam)\s+(?:trước|truoc|qua|gần\s+đây|gan\s+day)(?!\w)"
+    r"|(?<!\w)(?:ngày|ngay)\s+\d{1,2}(?!\s*/|\d)"
+    r"|\b(?:next|following)\s+(?:week|month|quarter|year|day)\b"
+    r"|\b(?:last|previous)\s+year\b"
+    r"|\btomorrow\b"
+    r"|\bweek\s+\d+\b"
+    r"|\b\d+\s+(?:weeks?|months?|quarters?|years?)\s+ago\b",
+    re.IGNORECASE,
+)
+
+_TOKEN_RE = re.compile(r"[^\W_]+")
+_BN_WORD_RE = re.compile(r"(?<!\w)bn(?!\w)")
+_BN_AFTER_GREETING_RE = re.compile(r"(?<!\w)(?:chào|chao)(?:,\s*|\s+)$")
+_BN_BEFORE_YOU_RE = re.compile(
+    r"^\s+(?:làm|lam|(?:có|co)\s+(?:thể|the)|giúp|giup|(?:hỗ|ho)\s+(?:trợ|tro)|(?:là|la)\s+ai)(?!\w)"
+)
+_ABBR_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?<!\w)(?:bnhieu|bnh)(?!\w)"), "bao nhiêu"),
+    (re.compile(r"(?<!\w)gd(?!\w)"), "giao dịch"),
+    (re.compile(r"(?<!\w)(?:đc|dc)(?!\w)"), "được"),
+    (re.compile(r"(?<!\w)(?:ko|hok|k)(?!\w)"), "không"),
+    (re.compile(r"(?<!\w)dt(?!\w)"), "doanh thu"),
+    (re.compile(r"(?<!\w)hnay(?!\w)"), "hôm nay"),
+    (re.compile(r"(?<!\w)hqua(?!\w)"), "hôm qua"),
+    (re.compile(r"(?<!\w)trc(?!\w)"), "trước"),
+)
+_MONTH_ABBR_RE = re.compile(r"(?<!\w)t(1[0-2]|0?[1-9])(?!\w)")
+_WEEK_WORD_RE = re.compile(r"(?<!\w)(?:tuần|tuan)(?!\w)")
+_REL_TIME_FOLLOW_RE = re.compile(r"^\s+(?:này|nay|sau|trước|truoc)(?!\w)")
+_YEAR_FOLLOW_RE = re.compile(r"^(?:\s*/\s*|\s+)20\d{2}(?!\w)")
+_DOANH_THU_BEFORE_RE = re.compile(r"(?<!\w)doanh\s+thu\s+$")
+_WEEKDAY_RANGE_RE = re.compile(
+    r"(?<!\w)t[2-7](?:\s*[-–]\s*|\s+(?:đến|den|tới|toi)\s+)t[2-7](?!\w)"
+)
+_VN_WEEKDAY_RANGE_RE = re.compile(
+    r"(?<!\w)(?:thứ|thu)\s*[2-7](?:\s*[-–]\s*|\s+(?:đến|den|tới|toi)\s+)(?:thứ|thu)\s*[2-7](?!\w)",
+    re.IGNORECASE,
+)
+_EN_WEEKDAY_RANGE_RE = re.compile(
+    r"\b(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)"
+    r"(?:\s*[-–]\s*|\s+(?:to|through|until)\s+)"
+    r"(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b",
+    re.IGNORECASE,
+)
+_WEEKDAY_SINGLE_TOKEN_RE = re.compile(r"(?<!\w)t[2-7](?!\w)", re.IGNORECASE)
+_WEEKDAY_REL_TOKEN_RE = re.compile(
+    r"(?<!\w)t[2-7]\s+(?:này|nay|trước|truoc|sau)(?!\w)",
+    re.IGNORECASE,
+)
+_QUARTER_RE = re.compile(
+    r"(?<!\w)(?:quý|quy)\s*([1-4])(?:\s*(?:/|-|\s+năm|\s+nam)?\s*(20\d{2}))?(?!\w)"
+    r"|(?<!\w)q([1-4])(?:\s*(?:/|-|\s+năm)?\s*(20\d{2}))?(?!\w)",
+    re.IGNORECASE,
+)
+_QUARTER_INVALID_RE = re.compile(
+    r"(?<!\w)(?:quý|quy)\s*(?:0|[5-9]|\d{2,})(?!\w)|(?<!\w)q(?:0|[5-9])(?!\w)",
+    re.IGNORECASE,
+)
+_VI_DIACRITIC_RE = re.compile(
+    r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
+    re.IGNORECASE,
+)
+_ORDINAL_NEIGHBOUR_WORDS: frozenset[str] = frozenset(
+    {"lần", "lan", "đơn", "don", "khách", "khach", "người", "nguoi", "cái", "cai", "bước", "buoc"}
+)
+_BARE_THU_NON_WEEKDAY_PREV: frozenset[str] = frozenset(
+    {"doanh", "tien", "phi", "da", "tong", "muc", "nguon", "khoan"}
+)
+_WEEKDAY_CUE_PHRASES: tuple[str, ...] = (
+    "cn",
+    "chủ nhật",
+    "hôm qua",
+    "hôm nay",
+    "vừa rồi",
+)
+_WEEKDAY_SINGLE_CUE_PHRASES: tuple[str, ...] = (
+    *_WEEKDAY_CUE_PHRASES,
+    "tuần này",
+    "tuần trước",
+)
+
+
+def _strip_diacritics(text: str) -> str:
+    s = unicodedata.normalize("NFC", text).lower().replace("đ", "d")
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return unicodedata.normalize("NFC", s)
+
+
+def _expand_bn(text: str) -> str:
+    def _replace_bn(m: re.Match[str]) -> str:
+        before = text[: m.start()]
+        after = text[m.end() :]
+        if _BN_AFTER_GREETING_RE.search(before) or _BN_BEFORE_YOU_RE.match(after):
+            return "bạn"
+        return "bao nhiêu"
+
+    return _BN_WORD_RE.sub(_replace_bn, text)
+
+
+def _expand_month_abbrs(text: str) -> str:
+    if _WEEK_WORD_RE.search(text):
+        return text
+    has_weekday_cue = bool(_WEEKDAY_RANGE_RE.search(text)) or _has_any_phrase(
+        _tokenize(text), _WEEKDAY_CUE_PHRASES
+    )
+
+    def _replace_month(m: re.Match[str]) -> str:
+        after = text[m.end() :]
+        if _REL_TIME_FOLLOW_RE.match(after):
+            return m.group(0)
+        month_num = int(m.group(1))
+        if month_num >= 10:
+            return f"tháng {month_num}"
+        if _YEAR_FOLLOW_RE.match(after):
+            return f"tháng {month_num}"
+        if 2 <= month_num <= 7 and has_weekday_cue:
+            return m.group(0)
+        before = text[: m.start()]
+        if _DOANH_THU_BEFORE_RE.search(before):
+            return f"tháng {month_num}"
+        return m.group(0)
+
+    return _MONTH_ABBR_RE.sub(_replace_month, text)
+
+
+def _prepare_question(text: str) -> str:
+    """Lowercase NFC question with context-aware chat and month abbreviations expanded, preserving diacritics."""
+    s = unicodedata.normalize("NFC", (text or "")[:_MAX_QUESTION_CHARS]).lower()
+    s = _expand_bn(s)
+    for pattern, replacement in _ABBR_PATTERNS:
+        s = pattern.sub(replacement, s)
+    s = _expand_month_abbrs(s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _tokenize(text: str) -> tuple[str, ...]:
+    return tuple(_TOKEN_RE.findall(unicodedata.normalize("NFC", text).lower()))
+
+
+def _token_matches(q_tok: str, p_tok: str, p_stripped: str) -> bool:
+    """Match identical tokens, or an unaccented question token equal to the stripped phrase token."""
+    if q_tok == p_tok:
+        return True
+    return q_tok == _strip_diacritics(q_tok) and q_tok == p_stripped
+
+
+def _has_phrase(q_tokens: tuple[str, ...], phrase: str) -> bool:
+    """Match an accented phrase against question tokens without colliding differently accented words."""
+    p_norm = unicodedata.normalize("NFC", phrase).lower().strip()
+    p_tokens = _tokenize(p_norm)
+    n = len(p_tokens)
+    if n == 0 or n > len(q_tokens):
+        return False
+    p_pairs = tuple((pt, _strip_diacritics(pt)) for pt in p_tokens)
+    for start in range(len(q_tokens) - n + 1):
+        end = start + n
+        if all(
+            _token_matches(q_tokens[start + offset], pt, ps)
+            for offset, (pt, ps) in enumerate(p_pairs)
+        ):
+            if p_norm == "thu trùng" and end < len(q_tokens) and q_tokens[end] in ("bình", "binh"):
+                continue
+            if p_norm == "trả thiếu" and start > 0 and q_tokens[start - 1] in ("kiểm", "kiem", "điều", "dieu"):
+                continue
+            return True
+    return False
+
+
+def _has_any_phrase(q_tokens: tuple[str, ...], phrases: tuple[str, ...]) -> bool:
+    return any(_has_phrase(q_tokens, phrase) for phrase in phrases)
+
+
+def _matches_money_where(q_tokens: tuple[str, ...]) -> bool:
+    """Match 'tiền ... ở đâu' with accent-aware tokens so 'tiện ... ở đâu' does not collide."""
+    tien_idx: int | None = None
+    for idx, tok in enumerate(q_tokens):
+        if _token_matches(tok, "tiền", "tien"):
+            tien_idx = idx
+            break
+    if tien_idx is None:
+        return False
+    for idx in range(tien_idx + 1, len(q_tokens) - 1):
+        if _token_matches(q_tokens[idx], "ở", "o") and _token_matches(q_tokens[idx + 1], "đâu", "dau"):
+            return True
+    return False
+
+
+def _is_standalone_greeting(q_tokens: tuple[str, ...]) -> bool:
+    if not q_tokens:
+        return False
+    if not any(_token_matches(q_tokens[0], lead, _strip_diacritics(lead)) for lead in _GREETING_LEAD_TOKENS):
+        return False
+    rest = q_tokens[1:]
+    if not rest:
+        return True
+    for tail in _GREETING_TAIL_PHRASES:
+        tail_tokens = _tokenize(tail)
+        if len(rest) == len(tail_tokens) and all(
+            _token_matches(r_tok, t_tok, _strip_diacritics(t_tok))
+            for r_tok, t_tok in zip(rest, tail_tokens)
+        ):
+            return True
+    return False
+
+
+_P1_PHRASES: tuple[str, ...] = (
+    "p1",
+    "rủi ro cao",
+    "ưu tiên cao",
+    "khẩn cấp",
+    "nghiêm trọng",
+    "high risk",
+    "high priority",
+    "urgent",
+    "critical",
+)
+_P2_PHRASES: tuple[str, ...] = ("p2", "ưu tiên trung bình", "medium priority")
+_P3_PHRASES: tuple[str, ...] = ("p3", "ưu tiên thấp", "low priority")
+_PENDING_APPROVAL_PHRASES: tuple[str, ...] = (
+    "pending approval",
+    "chờ duyệt",
+    "chờ phê duyệt",
+    "awaiting approval",
+)
+_PROPOSED_PHRASES: tuple[str, ...] = ("proposed", "đã đề xuất")
+_APPROVED_PHRASES: tuple[str, ...] = ("approved", "đã duyệt")
+_REJECTED_PHRASES: tuple[str, ...] = ("rejected", "từ chối")
+
+_REINVESTIGATE_PHRASES: tuple[str, ...] = (
+    "kiểm tra lại",
+    "điều tra lại",
+    "tính lại",
+    "nghi ngờ",
+    "ghép nhầm",
+    "đã hoàn rồi",
+    "chắc đã chọn đúng tuyến",
+    "chọn đúng tuyến",
+    "kiểm tra giúp",
+    "check lại",
+    "soát lại",
+)
+_CASE_STATS_PHRASES: tuple[str, ...] = (
+    "bao nhiêu hồ sơ",
+    "hồ sơ mới",
+    "đã giải quyết",
+    "hồ sơ đã đóng",
+    "hồ sơ còn mở",
+    "case đã đóng",
+    "case còn mở",
+    "thống kê hồ sơ",
+    "vòng đời hồ sơ",
+)
+_PREFILL_DRAFT_PHRASES: tuple[str, ...] = (
+    "soạn nháp",
+    "điền nháp",
+    "điền sẵn bản nháp",
+    "điền sẵn nháp",
+    "bản nháp",
+    "nháp hoàn",
+    "nháp khiếu nại",
+    "nháp bút toán",
+    "tạo bản nháp",
+    "lập bản nháp",
+    "viết bản nháp",
+    "soạn khiếu nại",
+)
+_VPBANK_ADVISORY_PHRASES: tuple[str, ...] = (
+    "biểu phí",
+    "kênh này phù hợp",
+    "chấm kênh",
+    "đề xuất kênh",
+    "tư vấn kênh",
+    "so sánh kênh",
+    "phí vpbank",
+)
+_CONSENT_GUIDE_PHRASES: tuple[str, ...] = (
+    "tắt chia sẻ",
+    "bật chia sẻ",
+    "chia sẻ dữ liệu",
+    "đồng ý chia sẻ",
+    "quyền đồng ý",
+    "cơ chế đồng ý",
+    "tắt đồng ý",
+    "bật đồng ý",
+    "thu hồi đồng ý",
+    "đồng ý ai",
+    "rm sẽ xem được",
+    "rm xem được",
+)
+_SINGLE_ORDER_PHRASES: tuple[str, ...] = ("đơn này", "đơn hàng này", "this order")
+_PERIOD_OVERVIEW_GUARD_PHRASES: tuple[str, ...] = (
+    "tổng quan",
+    "doanh thu",
+    "đang về",
+    "đang chờ về",
+    "bên nào đang giữ",
+    "overview",
+    "revenue",
+    "in transit",
+)
+_EN_EXTRA_ANOMALY_PHRASES: tuple[str, ...] = ("errors", "wrong orders", "failed orders")
+_ANOMALY_QUERY_PHRASES: tuple[str, ...] = (
+    "bất thường",
+    "thất thường",
+    "đơn lệch",
+    "đơn hàng lệch",
+    "giao dịch lệch",
+    "đơn nào lệch",
+    "đơn nào bị lệch",
+    "đơn nào lỗi",
+    "đơn nào bị lỗi",
+    "đơn nào sai lệch",
+    "đơn nào chưa khớp",
+    "đơn nào không khớp",
+    "giao dịch nào lệch",
+    "giao dịch nào bị lệch",
+    "giao dịch nào lỗi",
+    "có gì lệch",
+    "gì lệch",
+    "có đơn lệch",
+    "có giao dịch lệch",
+    "danh sách đơn",
+    "danh sách đơn hàng",
+    "danh sách giao dịch",
+    "list orders",
+    "order list",
+    "orders list",
+    "bị lệch",
+    "lệch nhiều",
+    "bị lỗi",
+    "đơn lỗi",
+    "đơn hàng lỗi",
+    "giao dịch lỗi",
+    "cần xử lý",
+    "sai lệch",
+    "rủi ro cao",
+    "ngoại lệ",
+    "đơn p1",
+    "đơn p2",
+    "đơn p3",
+    "ưu tiên p1",
+    "ưu tiên cao",
+    "lệch tiền",
+    "chưa khớp",
+    "không khớp",
+    "thu trùng",
+    "trừ tiền hai lần",
+    "cod chưa nộp",
+    "chưa nộp cod",
+    "lệch phí",
+    "phí cao hơn",
+    *_EN_EXTRA_ANOMALY_PHRASES,
+)
+_APPROVAL_STATUS_PHRASES: tuple[str, ...] = (
+    "cấp duyệt",
+    "hai người",
+    "2 người",
+    "hàng chờ duyệt",
+    "phê duyệt",
+    "chờ duyệt",
+    "trạng thái duyệt",
+    "cần duyệt",
+    "duyệt cấp",
+)
+_PERIOD_METRICS_PHRASES: tuple[str, ...] = (
+    "đơn quá hạn",
+    "đơn mới",
+    "doanh thu",
+    "tổng quan",
+    "bán được",
+    "đang về",
+    "đang chờ về",
+    "chờ về",
+    "quá hạn",
+    "kỳ này",
+    "tháng này",
+    "tháng trước",
+    "last month",
+    "bên nào đang giữ",
+    "ai đang giữ tiền",
+    "ai giữ tiền",
+    "dòng tiền",
+    "tỷ lệ khớp",
+    "tổng số đơn",
+    "tổng tiền",
+    "đã khớp",
+    "khớp được",
+    "tiền đã khớp",
+    "bao nhiêu đơn",
+    "in transit",
+    "how many orders",
+    "total orders",
+    "total revenue",
+    "matched amount",
+    "total matched",
+    "how much matched",
+    "how much money",
+)
+_MATCHED_METRIC_PHRASES: tuple[str, ...] = (
+    "đã khớp",
+    "khớp được",
+    "tiền đã khớp",
+    "matched",
+)
+_IN_TRANSIT_COUNT_PHRASES: tuple[str, ...] = (
+    "bao nhiêu đơn đang về",
+    "bao nhiêu đơn đang chờ về",
+    "mấy đơn đang về",
+    "mấy đơn đang chờ về",
+    "số đơn đang về",
+    "số đơn đang chờ về",
+    "how many orders are in transit",
+    "how many orders in transit",
+    "how many in transit orders",
+    "in transit orders",
+    "orders in transit",
+    "orders are in transit",
+)
+_ORDER_EXPLAIN_PHRASES: tuple[str, ...] = (
+    "đơn này",
+    "đơn hàng này",
+    "vì sao",
+    "tại sao",
+    "thiếu tiền",
+    "giải thích",
+    "hoàn tiền",
+    "phí giao dịch",
+    "phí thanh toán",
+    "phí thẻ",
+    "phí cổng thanh toán",
+    "trừ phí",
+    "tính phí",
+    "chi tiết đơn",
+    "xem đơn",
+)
+_EXPLICIT_SHOP_WIDE_PHRASES: tuple[str, ...] = (
+    "đơn quá hạn",
+    "đơn mới",
+    "bao nhiêu đơn",
+    "bao nhiêu giao dịch",
+    "mấy đơn",
+    "mấy giao dịch",
+    "số đơn",
+    "đơn nào",
+    "giao dịch nào",
+    "kênh nào",
+    "các đơn",
+    "những đơn",
+    "các giao dịch",
+    "những giao dịch",
+    "danh sách",
+    "liệt kê",
+    "tất cả",
+    "toàn bộ",
+    "how many orders",
+    "how many",
+    "total orders",
+    "total revenue",
+    "tổng số đơn",
+    "tổng quan",
+    "overview",
+    "cửa hàng",
+    "shop mình",
+    "doanh thu",
+    "revenue",
+    "bán được",
+    "kênh shopee",
+    "kênh tiktok",
+    "kênh lazada",
+    "kênh grab",
+    "kênh pos",
+    "kênh web",
+    "errors",
+    "wrong orders",
+    "failed orders",
+)
+_SHOP_WIDE_QUERY_PHRASES: tuple[str, ...] = (
+    *_EXPLICIT_SHOP_WIDE_PHRASES,
+    "tỷ lệ khớp",
+    "đã khớp",
+    "khớp được",
+    "tổng tiền",
+    "đang về",
+    "đang chờ về",
+    "chờ về",
+    "in transit",
+    "how much matched",
+    "matched amount",
+    "total matched",
+    "total money",
+    "kỳ này",
+)
+_THANKS_PHRASES: tuple[str, ...] = (
+    "cảm ơn",
+    "cám ơn",
+    "thanks",
+    "thank you",
+    "thank u",
+    "thx",
+    "tks",
+    "appreciate it",
+    "much appreciated",
+)
+_THANKS_FILLER_TOKENS: tuple[str, ...] = (
+    "bạn",
+    "anh",
+    "chị",
+    "em",
+    "shop",
+    "ad",
+    "dosana",
+    "trợ",
+    "lý",
+    "nhiều",
+    "rất",
+    "lắm",
+    "nha",
+    "nhé",
+    "ạ",
+    "ơi",
+    "ok",
+    "okay",
+    "for",
+    "that",
+    "this",
+    "it",
+    "so",
+    "very",
+    "much",
+    "a",
+    "lot",
+    "again",
+    "you",
+    "really",
+    "i",
+    "we",
+    "your",
+    "help",
+    "the",
+    "info",
+    "assistant",
+    "bot",
+    "ai",
+    "great",
+)
+_STRONG_ORDER_PHRASES: tuple[str, ...] = (
+    "this transaction",
+    "đơn này",
+    "đơn hàng này",
+    "đơn đó",
+    "đơn hàng đó",
+    "đơn kia",
+    "mã này",
+    "mã đó",
+    "giao dịch này",
+    "giao dịch đó",
+    "cái này",
+    "cái đó",
+    "khoản này",
+    "khoản đó",
+    "hồ sơ này",
+    "hồ sơ đó",
+    "của nó",
+    "this order",
+    "that order",
+    "the order",
+    "this one",
+    "that one",
+    "about that",
+    "explain that",
+    "check that",
+)
+_WEAK_ORDER_PHRASES: tuple[str, ...] = (
+    "của đơn",
+    "đơn trên",
+    "tiền về chưa",
+    "đã về chưa",
+    "vì sao",
+    "tại sao",
+    "sao lại lệch",
+    "sao lệch",
+    "thiếu tiền",
+    "why",
+    "ai xử lý",
+    "ai phụ trách",
+    "chi tiết",
+    "cụ thể hơn",
+    "rõ hơn",
+    "xem thêm",
+    "details",
+    "detail",
+)
+_SHOP_TOPIC_PHRASES: tuple[str, ...] = (
+    "doanh thu",
+    "revenue",
+    "sales",
+    "bán được",
+    "cửa hàng",
+    "shop",
+    "anomalies",
+    "nợ tiền",
+    "tiền tôi",
+    "tiền mình",
+)
+_ANOMALY_LIST_PHRASES: tuple[str, ...] = (
+    "đơn lệch",
+    "đơn hàng lệch",
+    "giao dịch lệch",
+    "đơn bị lệch",
+    "đơn lỗi",
+    "đơn bị lỗi",
+    "đơn bất thường",
+    "giao dịch bất thường",
+    "đơn chưa khớp",
+    "đơn không khớp",
+    "đơn p1",
+    "đơn p2",
+    "đơn p3",
+)
+# With an order open, a question on one of these topics is about that order.
+_ORDER_TOPIC_PHRASES: tuple[str, ...] = (
+    "trạng thái",
+    "nguyên nhân",
+    "thu thừa",
+    "quyết toán",
+    "phí",
+    "đã hoàn",
+    "status",
+    "root cause",
+    "overpaid",
+    "payout",
+    "settlement",
+    "lệch",
+    "thiếu",
+    "tiền",
+    "chứng từ",
+    "xử lý",
+    "làm gì",
+    "khách",
+    "shipper",
+    "đối soát",
+    "nghiêm trọng",
+    "kênh",
+    "khớp",
+    "missing",
+    "short",
+    "paid",
+    "next",
+    "handle",
+    "handles",
+    "evidence",
+    "money",
+    "sao lại thế",
+    "chuyện gì",
+    "what happened",
+    "bằng chứng",
+    "khắc phục",
+    "khiếu nại",
+    "bước tiếp theo",
+    "rủi ro",
+    "ngày đặt",
+    "đặt ngày nào",
+)
+_THIS_THAT_VERB_NEXT: frozenset[str] = frozenset(
+    {"been", "match", "matched", "is", "was", "has", "not", "mean", "late", "due", "wrong"}
+)
+_ORDER_PREDICATE_TOKENS: tuple[str, ...] = (
+    "đã",
+    "đang",
+    "bị",
+    "chưa",
+    "không",
+    "còn",
+    "có",
+    "về",
+    "thiếu",
+    "khớp",
+    "sao",
+    "thế",
+    "như",
+    "vì",
+    "tại",
+)
+_ORDER_PLURAL_PREV_TOKENS: frozenset[str] = frozenset(
+    {
+        "nhiêu",
+        "nhieu",
+        "mấy",
+        "may",
+        "các",
+        "cac",
+        "những",
+        "nhung",
+        "mọi",
+        "moi",
+        "tất",
+        "tat",
+        "cả",
+        "ca",
+        "số",
+        "so",
+        "nhiều",
+        "có",
+        "co",
+        "danh",
+        "sách",
+        "sach",
+        "lọc",
+        "loc",
+        "xem",
+    }
+)
+_MORE_NEGATION_PREV_TOKENS: frozenset[str] = frozenset(
+    {"no", "not", "nothing", "any", "never", "without", "much", "one", "two"}
+)
+_IT_NON_ORDER_FOLLOW_TOKENS: frozenset[str] = frozenset(
+    {"raining", "snowing", "sunny", "cloudy", "windy", "weather", "cold", "hot", "warm"}
+)
+_ORDER_ADJACENT_WORDS: frozenset[str] = frozenset(
+    {"don", "hang", "cai", "khoan", "dich", "order"}
+)
+_BARE_NO_NON_PRONOUN_PREV: frozenset[str] = frozenset(
+    {
+        "an",
+        "ai",
+        "con",
+        "tra",
+        "vay",
+        "bi",
+        "nguoi",
+        "khach",
+        "chu",
+        "so",
+        "tien",
+        "khoan",
+        "phai",
+        "dang",
+        "chua",
+        "khong",
+        "da",
+    }
+)
+_BARE_NO_NON_PRONOUN_NEXT: frozenset[str] = frozenset(
+    {"more", "thanks", "thank", "way", "problem", "one", "need", "worries", "idea", "tien", "nan"}
+)
+_BARE_NO_VI_PREDICATE_NEXT: frozenset[str] = frozenset(
+    {"bi", "da", "thieu", "lech", "dang", "khop", "con", "sao"}
+)
+_BARE_DO_NON_PRONOUN_NEXT: frozenset[str] = frozenset(
+    {"you", "i", "we", "they", "it", "not", "this", "that", "more", "dau", "vi"}
+)
+_IDENTITY_GREETING_PHRASES: tuple[str, ...] = (
+    "bạn được tạo bởi ai",
+    "bạn được ai tạo ra",
+    "ai tạo ra bạn",
+    "bạn do ai tạo ra",
+    "ai làm ra bạn",
+    "bạn tên gì",
+    "bạn tên là gì",
+    "who made you",
+)
+_GREETING_PHRASES: tuple[str, ...] = (
+    "xin chào",
+    "chào bạn",
+    "chào anh",
+    "chào chị",
+    "chào em",
+    "chào shop",
+    "chào ad",
+    "chào dosana",
+    "chào trợ lý",
+    "chào buổi sáng",
+    "chào buổi chiều",
+    "chào buổi tối",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "hello there",
+    "hi there",
+    "hey there",
+    "bạn làm được gì",
+    "bạn làm được những gì",
+    "bạn có thể làm gì",
+    "bạn có thể làm được gì",
+    "bạn biết làm gì",
+    "bạn có thể giúp gì",
+    "bạn giúp được gì",
+    "bạn giúp được những gì",
+    "bạn giúp gì được",
+    "bạn hỗ trợ gì",
+    "bạn hỗ trợ được gì",
+    "hỗ trợ được gì",
+    "hỗ trợ những gì",
+    "trợ lý làm được gì",
+    "dosana làm được gì",
+    "bạn là ai",
+    *_IDENTITY_GREETING_PHRASES,
+    "có tính năng gì",
+    "what can you do",
+    "what do you do",
+    "how can you help",
+    "how can you assist",
+    "what can you help with",
+    "who are you",
+    "what are your capabilities",
+)
+_GREETING_LEAD_TOKENS: tuple[str, ...] = (
+    "chào",
+    "hello",
+    "hi",
+    "hey",
+    "alo",
+    "greetings",
+)
+_GREETING_TAIL_PHRASES: tuple[str, ...] = (
+    "dosana",
+    "bot",
+    "ai",
+    "trợ lý",
+    "bạn",
+    "anh",
+    "chị",
+    "em",
+    "shop",
+    "ad",
+    "ơi",
+    "nha",
+    "nhé",
+    "ạ",
+)
+_DRAFT_REFUND_PHRASES: tuple[str, ...] = ("hoàn tiền", "nháp hoàn")
+_DRAFT_JOURNAL_PHRASES: tuple[str, ...] = ("bút toán", "nháp bút toán")
+_DRAFT_CLAIM_PHRASES: tuple[str, ...] = ("khiếu nại", "nháp khiếu nại")
 
 _ROOT_CAUSE_LABELS_VI: dict[str, str] = {
     "FEE_NOT_ACCRUED": "Chưa hạch toán phí cổng",
@@ -158,7 +1240,7 @@ _ROOT_CAUSE_PHRASE_MAP: tuple[tuple[tuple[str, ...], str], ...] = (
     (("cod chưa nộp", "chưa nộp cod", "shipper chưa nộp", "cod not remitted", "unremitted cod"), "COD_NOT_REMITTED"),
     (("phí cao hơn", "lệch phí", "thu thừa phí", "fee overcharge", "overcharged fee"), "FEE_OVERCHARGE"),
     (("payout quá hạn", "chậm payout", "quá hạn quyết toán", "settlement late", "late payout", "overdue payout"), "SETTLEMENT_LATE"),
-    (("tranh chấp thẻ", "chargeback"), "CHARGEBACK"),
+    (("tranh chấp thẻ", "chargeback", "chargebacks"), "CHARGEBACK"),
     (("hủy chưa hoàn", "chưa hoàn khách", "cancel not refunded", "cancelled not refunded"), "CANCEL_NOT_REFUNDED"),
     (("thanh toán thiếu", "trả thiếu", "partial payment"), "PARTIAL_PAYMENT"),
     (("báo có chưa gắn", "chuyển khoản chưa khớp", "unmatched transfer"), "TRANSFER_UNMATCHED"),
@@ -197,28 +1279,59 @@ def _lock_reason_en(order_root_cause: str, draft_type: DraftType, exposure_vnd: 
     return "Draft creation is locked for this order."
 
 
+def _extract_channel_code(ctx: AssistantQueryContext) -> str | None:
+    """Extract normalized channel code from target_context or question text."""
+    tc = ctx.target_context
+    if tc and tc.channel_code:
+        return tc.channel_code.strip().upper()
+    q = ctx.question.lower()
+    q_tokens = _tokenize(_prepare_question(ctx.question))
+    if "shopeefood" in q or "shopee food" in q or re.search(r"\bsfood\b", q):
+        return "SFOOD"
+    if "shopee" in q:
+        return "SHOPEE"
+    if "tiktok" in q:
+        return "TIKTOK"
+    if "lazada" in q:
+        return "LAZADA"
+    if "grab" in q:
+        return "GRAB"
+    if re.search(r"\bwebsite\b|\bweb\b", q):
+        return "WEB"
+    if re.search(r"\bpos\b", q) or _has_any_phrase(q_tokens, ("tại quầy",)):
+        return "POS"
+    return None
+
+
+def _unique_evidence_ids(order: OrderContext) -> tuple[str, ...]:
+    """Deduplicate evidence record IDs while preserving order (keeping all EvidenceItems intact)."""
+    return tuple(dict.fromkeys(ev.record_id for ev in order.evidence if ev.record_id))
+
+
+def _dedupe_evidence_list_in_text(text: str, order: OrderContext) -> str:
+    """Deduplicate comma-separated evidence ID lists in explanation/draft text."""
+    raw_ids = [ev.record_id for ev in order.evidence if ev.record_id]
+    unique_ids = list(dict.fromkeys(raw_ids))
+    if not raw_ids or len(unique_ids) == len(raw_ids):
+        return text
+    deduped_joined = ", ".join(unique_ids)
+    updated = text
+    for raw_joined in (
+        ", ".join(ev.record_id for ev in order.evidence),
+        ", ".join(raw_ids),
+    ):
+        if raw_joined and raw_joined != deduped_joined:
+            updated = updated.replace(raw_joined, deduped_joined)
+    return updated
+
+
 def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
     """Extract normalized, validated order filter criteria from question & target_context."""
-    q = ctx.question.lower()
     q_upper = ctx.question.upper()
+    q_tokens = _tokenize(_prepare_question(ctx.question))
     tc = ctx.target_context
 
-    channel_code: str | None = tc.channel_code.strip().upper() if (tc and tc.channel_code) else None
-    if not channel_code:
-        if "shopeefood" in q or "shopee food" in q or re.search(r"\bsfood\b", q):
-            channel_code = "SFOOD"
-        elif "shopee" in q:
-            channel_code = "SHOPEE"
-        elif "tiktok" in q:
-            channel_code = "TIKTOK"
-        elif "lazada" in q:
-            channel_code = "LAZADA"
-        elif "grab" in q:
-            channel_code = "GRAB"
-        elif re.search(r"\bwebsite\b|\bweb\b", q):
-            channel_code = "WEB"
-        elif re.search(r"\bpos\b", q) or "tại quầy" in q:
-            channel_code = "POS"
+    channel_code = _extract_channel_code(ctx)
 
     candidate_rc = tc.root_cause_code.strip().upper() if (tc and tc.root_cause_code) else None
     root_cause_code: str | None = (
@@ -231,43 +1344,26 @@ def _extract_anomaly_filters(ctx: AssistantQueryContext) -> dict[str, Any]:
                 break
     if not root_cause_code:
         for phrases, code in _ROOT_CAUSE_PHRASE_MAP:
-            if any(p in q for p in phrases):
+            if _has_any_phrase(q_tokens, phrases):
                 root_cause_code = code
                 break
 
     priority: str | None = None
-    if (
-        re.search(r"\bp1\b", q)
-        or "rủi ro cao" in q
-        or "ưu tiên cao" in q
-        or "khẩn cấp" in q
-        or "nghiêm trọng" in q
-        or "high risk" in q
-        or "high-risk" in q
-        or "high priority" in q
-        or "urgent" in q
-        or "critical" in q
-    ):
+    if _has_any_phrase(q_tokens, _P1_PHRASES):
         priority = "P1"
-    elif re.search(r"\bp2\b", q) or "ưu tiên trung bình" in q or "medium priority" in q:
+    elif _has_any_phrase(q_tokens, _P2_PHRASES):
         priority = "P2"
-    elif re.search(r"\bp3\b", q) or "ưu tiên thấp" in q or "low priority" in q:
+    elif _has_any_phrase(q_tokens, _P3_PHRASES):
         priority = "P3"
 
     approval_status: str | None = None
-    if (
-        "pending_approval" in q
-        or "chờ duyệt" in q
-        or "chờ phê duyệt" in q
-        or "pending approval" in q
-        or "awaiting approval" in q
-    ):
+    if _has_any_phrase(q_tokens, _PENDING_APPROVAL_PHRASES):
         approval_status = "PENDING_APPROVAL"
-    elif "proposed" in q or "đã đề xuất" in q:
+    elif _has_any_phrase(q_tokens, _PROPOSED_PHRASES):
         approval_status = "PROPOSED"
-    elif "approved" in q or "đã duyệt" in q:
+    elif _has_any_phrase(q_tokens, _APPROVED_PHRASES):
         approval_status = "APPROVED"
-    elif "rejected" in q or "từ chối" in q:
+    elif _has_any_phrase(q_tokens, _REJECTED_PHRASES):
         approval_status = "REJECTED"
 
     return {
@@ -304,61 +1400,731 @@ def _resolve_as_of_date(
     return "2026-12-02"
 
 
+def _parse_as_of_date(raw: str | None) -> date:
+    text = (raw or "").strip()
+    if text:
+        try:
+            return date.fromisoformat(text[:10])
+        except ValueError:
+            pass
+    return date(2026, 12, 2)
+
+
+def _format_vn_date(iso_date: str) -> str:
+    try:
+        return date.fromisoformat(iso_date[:10]).strftime("%d/%m/%Y")
+    except ValueError:
+        return iso_date
+
+
+def _format_period_range(period_from: str, period_to: str) -> str:
+    return f"{_format_vn_date(period_from)} - {_format_vn_date(period_to)}"
+
+
+def _whole_period_label(loc: Locale, as_of_date: str) -> str:
+    as_of = _format_vn_date(as_of_date)
+    return f"all data up to {as_of}" if loc == "en" else f"toàn kỳ dữ liệu đến {as_of}"
+
+
+def _unresolved_range_note(loc: Locale, used_period_label: str) -> str:
+    if loc == "en":
+        return (
+            "I could not resolve the specific time range in your question, "
+            f"so these results use {used_period_label}. "
+        )
+    return (
+        "Mình chưa thể xác định chính xác khoảng thời gian bạn nêu, "
+        f"nên kết quả bên dưới đang tính theo {used_period_label}. "
+    )
+
+
+@dataclass(frozen=True)
+class _TimeAnalysis:
+    period_from: str | None = None
+    period_to: str | None = None
+    names_time: bool = False
+    invalid_attempt: bool = False
+
+
+def _month_bounds(year: int, month: int) -> tuple[str, str]:
+    last_day = calendar.monthrange(year, month)[1]
+    return f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"
+
+
+def _quarter_bounds(year: int, quarter: int) -> tuple[str, str]:
+    start_month = (quarter - 1) * 3 + 1
+    end_month = start_month + 2
+    last_day = calendar.monthrange(year, end_month)[1]
+    return f"{year}-{start_month:02d}-01", f"{year}-{end_month:02d}-{last_day:02d}"
+
+
+def _resolve_single_vn_date(
+    day: int, month: int, year_str: str | None, ref: date
+) -> date | None:
+    if not (1 <= month <= 12 and 1 <= day <= 31):
+        return None
+    if year_str:
+        try:
+            return date(int(year_str), month, day)
+        except ValueError:
+            return None
+    try:
+        candidate = date(ref.year, month, day)
+    except ValueError:
+        return None
+    if candidate > ref:
+        try:
+            candidate = date(ref.year - 1, month, day)
+        except ValueError:
+            return None
+    return candidate
+
+
+def _resolve_vn_date_range(
+    d1: int,
+    m1: int,
+    y1_str: str | None,
+    d2: int,
+    m2: int,
+    y2_str: str | None,
+    ref: date,
+) -> tuple[str | None, str | None]:
+    if not (1 <= m1 <= 12 and 1 <= d1 <= 31 and 1 <= m2 <= 12 and 1 <= d2 <= 31):
+        return None, None
+    try:
+        if y1_str and y2_str:
+            start = date(int(y1_str), m1, d1)
+            end = date(int(y2_str), m2, d2)
+        elif y2_str:
+            y2 = int(y2_str)
+            y1 = y2 - 1 if m1 > m2 else y2
+            start = date(y1, m1, d1)
+            end = date(y2, m2, d2)
+        elif y1_str:
+            y1 = int(y1_str)
+            y2 = y1 + 1 if m1 > m2 else y1
+            start = date(y1, m1, d1)
+            end = date(y2, m2, d2)
+        else:
+            start = _resolve_single_vn_date(d1, m1, None, ref)
+            if start is None:
+                return None, None
+            y2 = start.year + 1 if m1 > m2 else start.year
+            end = date(y2, m2, d2)
+    except ValueError:
+        return None, None
+    if start > end:
+        return None, None
+    return start.isoformat(), end.isoformat()
+
+
+def _resolve_month_range(
+    m1: int,
+    y1_str: str | None,
+    m2: int,
+    y2_str: str | None,
+    ref: date,
+) -> tuple[str | None, str | None]:
+    if not (1 <= m1 <= 12 and 1 <= m2 <= 12):
+        return None, None
+    if y1_str and y2_str:
+        y1, y2 = int(y1_str), int(y2_str)
+    elif y2_str:
+        y2 = int(y2_str)
+        y1 = y2 - 1 if m1 > m2 else y2
+    elif y1_str:
+        y1 = int(y1_str)
+        y2 = y1 + 1 if m1 > m2 else y1
+    else:
+        y1 = ref.year - 1 if m1 > ref.month else ref.year
+        y2 = y1 + 1 if m1 > m2 else y1
+    start_iso = f"{y1}-{m1:02d}-01"
+    end_iso = _month_bounds(y2, m2)[1]
+    return _validate_iso_range(start_iso, end_iso)
+
+
+def _rewrite_en_months(question: str) -> str:
+    """Rewrite English months and dates as 'tháng N' or d/m so one set of patterns handles both languages."""
+
+    def _day_month(m: re.Match[str], day: str, name: str) -> str:
+        if name.lower() == "may" and name != "May":
+            return m.group(0)
+        year = f"/{m.group(3)}" if m.group(3) else ""
+        return f"{day}/{_EN_MONTH_NUMBERS[name.lower()]}{year}"
+
+    text = _EN_MONTH_DAY_RE.sub(lambda m: _day_month(m, m.group(2), m.group(1)), question)
+    text = _EN_DAY_MONTH_RE.sub(lambda m: _day_month(m, m.group(1), m.group(2)), text)
+
+    def _abbr(m: re.Match[str]) -> str:
+        prep, dash, name, year, joiner = m.groups()
+        if not (prep or dash or year) and joiner is None:
+            return m.group(0)
+        lead = f"{prep} " if prep else (dash or "")
+        return f"{lead}tháng {_EN_MONTH_ABBRS[name.lower()]}" + (f"/{year}" if year else "") + (joiner or "")
+
+    text = _EN_MONTH_ABBR_RE.sub(_abbr, text)
+
+    def _full(m: re.Match[str]) -> str:
+        word, year = m.group(1), m.group(2)
+        # Restrict 'may' so unaccented Vietnamese 'mấy' never collides.
+        if word.lower() == "may" and not year:
+            before, after = text[: m.start()], text[m.end() :]
+            if not re.search(
+                r"\b(?:in|for|of|during|since|from|to|until|through)\s+$", before, re.IGNORECASE
+            ):
+                if word != "May":
+                    return m.group(0)
+                if not re.search(r"\w", before) and (
+                    _EN_MAY_MODAL_FOLLOW_RE.match(after)
+                    or detect_response_locale(question, "vi") != "en"
+                ):
+                    return m.group(0)
+        return f"tháng {_EN_MONTH_NAMES[word.lower()]}" + (f"/{year}" if year else "")
+
+    return _EN_MONTH_TOKEN_RE.sub(_full, text)
+
+
+def _rewrite_time_text(question: str) -> str:
+    """Normalise the question and bring common time spellings to the forms the resolvers know."""
+    text = _prepare_question(_rewrite_en_months(question))
+
+    def _fraction(m: re.Match[str]) -> str:
+        num, den = int(m.group(1)), int(m.group(2))
+        if num > den or _DATE_LEAD_RE.search(text[: m.start()]):
+            return m.group(0)
+        return " " if den <= 4 else f" {_VAGUE_TIME_MARK} "
+
+    text = _FRACTION_RE.sub(_fraction, text)
+    is_comparison = bool(_COMPARE_RE.search(text))
+    if not is_comparison:
+        text = _BETWEEN_RE.sub(r"\1 đến ", text)
+
+    def _short_months(m: re.Match[str]) -> str:
+        first, joiner, second = int(m.group(1)), m.group(2), int(m.group(3))
+        is_list = joiner in ("và", "va", "and", ",")
+        if second > 12 or (is_list and (is_comparison or second != first + 1)):
+            return m.group(0)
+        return f"tháng {first} đến tháng {second}"
+
+    for pattern, replacement in _TIME_REWRITES:
+        text = pattern.sub(replacement, text)
+    text = _SHORT_MONTH_RANGE_RE.sub(_short_months, text)
+
+    def _rolling(m: re.Match[str]) -> str:
+        count, is_week = m.group(1), m.group(2) in ("tuần", "tuan")
+        if is_week and count and count.isdigit() and len(count) <= 3:
+            return f"{int(count) * 7} ngày qua"
+        return m.group(0) if count else ("7 ngày qua" if is_week else "30 ngày qua")
+
+    return _ROLLING_UNIT_RE.sub(_rolling, text)
+
+
+def _has_vn_weekday_match(text: str, pattern: re.Pattern[str]) -> bool:
+    """Match VN weekday patterns while ignoring bare 'thu' used as revenue/collection nouns."""
+    has_vi_diacritics = bool(_VI_DIACRITIC_RE.search(text))
+    for match in pattern.finditer(text):
+        matched = match.group(0)
+        prev_words = _TOKEN_RE.findall(text[max(0, match.start() - 24) : match.start()])[-1:]
+        next_words = _TOKEN_RE.findall(text[match.end() : match.end() + 24])[:2]
+        # Ordinals: "lần thứ hai", "đơn thứ 2", "bị thu hai lần", "khach thu 5"
+        if prev_words and prev_words[0] in _ORDINAL_NEIGHBOUR_WORDS:
+            continue
+        if next_words and next_words[0] in ("lần", "lan"):
+            continue
+        if not matched.startswith("thu"):
+            return True
+        if has_vi_diacritics:
+            continue
+        prev_tokens = _TOKEN_RE.findall(text[: match.start()])
+        prev_word = prev_tokens[-1] if prev_tokens else ""
+        if prev_word not in _BARE_THU_NON_WEEKDAY_PREV:
+            return True
+    return False
+
+
+def _has_unsupported_time_modifier(question: str, prepared: str) -> bool:
+    """Detect weekday, shifted, future, numbered-week, or other time cues that cannot map to exact dates."""
+    q_norm = unicodedata.normalize("NFC", question or "").lower()
+    if (
+        _has_vn_weekday_match(q_norm, _VN_WEEKDAY_RE)
+        or _WEEKDAY_RANGE_RE.search(q_norm)
+        or _has_vn_weekday_match(q_norm, _VN_WEEKDAY_RANGE_RE)
+        or _EN_WEEKDAY_RANGE_RE.search(q_norm)
+        or _WEEKDAY_REL_TOKEN_RE.search(q_norm)
+        or _EN_WEEKDAY_FULL_RE.search(q_norm)
+        or _EN_WEEKDAY_ABBR_RE.search(q_norm)
+        or _UNSUPPORTED_REL_TIME_RE.search(q_norm)
+        or _UNSUPPORTED_REL_TIME_RE.search(prepared)
+    ):
+        return True
+    if _WEEKDAY_SINGLE_TOKEN_RE.search(q_norm):
+        if _has_any_phrase(_tokenize(q_norm), _WEEKDAY_SINGLE_CUE_PHRASES):
+            return True
+    return False
+
+
+def _overlaps(span: tuple[int, int], claimed: list[tuple[int, int]]) -> bool:
+    s, e = span
+    return any(s < ce and e > cs for cs, ce in claimed)
+
+
+def _scan_single_time_candidates(
+    prepared: str,
+    ref: date,
+) -> tuple[list[tuple[str, str]], bool, bool, str]:
+    """Scan non-overlapping single-period mentions.
+
+    Returns (candidates, invalid_attempt, has_extra_unresolved, text with each mention replaced by a mark).
+    """
+    candidates: list[tuple[str, str]] = []
+    claimed: list[tuple[int, int]] = []
+    invalid_attempt = False
+    has_unresolved = False
+
+    def _claim(span: tuple[int, int]) -> bool:
+        if _overlaps(span, claimed):
+            return False
+        claimed.append(span)
+        return True
+
+    # 1. N ngày qua / N ngày gần đây / last N days (inclusive ending on ref)
+    for m in _LAST_N_DAYS_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        n = int(m.group(1) or m.group(2))
+        if 1 <= n <= 3660:
+            start_d = ref - timedelta(days=n - 1)
+            candidates.append((start_d.isoformat(), ref.isoformat()))
+        else:
+            has_unresolved = True
+
+    # 2. ISO single date (YYYY-MM-DD)
+    for m in _ISO_DATE_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        iso = m.group(1)
+        p_from, p_to = _validate_iso_range(iso, iso)
+        if p_from and p_to:
+            candidates.append((p_from, p_to))
+        else:
+            invalid_attempt = True
+
+    # 3. VN single date (dd/mm, dd/mm/yyyy, ngày dd/mm)
+    for m in _VN_SINGLE_DATE_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        resolved = _resolve_single_vn_date(
+            int(m.group(1)), int(m.group(2)), m.group(3), ref
+        )
+        if resolved is not None:
+            iso = resolved.isoformat()
+            candidates.append((iso, iso))
+        else:
+            invalid_attempt = True
+
+    # 4. Relative quarter (quý này/trước, this/last quarter)
+    for m in _REL_QUARTER_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        mod = (m.group(1) or m.group(2) or "").lower()
+        cur_q = (ref.month - 1) // 3 + 1
+        if mod in ("trước", "truoc", "last"):
+            year, q = (ref.year - 1, 4) if cur_q == 1 else (ref.year, cur_q - 1)
+        else:
+            year, q = ref.year, cur_q
+        candidates.append(_quarter_bounds(year, q))
+
+    # 5. Explicit quarter (quý 1..4, Q1..Q4) & invalid quarter attempt (quý 5, Q6)
+    for m in _QUARTER_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        quarter = int(m.group(1) or m.group(3))
+        year_str = m.group(2) or m.group(4)
+        start_month = (quarter - 1) * 3 + 1
+        if year_str:
+            year = int(year_str)
+        else:
+            year = ref.year - 1 if start_month > ref.month else ref.year
+        candidates.append(_quarter_bounds(year, quarter))
+
+    for m in _QUARTER_INVALID_RE.finditer(prepared):
+        if _claim(m.span()):
+            invalid_attempt = True
+
+    # 6. Relative month (tháng này/trước, this/last month)
+    for m in _REL_MONTH_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        mod = (m.group(1) or m.group(2) or "").lower()
+        if mod in ("trước", "truoc", "last"):
+            year, month = (ref.year - 1, 12) if ref.month == 1 else (ref.year, ref.month - 1)
+        else:
+            year, month = ref.year, ref.month
+        candidates.append(_month_bounds(year, month))
+
+    # 7. Explicit month (tháng 1..12, thang 1..12, month 1..12, expanded t11)
+    for m in _PREPARED_MONTH_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        month = int(m.group(1))
+        year_str = m.group(2)
+        if 1 <= month <= 12:
+            year = (
+                int(year_str)
+                if year_str
+                else (ref.year - 1 if month > ref.month else ref.year)
+            )
+            candidates.append(_month_bounds(year, month))
+        else:
+            invalid_attempt = True
+
+    # 8. Relative week (tuần này/trước, this/last week)
+    for m in _REL_WEEK_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        mod = (m.group(1) or m.group(2) or "").lower()
+        if mod in ("trước", "truoc", "last"):
+            monday = ref - timedelta(days=ref.weekday() + 7)
+        else:
+            monday = ref - timedelta(days=ref.weekday())
+        sunday = monday + timedelta(days=6)
+        candidates.append((monday.isoformat(), sunday.isoformat()))
+
+    # 9. Relative day (hôm kia, hôm qua, hôm nay, yesterday, today)
+    for m in _REL_DAY_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        phrase = _strip_diacritics(m.group(1))
+        if "kia" in phrase or "before yesterday" in phrase:
+            d = ref - timedelta(days=2)
+        elif "qua" in phrase or "yesterday" in phrase:
+            d = ref - timedelta(days=1)
+        else:
+            d = ref
+        iso = d.isoformat()
+        candidates.append((iso, iso))
+
+    # 10. Year (năm nay, this year, năm 2026, year 2026, in 2026)
+    for m in _YEAR_RE.finditer(prepared):
+        if not _claim(m.span()):
+            continue
+        year_str = m.group(3)
+        year = int(year_str) if year_str else ref.year
+        candidates.append((f"{year}-01-01", f"{year}-12-31"))
+
+    remainder = prepared
+    for start, end in sorted(claimed, reverse=True):
+        remainder = f"{remainder[:start]} {_PERIOD_MARK} {remainder[end:]}"
+    return candidates, invalid_attempt, has_unresolved, remainder
+
+
+def _has_leftover_time(remainder: str) -> bool:
+    return bool(_LEFTOVER_TIME_RE.search(_NEUTRAL_TIME_RE.sub(" ", remainder)))
+
+
+def _analyze_time_in_text(
+    question: str,
+    *,
+    as_of_date: str | None = None,
+) -> _TimeAnalysis:
+    """Single source of truth for time-mention detection, period resolution, and invalid/unresolved checks."""
+    return _analyze_time_cached((question or "")[:_MAX_QUESTION_CHARS], _parse_as_of_date(as_of_date))
+
+
+@lru_cache(maxsize=256)
+def _analyze_time_cached(raw: str, ref: date) -> _TimeAnalysis:
+    """Resolve a period only when the whole time wording is understood; anything left over is unresolved."""
+    unresolved = _TimeAnalysis(names_time=True)
+    invalid = _TimeAnalysis(names_time=True, invalid_attempt=True)
+    text = _rewrite_time_text(raw)
+
+    periods: list[tuple[str, str]] = []
+    remainder = text
+    for kind, pattern in (
+        ("iso_range", _ISO_RANGE_RE),
+        ("vn_range", _VN_RANGE_RE),
+        ("month_range", _MONTH_RANGE_RE),
+    ):
+        m = pattern.search(text)
+        if not m:
+            continue
+        g = m.groups()
+        if kind == "iso_range":
+            p_from, p_to = _validate_iso_range(g[0], g[1])
+        elif kind == "vn_range":
+            p_from, p_to = _resolve_vn_date_range(int(g[0]), int(g[1]), g[2], int(g[3]), int(g[4]), g[5], ref)
+        else:
+            p_from, p_to = _resolve_month_range(int(g[0]), g[1], int(g[2]), g[3], ref)
+        if not (p_from and p_to):
+            return invalid
+        periods.append((p_from, p_to))
+        remainder = f"{text[: m.start()]} {_PERIOD_MARK} {text[m.end() :]}"
+        break
+
+    if _has_unsupported_time_modifier(remainder, remainder):
+        return unresolved
+    singles, invalid_attempt, has_unresolved, remainder = _scan_single_time_candidates(remainder, ref)
+    if invalid_attempt:
+        return invalid
+    periods.extend(singles)
+    if has_unresolved or len(periods) > 1:
+        return unresolved
+    if not periods:
+        return unresolved if _has_leftover_time(remainder) else _TimeAnalysis()
+
+    p_from, p_to = periods[0]
+    m_open = _OPEN_RANGE_RE.search(remainder)
+    # "revenue from November" means that month; "from 15/11" means since that day.
+    if m_open and not (m_open.group(1) and not m_open.group(2) and p_from != p_to):
+        p_to = ref.isoformat()
+        if p_from > p_to:
+            return unresolved
+        remainder = f"{remainder[: m_open.start()]} {remainder[m_open.end() :]}"
+    if _BOUND_CONNECTOR_RE.search(remainder) or _has_leftover_time(remainder):
+        return unresolved
+    return _TimeAnalysis(p_from, p_to, names_time=True)
+
+
+def _names_a_time(question: str, *, as_of_date: str | None = None) -> bool:
+    """Single helper answering 'does this question name a time?'."""
+    return _analyze_time_in_text(question, as_of_date=as_of_date).names_time
+
+
+def _has_unresolved_time_range(question: str, *, as_of_date: str | None = None) -> bool:
+    """Return True when the question names a time that cannot be resolved to one exact range."""
+    analysis = _analyze_time_in_text(question, as_of_date=as_of_date)
+    return (
+        analysis.names_time
+        and not analysis.invalid_attempt
+        and (analysis.period_from is None or analysis.period_to is None)
+    )
+
+
 def _has_period_attempt(query: AssistantQueryContext) -> bool:
     if query.target_context and (
         query.target_context.period_from or query.target_context.period_to
     ):
         return True
-    q = query.question
-    q_lower = q.lower()
-    return (
-        len(_ISO_DATE_RE.findall(q)) >= 2
-        or len(_VN_DATE_RE.findall(q)) >= 2
-        or bool(_MONTH_RE.search(q))
-        or any(
-            re.search(rf"\b{month_name}\b", q_lower)
-            for month_name in _EN_MONTH_NAMES
-        )
+    analysis = _analyze_time_in_text(
+        query.question, as_of_date=_resolve_as_of_date(query)
     )
+    return (
+        analysis.period_from is not None and analysis.period_to is not None
+    ) or analysis.invalid_attempt
 
 
-def _extract_period(query: AssistantQueryContext) -> tuple[str | None, str | None]:
+def _extract_period_from_text(
+    question: str,
+    *,
+    as_of_date: str | None = None,
+) -> tuple[str | None, str | None]:
+    analysis = _analyze_time_in_text(question, as_of_date=as_of_date)
+    return analysis.period_from, analysis.period_to
+
+
+def _extract_period(
+    query: AssistantQueryContext,
+    *,
+    as_of_date: str | None = None,
+) -> tuple[str | None, str | None]:
     if query.target_context and query.target_context.period_from and query.target_context.period_to:
         return _validate_iso_range(
             query.target_context.period_from,
             query.target_context.period_to,
         )
+    resolved_as_of = as_of_date or _resolve_as_of_date(query)
+    return _extract_period_from_text(query.question, as_of_date=resolved_as_of)
 
-    q = query.question
-    iso_dates = _ISO_DATE_RE.findall(q)
-    if len(iso_dates) >= 2:
-        return _validate_iso_range(iso_dates[0], iso_dates[1])
 
-    vn_dates = _VN_DATE_RE.findall(q)
-    if len(vn_dates) >= 2:
-        y1 = vn_dates[0][2] or vn_dates[1][2] or "2026"
-        y2 = vn_dates[1][2] or y1
-        d1 = f"{y1}-{int(vn_dates[0][1]):02d}-{int(vn_dates[0][0]):02d}"
-        d2 = f"{y2}-{int(vn_dates[1][1]):02d}-{int(vn_dates[1][0]):02d}"
-        return _validate_iso_range(d1, d2)
+def _is_thanks_only(q_tokens: tuple[str, ...]) -> bool:
+    """Return True when the message is solely thanks (plus optional polite filler) with no follow-up request."""
+    if not q_tokens:
+        return False
+    filler_pairs = tuple((ft, _strip_diacritics(ft)) for ft in _THANKS_FILLER_TOKENS)
+    for phrase in _THANKS_PHRASES:
+        p_tokens = _tokenize(phrase)
+        n = len(p_tokens)
+        if n == 0 or n > len(q_tokens):
+            continue
+        p_pairs = tuple((pt, _strip_diacritics(pt)) for pt in p_tokens)
+        for start in range(len(q_tokens) - n + 1):
+            if all(
+                _token_matches(q_tokens[start + off], pt, ps)
+                for off, (pt, ps) in enumerate(p_pairs)
+            ):
+                remaining = q_tokens[:start] + q_tokens[start + n :]
+                if all(
+                    any(_token_matches(r_tok, ft, fs) for ft, fs in filler_pairs)
+                    for r_tok in remaining
+                ):
+                    return True
+    return False
 
-    m = _MONTH_RE.search(q)
-    if m:
-        month = int(m.group(1))
-        year = int(m.group(2) or "2026")
-        if 1 <= month <= 12:
-            last_day = calendar.monthrange(year, month)[1]
-            return f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"
 
-    q_lower = q.lower()
-    for month_name, month_num in _EN_MONTH_NAMES.items():
-        if re.search(rf"\b{month_name}\b", q_lower):
-            year_match = re.search(r"\b(20\d{2})\b", q_lower)
-            year = int(year_match.group(1)) if year_match else 2026
-            last_day = calendar.monthrange(year, month_num)[1]
-            return f"{year}-{month_num:02d}-01", f"{year}-{month_num:02d}-{last_day:02d}"
+def _has_strong_order_cue(question: str) -> bool:
+    """Demonstratives and pronouns that can only mean the open order; they beat time and count wording."""
+    q_tokens = _tokenize(_prepare_question(question))
+    if _has_any_phrase(q_tokens, _STRONG_ORDER_PHRASES):
+        return True
+    # "doanh thu của shop, nó tăng không" and "more about revenue" are about the shop
+    return not _has_any_phrase(q_tokens, _SHOP_TOPIC_PHRASES) and _has_order_pronoun(question, q_tokens)
 
-    return None, None
+
+def _has_weak_order_cue(question: str, q_tokens: tuple[str, ...], *, names_time: bool) -> bool:
+    """Short follow-ups that mean the open order unless a real count, plural or shop metric is named."""
+    if _has_any_phrase(q_tokens, _SHOP_TOPIC_PHRASES):
+        return False
+    if _has_any_phrase(q_tokens, _WEAK_ORDER_PHRASES):
+        return True
+    if names_time:
+        # "đơn chưa khớp tháng này" lists orders; "đơn về hôm nay chưa" asks about this one
+        return _is_yes_no_question(q_tokens) and _has_singular_order_predicate(q_tokens)
+    return _has_singular_order_predicate(q_tokens) or _has_any_phrase(
+        q_tokens, ("tiền đơn", "tổng tiền đơn", "thì sao")
+    )
+
+
+def _is_yes_no_question(q_tokens: tuple[str, ...]) -> bool:
+    return bool(q_tokens) and q_tokens[-1] in ("chưa", "chua", "không", "khong")
+
+
+def _asks_for_anomaly_list(q_tokens: tuple[str, ...], *, names_time: bool) -> bool:
+    """'đơn lệch', 'đơn p1', 'anomalies' ask for the shop's list, not for the open order."""
+    if any(tok.startswith(("anomal", "discrepan", "mismatches", "exceptions")) for tok in q_tokens):
+        return True
+    if not _has_any_phrase(q_tokens, _ANOMALY_LIST_PHRASES):
+        return False
+    if names_time:
+        return True
+    return not _is_yes_no_question(q_tokens) and not _has_any_phrase(
+        q_tokens, ("sao", "gì", "bao nhiêu", "thế nào", "why")
+    )
+
+
+def _has_singular_order_predicate(q_tokens: tuple[str, ...]) -> bool:
+    """Match singular 'đơn <predicate>' (e.g. 'đơn đã khớp chưa') while excluding plural/count forms."""
+    n = len(q_tokens)
+    pred_pairs = tuple((pt, _strip_diacritics(pt)) for pt in _ORDER_PREDICATE_TOKENS)
+    for idx, tok in enumerate(q_tokens):
+        if not _token_matches(tok, "đơn", "don"):
+            continue
+        if idx > 0 and q_tokens[idx - 1] in _ORDER_PLURAL_PREV_TOKENS:
+            continue
+        pred_idx = (
+            idx + 2
+            if idx + 1 < n and _token_matches(q_tokens[idx + 1], "hàng", "hang")
+            else idx + 1
+        )
+        if pred_idx < n:
+            pred_tok = q_tokens[pred_idx]
+            if any(_token_matches(pred_tok, pt, ps) for pt, ps in pred_pairs):
+                return True
+    return False
+
+
+def _has_order_pronoun(question: str, q_tokens: tuple[str, ...]) -> bool:
+    """Return True when a pronoun in the question refers to the open/recent order."""
+    n = len(q_tokens)
+    has_vi_diacritics = bool(_VI_DIACRITIC_RE.search(question))
+    is_en = detect_response_locale(question, "vi") == "en"
+
+    for idx, tok in enumerate(q_tokens):
+        prev_tok = q_tokens[idx - 1] if idx > 0 else ""
+        next_tok = q_tokens[idx + 1] if idx + 1 < n else ""
+
+        if tok == "nó":
+            return True
+        if tok == "no" and next_tok in _BARE_NO_VI_PREDICATE_NEXT:
+            return True
+        if tok == "more" and prev_tok not in _MORE_NEGATION_PREV_TOKENS:
+            return True
+        if (
+            tok in ("this", "that")
+            and prev_tok not in ("for", "like")
+            and (next_tok in _THIS_THAT_VERB_NEXT or (not next_tok and prev_tok in ("", "and", "is", "about")))
+        ):
+            return True
+        if tok == "it":
+            if prev_tok in ("appreciate", "got"):
+                continue
+            if idx >= 2 and q_tokens[idx - 2] == "that" and prev_tok == "s":
+                continue
+            if next_tok in _IT_NON_ORDER_FOLLOW_TOKENS:
+                continue
+            return True
+
+        if has_vi_diacritics or is_en:
+            continue
+
+        # Unaccented Vietnamese bare "no" / "do":
+        # count only next to an order word or when another content word follows (excluding debt/English collocations).
+        if tok == "no":
+            if prev_tok in _ORDER_ADJACENT_WORDS or next_tok in _ORDER_ADJACENT_WORDS:
+                return True
+            if (
+                next_tok
+                and prev_tok not in _BARE_NO_NON_PRONOUN_PREV
+                and next_tok not in _BARE_NO_NON_PRONOUN_NEXT
+            ):
+                return True
+        if tok == "do":
+            if prev_tok in _ORDER_ADJACENT_WORDS or next_tok in _ORDER_ADJACENT_WORDS:
+                return True
+            if idx == 0 and next_tok and next_tok not in _BARE_DO_NON_PRONOUN_NEXT:
+                return True
+    return False
+
+
+def _is_thanks_message(question: str) -> bool:
+    return _has_any_phrase(_tokenize(_prepare_question(question)), _THANKS_PHRASES)
+
+
+def _asks_matched_metric(q_tokens: tuple[str, ...]) -> bool:
+    return _has_any_phrase(q_tokens, _MATCHED_METRIC_PHRASES)
+
+
+def _asks_in_transit_count(q_tokens: tuple[str, ...]) -> bool:
+    if _has_any_phrase(q_tokens, _IN_TRANSIT_COUNT_PHRASES):
+        return True
+    has_transit = _has_any_phrase(q_tokens, ("đang về", "đang chờ về", "in transit"))
+    has_count_cue = _has_any_phrase(
+        q_tokens, ("bao nhiêu đơn", "mấy đơn", "số đơn", "how many", "count")
+    )
+    return has_transit and has_count_cue
+
+
+def _has_which_order_phrase(q_tokens: tuple[str, ...]) -> bool:
+    """Match 'đơn' or 'giao dịch' followed within 2 tokens by 'nào' (e.g. 'đơn shopee nào')."""
+    n = len(q_tokens)
+    for idx, tok in enumerate(q_tokens):
+        end: int | None = None
+        if _token_matches(tok, "đơn", "don"):
+            end = idx + 1
+        elif (
+            _token_matches(tok, "giao", "giao")
+            and idx + 1 < n
+            and _token_matches(q_tokens[idx + 1], "dịch", "dich")
+        ):
+            end = idx + 2
+        if end is not None:
+            for follow in q_tokens[end : end + 2]:
+                if _token_matches(follow, "nào", "nao"):
+                    return True
+    return False
+
+
+def _has_count_or_plural_cue(q_tokens: tuple[str, ...]) -> bool:
+    """Explicit shop-wide / count / plural wording that beats a weak order cue."""
+    return _has_any_phrase(q_tokens, _EXPLICIT_SHOP_WIDE_PHRASES) or _has_which_order_phrase(q_tokens)
+
+
+def _is_shop_wide_query(question: str, *, as_of_date: str | None = None) -> bool:
+    q_tokens = _tokenize(_prepare_question(question))
+    if _has_any_phrase(q_tokens, _SHOP_WIDE_QUERY_PHRASES):
+        return True
+    if _has_which_order_phrase(q_tokens):
+        return True
+    return _names_a_time(question, as_of_date=as_of_date)
 
 
 def _resolve_target_order_id(query: AssistantQueryContext) -> str | None:
@@ -376,131 +2142,438 @@ def _resolve_target_order_id(query: AssistantQueryContext) -> str | None:
     return None
 
 
+_EXPLICIT_OUT_OF_SCOPE_RE = re.compile(
+    r"(?:"
+    r"thời\s*tiết|dự\s*báo\s*thời\s*tiết|trời\s*(?:mưa|nắng)|"
+    r"hôm\s*nay\s*ăn\s*gì|tối\s*nay\s*ăn\s*gì|trưa\s*nay\s*ăn\s*gì|nấu\s*ăn|công\s*thức\s*nấu|"
+    r"kể\s*chuyện\s*cười|truyện\s*cười|làm\s*thơ|viết\s*thơ|viết\s*nhạc|\bhát\s*cho|"
+    r"viết\s*code|lập\s*trình|code\s*(?:python|java|javascript|c\+\+|html|css)|"
+    r"bóng\s*đá|tỷ\s*số\s*trận|xem\s*phim|tử\s*vi|bói\s*toán|xổ\s*số|chứng\s*khoán|giá\s*vàng|bitcoin|crypto|"
+    r"chấm\s*điểm\s*tín\s*dụng|điểm\s*tín\s*dụng|duyệt\s*vay|vay\s*tiền|vay\s*vốn|hạn\s*mức\s*vay|"
+    r"weather|recipe|cook\s+|what\s+to\s+eat|tell\s+(?:me\s+)?a\s+joke|write\s+a\s+poem|"
+    r"write\s+(?:python|java|javascript|code)|football|soccer|movie\s+recommend|"
+    r"credit\s+score|credit\s+rating|loan\s+approval|approve\s+(?:my|a)\s+loan|personal\s+loan|bitcoin|stock\s+price"
+    r")",
+    re.IGNORECASE,
+)
+
+_CREDIT_OR_LOAN_OOS_RE = re.compile(
+    r"(?:chấm\s*điểm\s*tín\s*dụng|điểm\s*tín\s*dụng|duyệt\s*vay|vay\s*tiền|vay\s*vốn|hạn\s*mức\s*vay|"
+    r"credit\s+score|credit\s+rating|loan\s+approval|approve\s+(?:my|a)\s+loan|personal\s+loan)",
+    re.IGNORECASE,
+)
+
+_DOSANA_DOMAIN_SIGNALS: tuple[str, ...] = (
+    "dosana",
+    "nhập dữ liệu",
+    "thu trung bình",
+    "báo cáo",
+    "sản phẩm",
+    "lãi lỗ",
+    "ngân hàng",
+    "report",
+    "my business",
+    "my cash",
+    "đối soát",
+    "doanh thu",
+    "dòng tiền",
+    "đơn hàng",
+    "đơn lệch",
+    "đơn này",
+    "mã đơn",
+    "giao dịch",
+    "sai lệch",
+    "bất thường",
+    "ngoại lệ",
+    "hồ sơ",
+    "phê duyệt",
+    "duyệt",
+    "bản nháp",
+    "khiếu nại",
+    "hoàn tiền",
+    "bút toán",
+    "sổ sách",
+    "kế toán",
+    "chứng từ",
+    "quyết toán",
+    "tiền về",
+    "đang về",
+    "quá hạn",
+    "phí cổng",
+    "phí sàn",
+    "phí thẻ",
+    "phí thanh toán",
+    "biểu phí",
+    "kênh thu",
+    "kênh thanh toán",
+    "vpbank",
+    "merchantqr",
+    "ecompay",
+    "smartpos",
+    "softpos",
+    "shopee",
+    "tiktok",
+    "lazada",
+    "grab",
+    "sfood",
+    "cod",
+    "pos",
+    "mch-",
+    "sc-1",
+    "sc-2",
+    "sc-3",
+    "sc-4",
+    "sc-5",
+    "sc-6",
+    "sc-7",
+    "sc-8",
+    "csv",
+    "kiểm toán",
+    "audit",
+    "consent",
+    "đồng ý",
+    "chia sẻ dữ liệu",
+    "danh mục",
+    "cửa hàng",
+    "reconcil",
+    "revenue",
+    "cashflow",
+    "discrepan",
+    "anomal",
+    "mismatch",
+    "exception",
+    "payout",
+    "settlement",
+    "refund",
+    "chargeback",
+    "claim",
+    "journal",
+    "approval",
+    "merchant",
+    "portfolio",
+    "order",
+    "evidence",
+    "in_transit",
+    "in-transit",
+    "overdue",
+    "exposure",
+    "gmv",
+    "cs1",
+    "cs2",
+    "cs3",
+    "cs4",
+    "cs5",
+)
+
+_RM_PORTFOLIO_SIGNALS: tuple[str, ...] = (
+    "danh mục",
+    "cửa hàng",
+    "dòng tiền",
+    "tổng quan",
+    "doanh thu",
+    "rủi ro",
+    "sai lệch",
+    "bất thường",
+    "phân công",
+    "sc-7",
+    "mch-",
+    "cs1",
+    "cs2",
+    "cs3",
+    "cs4",
+    "cs5",
+    "portfolio",
+    "cashflow",
+    "merchant",
+    "overview",
+    "revenue",
+    "summary",
+    "assigned",
+    "discrepan",
+    "health",
+    "aggregate",
+)
+
+def _is_explicitly_out_of_scope(question: str) -> bool:
+    text = (question or "").strip()
+    if not text:
+        return True
+    if _CREDIT_OR_LOAN_OOS_RE.search(text):
+        return True
+    if _ORDER_ID_RE.search(text):
+        return False
+    return bool(_EXPLICIT_OUT_OF_SCOPE_RE.search(text))
+
+
+def _has_dosana_domain_signal(query: AssistantQueryContext) -> bool:
+    text = (query.question or "").strip()
+    if _ORDER_ID_RE.search(text):
+        return True
+    q = text.lower()
+    if any(sig in q for sig in _DOSANA_DOMAIN_SIGNALS):
+        return True
+    if any(code.lower() in q for code in _KNOWN_ROOT_CAUSE_CODES):
+        return True
+    return False
+
+
+# Genuine shop questions the assistant cannot answer yet: ask again instead of declining them.
+_CLARIFY_TOPIC_PHRASES: tuple[str, ...] = (
+    "lợi nhuận",
+    "bán chạy",
+    "mặt hàng",
+    "tồn kho",
+    "hóa đơn",
+    "thuế",
+    "chuyển khoản",
+    "quẹt thẻ",
+    "mã qr",
+    "thẻ bị",
+    "bị trừ",
+    "bị thu",
+    "trả hàng",
+    "phí ship",
+    "đơn thứ",
+    "chưa về",
+    "tình hình",
+    "vấn đề",
+    "cần làm",
+    "còn bao nhiêu",
+    "tổng cộng",
+    "đáng lo",
+    "lỗi do",
+    "hỗ trợ",
+    "liên hệ",
+    "mật khẩu",
+    "tài khoản",
+    "ứng dụng",
+    "sao kê",
+    "xuất file",
+    "xuất excel",
+    "my attention",
+    "check first",
+    "who should i contact",
+    "how am i doing",
+    "is this",
+    "fix this",
+    "use this app",
+)
+
+
+def _clarify_or_out_of_scope(
+    query: AssistantQueryContext, q_tokens: tuple[str, ...], *, as_of_date: str
+) -> str:
+    """Ask again when the question is too short to judge or touches money, orders or a period; else decline."""
+    if (
+        len(q_tokens) <= 2
+        or _has_dosana_domain_signal(query)
+        or _has_any_phrase(q_tokens, _ORDER_TOPIC_PHRASES)
+        or _has_any_phrase(q_tokens, _SHOP_TOPIC_PHRASES)
+        or _has_any_phrase(q_tokens, _CLARIFY_TOPIC_PHRASES)
+        or _names_a_time(query.question, as_of_date=as_of_date)
+    ):
+        return "clarify"
+    return "out_of_scope"
+
+
 def _classify_intent(query: AssistantQueryContext) -> str:
-    if query.actor_role == "rm_vpbank":
+    q = query.question.lower()
+    prepared_q = _prepare_question(query.question)
+    q_tokens = _tokenize(prepared_q)
+    if not q_tokens:
+        return "clarify"
+    as_of_date = _resolve_as_of_date(query)
+
+    # Pure thanks always returns greeting (thanks reply), even when an order is open
+    if _is_thanks_only(q_tokens):
+        return "greeting"
+
+    if query.actor_role == "rm_vpbank" and (
+        _ORDER_ID_RE.search(query.question) or (query.target_context and query.target_context.order_id)
+    ):
         return "rm_portfolio"
 
-    q = query.question.lower()
-    if query.explicit_reinvestigate or any(
-        kw in q
-        for kw in (
-            "kiểm tra lại",
-            "điều tra lại",
-            "tính lại",
-            "nghi ngờ",
-            "ghép nhầm",
-            "đã hoàn rồi",
-            "chắc đã chọn đúng tuyến",
-            "kiểm tra giúp",
-            "reinvestigate",
-            "re-investigate",
-            "double check",
-            "recheck",
-            "re-check",
-            "verify again",
-            "recompute",
-            "wrong card rail",
-            "system 2",
+    if not query.explicit_reinvestigate and _is_explicitly_out_of_scope(query.question):
+        return "out_of_scope"
+
+    if query.actor_role == "rm_vpbank":
+        if any(
+            kw in q
+            for kw in (
+                "vpbank",
+                "biểu phí",
+                "kênh này phù hợp",
+                "chấm kênh",
+                "sc-5",
+                "ecompay",
+                "merchantqr",
+                "fee schedule",
+                "channel recommendation",
+                "channel advisory",
+            )
+        ) or _has_any_phrase(q_tokens, _VPBANK_ADVISORY_PHRASES):
+            return "vpbank_advisory"
+        if any(
+            kw in q
+            for kw in (
+                "tắt chia sẻ",
+                "đồng ý",
+                "consent",
+                "rm sẽ xem được",
+                "sc-6",
+                "disable sharing",
+                "revoke sharing",
+                "what can rm see",
+            )
+        ) or _has_any_phrase(q_tokens, _CONSENT_GUIDE_PHRASES):
+            return "consent_guide"
+        if (
+            q_tokens == ("help",)
+            or _has_any_phrase(q_tokens, _GREETING_PHRASES)
+            or _is_standalone_greeting(q_tokens)
+        ):
+            return "greeting"
+        if (
+            any(sig in q for sig in _RM_PORTFOLIO_SIGNALS)
+            or _has_any_phrase(q_tokens, _RM_PORTFOLIO_SIGNALS)
+            or _clarify_or_out_of_scope(query, q_tokens, as_of_date=as_of_date) == "clarify"
+        ):
+            return "rm_portfolio"
+        return "out_of_scope"
+
+    # High-priority workflow/policy intents (both first-pass and accent-aware normalized)
+    if (
+        query.explicit_reinvestigate
+        or any(
+            kw in q
+            for kw in (
+                "kiểm tra lại",
+                "điều tra lại",
+                "tính lại",
+                "nghi ngờ",
+                "ghép nhầm",
+                "đã hoàn rồi",
+                "chắc đã chọn đúng tuyến",
+                "kiểm tra giúp",
+                "reinvestigate",
+                "re-investigate",
+                "double check",
+                "recheck",
+                "re-check",
+                "verify again",
+                "recompute",
+                "wrong card rail",
+                "system 2",
+            )
         )
+        or _has_any_phrase(q_tokens, _REINVESTIGATE_PHRASES)
     ):
         return "reinvestigate"
 
-    if any(
-        kw in q
-        for kw in (
-            "bao nhiêu hồ sơ",
-            "hồ sơ mới",
-            "đã giải quyết",
-            "đã đóng",
-            "còn mở",
-            "how many cases",
-            "new cases",
-            "resolved cases",
-            "closed cases",
-            "open cases",
-            "case stats",
-            "case lifecycle",
+    if (
+        any(
+            kw in q
+            for kw in (
+                "bao nhiêu hồ sơ",
+                "hồ sơ mới",
+                "đã giải quyết",
+                "đã đóng",
+                "còn mở",
+                "how many cases",
+                "new cases",
+                "resolved cases",
+                "closed cases",
+                "open cases",
+                "case stats",
+                "case lifecycle",
+            )
         )
+        or _has_any_phrase(q_tokens, _CASE_STATS_PHRASES)
     ):
         return "case_stats"
 
-    if any(
-        kw in q
-        for kw in (
-            "soạn nháp",
-            "điền nháp",
-            "bản nháp",
-            "nháp hoàn",
-            "nháp khiếu nại",
-            "nháp bút toán",
-            "prefill draft",
-            "prepare draft",
-            "advisory draft",
-            "draft for order",
-            "prepare an advisory",
-            "refund draft",
-            "claim draft",
-            "journal draft",
-            "draft a ",
-            "create draft",
+    if (
+        any(
+            kw in q
+            for kw in (
+                "soạn nháp",
+                "điền nháp",
+                "bản nháp",
+                "nháp hoàn",
+                "nháp khiếu nại",
+                "nháp bút toán",
+                "prefill draft",
+                "prepare draft",
+                "advisory draft",
+                "draft for order",
+                "prepare an advisory",
+                "refund draft",
+                "claim draft",
+                "journal draft",
+                "draft a ",
+                "create draft",
+            )
         )
+        or _has_any_phrase(q_tokens, _PREFILL_DRAFT_PHRASES)
     ):
         return "prefill_draft"
 
-    if any(
-        kw in q
-        for kw in (
-            "vpbank",
-            "biểu phí",
-            "kênh này phù hợp",
-            "chấm kênh",
-            "sc-5",
-            "ecompay",
-            "merchantqr",
-            "fee schedule",
-            "channel recommendation",
-            "channel advisory",
+    if (
+        any(
+            kw in q
+            for kw in (
+                "vpbank",
+                "biểu phí",
+                "kênh này phù hợp",
+                "chấm kênh",
+                "sc-5",
+                "ecompay",
+                "merchantqr",
+                "fee schedule",
+                "channel recommendation",
+                "channel advisory",
+            )
         )
+        or _has_any_phrase(q_tokens, _VPBANK_ADVISORY_PHRASES)
     ):
         return "vpbank_advisory"
 
-    if any(
-        kw in q
-        for kw in (
-            "tắt chia sẻ",
-            "đồng ý",
-            "consent",
-            "rm sẽ xem được",
-            "sc-6",
-            "disable sharing",
-            "revoke sharing",
-            "what can rm see",
+    if (
+        any(
+            kw in q
+            for kw in (
+                "tắt chia sẻ",
+                "đồng ý",
+                "consent",
+                "rm sẽ xem được",
+                "sc-6",
+                "disable sharing",
+                "revoke sharing",
+                "what can rm see",
+            )
         )
+        or _has_any_phrase(q_tokens, _CONSENT_GUIDE_PHRASES)
     ):
         return "consent_guide"
 
-    has_explicit_single_order = (
-        bool(_ORDER_ID_RE.search(query.question))
-        or "đơn này" in q
-        or "this order" in q
-    )
-    asks_period_overview = any(
-        kw in q
-        for kw in (
-            "tổng quan",
-            "doanh thu",
-            "đang về",
-            "bên nào đang giữ",
-            "overview",
-            "revenue",
-            "in transit",
-            "in-transit",
+    asks_period_overview = (
+        any(
+            kw in q
+            for kw in (
+                "tổng quan",
+                "doanh thu",
+                "đang về",
+                "bên nào đang giữ",
+                "overview",
+                "revenue",
+                "in transit",
+                "in-transit",
+            )
         )
+        or _has_any_phrase(q_tokens, _PERIOD_OVERVIEW_GUARD_PHRASES)
     )
-    if (
-        not has_explicit_single_order
-        and not asks_period_overview
-        and any(
+    is_anomaly_query = (
+        any(
             kw in q
             for kw in (
                 "bất thường",
@@ -524,65 +2597,162 @@ def _classify_intent(query: AssistantQueryContext) -> str:
                 "p3 orders",
             )
         )
-    ):
-        return "anomaly_query"
-
-    if any(
-        kw in q
-        for kw in (
-            "cấp duyệt",
-            "hai người",
-            "2 người",
-            "hàng chờ duyệt",
-            "phê duyệt",
-            "approval level",
-            "two approvers",
-            "approval queue",
-            "approval status",
+        or _has_any_phrase(_tokenize(q), _EN_EXTRA_ANOMALY_PHRASES)
+        or _has_any_phrase(q_tokens, _ANOMALY_QUERY_PHRASES)
+    )
+    is_approval_query = (
+        any(
+            kw in q
+            for kw in (
+                "cấp duyệt",
+                "hai người",
+                "2 người",
+                "hàng chờ duyệt",
+                "phê duyệt",
+                "approval level",
+                "two approvers",
+                "approval queue",
+                "approval status",
+            )
         )
-    ):
-        return "approval_status"
-
-    if any(
-        kw in q
-        for kw in (
-            "quá hạn",
-            "tổng quan",
-            "doanh thu",
-            "kỳ này",
-            "tháng này",
-            "bên nào đang giữ",
-            "overdue",
-            "overview",
-            "revenue",
-            "this period",
-            "this month",
-            "summary",
+        or _has_any_phrase(q_tokens, _APPROVAL_STATUS_PHRASES)
+    )
+    is_period_metrics = (
+        any(
+            kw in q
+            for kw in (
+                "quá hạn",
+                "tổng quan",
+                "doanh thu",
+                "kỳ này",
+                "tháng này",
+                "bên nào đang giữ",
+                "overdue",
+                "overview",
+                "revenue",
+                "this period",
+                "this month",
+                "summary",
+            )
         )
-    ):
-        return "period_metrics"
-
-    if _resolve_target_order_id(query) is not None or any(
-        kw in q
-        for kw in (
-            "đơn này",
-            "vì sao",
-            "tại sao",
-            "thiếu tiền",
-            "hoàn",
-            "phí",
-            "this order",
-            "why",
-            "explain",
-            "shortfall",
-            "missing money",
-            "refund",
-            "fee",
+        or _has_any_phrase(q_tokens, _PERIOD_METRICS_PHRASES)
+        or _matches_money_where(q_tokens)
+        or bool(_PREPARED_MONTH_NUM_RE.search(prepared_q))
+    )
+    is_order_explain_kw = (
+        any(
+            kw in q
+            for kw in (
+                "đơn này",
+                "vì sao",
+                "tại sao",
+                "thiếu tiền",
+                "hoàn",
+                "phí",
+                "this order",
+                "why",
+                "explain",
+                "shortfall",
+                "missing money",
+                "refund",
+                "fee",
+            )
         )
-    ):
+        or _has_any_phrase(q_tokens, _ORDER_EXPLAIN_PHRASES)
+    )
+    is_greeting = (
+        q_tokens == ("help",)
+        or _has_any_phrase(q_tokens, _GREETING_PHRASES)
+        or _is_standalone_greeting(q_tokens)
+    )
+
+    has_explicit_order_id = bool(
+        (query.target_context and query.target_context.order_id)
+        or _ORDER_ID_RE.search(query.question)
+    )
+    has_open_order = _resolve_target_order_id(query) is not None
+
+    # Rule 1a: explicit order id in question or target_context -> that order
+    if has_explicit_order_id:
+        if is_approval_query and not is_anomaly_query:
+            return "approval_status"
         return "order_explain"
 
-    return "clarify"
+    # When an order is open (page_context or history): strong cue -> count/plural -> weak cue -> shop metric or time
+    if has_open_order:
+        names_time = _names_a_time(query.question, as_of_date=as_of_date)
+        has_strong_cue = _has_strong_order_cue(query.question)
+        if not has_strong_cue and _asks_for_anomaly_list(q_tokens, names_time=names_time):
+            return "anomaly_query"
+        has_weak_cue = _has_weak_order_cue(query.question, q_tokens, names_time=names_time)
+        if (
+            is_greeting
+            and not is_anomaly_query
+            and not is_period_metrics
+            and not is_order_explain_kw
+            and not has_strong_cue
+            and not has_weak_cue
+        ):
+            return "greeting"
+
+        # Rule 1b: "đơn này", "nó", "this order" always mean the open order
+        if has_strong_cue:
+            if is_approval_query and not is_anomaly_query:
+                return "approval_status"
+            return "order_explain"
+
+        # Rule 1c: count/plural wording, or a time without an order cue -> shop-wide
+        if _has_count_or_plural_cue(q_tokens) or (names_time and not has_weak_cue):
+            if is_anomaly_query and not asks_period_overview:
+                return "anomaly_query"
+            if is_approval_query and not is_anomaly_query:
+                return "approval_status"
+            if is_period_metrics:
+                return "period_metrics"
+            if is_anomaly_query:
+                return "anomaly_query"
+            if names_time and _has_any_phrase(q_tokens, ("đơn", "đơn hàng", "orders")):
+                return "period_metrics"
+
+        if has_weak_cue:
+            if is_approval_query and not is_anomaly_query:
+                return "approval_status"
+            return "order_explain"
+
+        # Rule 1d: otherwise shop-wide phrases stay shop-wide; non-shop-wide follow-ups explain the order
+        if is_approval_query and not is_anomaly_query:
+            return "approval_status"
+        if is_order_explain_kw:
+            return "order_explain"
+        if is_anomaly_query or is_period_metrics:
+            if _is_shop_wide_query(query.question, as_of_date=as_of_date):
+                if is_anomaly_query and not asks_period_overview:
+                    return "anomaly_query"
+                if is_period_metrics:
+                    return "period_metrics"
+                return "anomaly_query"
+            return "order_explain"
+        if _has_any_phrase(q_tokens, _ORDER_TOPIC_PHRASES) and not _has_any_phrase(
+            q_tokens, _SHOP_TOPIC_PHRASES
+        ):
+            return "order_explain"
+        return _clarify_or_out_of_scope(query, q_tokens, as_of_date=as_of_date)
+
+    # No open order: standard shop-wide / general classification
+    has_explicit_single_order = _has_any_phrase(q_tokens, _SINGLE_ORDER_PHRASES)
+    if not has_explicit_single_order and not asks_period_overview and is_anomaly_query:
+        return "anomaly_query"
+    if is_approval_query:
+        return "approval_status"
+    if _has_any_phrase(q_tokens, _IDENTITY_GREETING_PHRASES):
+        return "greeting"
+    if not has_explicit_single_order and is_period_metrics:
+        return "period_metrics"
+    if is_order_explain_kw:
+        return "order_explain"
+    if is_greeting:
+        return "greeting"
+    return _clarify_or_out_of_scope(query, q_tokens, as_of_date=as_of_date)
 
 
 def _detect_draft_type(question: str, exposure_vnd: int, changes_books: bool) -> DraftType:
@@ -592,6 +2762,13 @@ def _detect_draft_type(question: str, exposure_vnd: int, changes_books: bool) ->
     if "bút toán" in q or "sổ" in q or "journal" in q:
         return "journal"
     if "khiếu nại" in q or "claim" in q:
+        return "claim"
+    q_tokens = _tokenize(_prepare_question(question))
+    if _has_any_phrase(q_tokens, _DRAFT_REFUND_PHRASES):
+        return "refund"
+    if _has_any_phrase(q_tokens, _DRAFT_JOURNAL_PHRASES):
+        return "journal"
+    if _has_any_phrase(q_tokens, _DRAFT_CLAIM_PHRASES):
         return "claim"
     if exposure_vnd < 0:
         return "refund"
@@ -929,7 +3106,18 @@ class AssistantService:
 
         # Dispatch across structured internal tools / V1 services / V2 Harness
         response: AssistantResponse
-        if intent == "rm_portfolio":
+        if intent == "out_of_scope":
+            response = self._handle_out_of_scope(
+                ctx,
+                events=events,
+                prefix=prefix,
+                t0=t0,
+                loc=loc,
+                route="deterministic_out_of_scope",
+                model="deterministic-fast-path",
+                fallback_used=fallback_used,
+            )
+        elif intent == "rm_portfolio":
             response = self._handle_rm_portfolio(ctx, events, prefix, t0, loc)
         elif intent == "reinvestigate":
             response = self._handle_reinvestigate(ctx, events, prefix, t0, loc, deadline=deadline)
@@ -949,19 +3137,38 @@ class AssistantService:
             response = self._handle_period_metrics(ctx, events, prefix, t0, loc)
         elif intent == "order_explain":
             response = self._handle_order_explain(ctx, events, prefix, t0, loc)
+        elif intent == "greeting":
+            response = self._handle_greeting(ctx, events, prefix, t0, loc)
         else:
             response = AssistantResponse(
                 thread_id=ctx.thread_id,
                 status="needs_clarification",
                 answer=(
-                    f"{prefix}Which order ID would you like to inspect, or which period's revenue/case metrics for merchant {merchant_id}?"
+                    f"{prefix}Sorry, I didn't understand your request for merchant {merchant_id}. "
+                    "You can try asking one of these examples:\n"
+                    '- "How many anomalous transactions are there?"\n'
+                    '- "Show revenue overview for this merchant"\n'
+                    '- "Recommend VPBank channels and fee schedule"'
                     if loc == "en"
                     else (
-                        f"{prefix}Bạn muốn tra cứu mã đơn hàng cụ thể nào, hay xem thống kê "
-                        f"hồ sơ/doanh thu trong khoảng thời gian nào của cửa hàng {merchant_id}?"
+                        f"{prefix}Xin lỗi, mình chưa hiểu rõ yêu cầu của bạn cho cửa hàng {merchant_id}. "
+                        "Bạn có thể thử hỏi theo các ví dụ sau:\n"
+                        '- "Có bao nhiêu giao dịch bất thường?"\n'
+                        '- "Tổng quan doanh thu kỳ này ra sao?"\n'
+                        '- "Đề xuất kênh thu và biểu phí VPBank"'
                     )
                 ),
                 filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
+                ui_actions=self._safe_actions(
+                    list(
+                        default_system_feature_actions(
+                            actor_role=ctx.actor_role,
+                            merchant_id=merchant_id,
+                            locale=loc,
+                        )
+                    )
+                ),
+                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
                 progress_events=tuple(events),
                 disclaimer=disclaimer,
                 model="deterministic-fast-path",
@@ -992,6 +3199,7 @@ class AssistantService:
         *,
         merchant_id: str,
         actor_role: Any,
+        max_items: int = 4,
     ) -> list[str]:
         cleaned: list[str] = []
         seen: set[str] = set()
@@ -1007,9 +3215,104 @@ class AssistantService:
                 continue
             seen.add(masked)
             cleaned.append(masked)
-            if len(cleaned) >= 3:
+            if len(cleaned) >= max_items:
                 break
         return cleaned
+
+    def _handle_out_of_scope(
+        self,
+        ctx: AssistantQueryContext,
+        *,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+        route: str,
+        model: str,
+        fallback_used: bool,
+        custom_refusal: str | None = None,
+        llm_suggestions: list[str] | None = None,
+        model_turns: int = 0,
+        tool_calls: int = 0,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        active_order = (
+            None
+            if ctx.actor_role == "rm_vpbank"
+            else (ctx.page_context.order_id.upper() if ctx.page_context.order_id else None)
+        )
+        default_ai_suggestions = out_of_scope_suggested_questions(
+            actor_role=ctx.actor_role,
+            locale=loc,
+            order_id=active_order,
+        )
+        merged_suggestions: list[str] = []
+        seen: set[str] = set()
+        for candidate in (*(llm_suggestions or ()), *default_ai_suggestions):
+            if candidate not in seen:
+                seen.add(candidate)
+                merged_suggestions.append(candidate)
+            if len(merged_suggestions) >= 4:
+                break
+
+        raw_answer = build_out_of_scope_answer(
+            actor_role=ctx.actor_role,
+            locale=loc,
+            custom_refusal=custom_refusal,
+        )
+        fallback_refusal = build_out_of_scope_answer(
+            actor_role=ctx.actor_role,
+            locale=loc,
+            custom_refusal=None,
+        )
+        final_answer, guard_fb = self._finalize_answer(
+            f"{prefix}{raw_answer}",
+            locale=loc,
+            fallback_answer=f"{prefix}{fallback_refusal}",
+            allowlist=(merchant_id,),
+            fallback_used=fallback_used,
+        )
+        system_actions = self._safe_actions(
+            list(
+                default_system_feature_actions(
+                    actor_role=ctx.actor_role,
+                    merchant_id=merchant_id,
+                    locale=loc,
+                )
+            )
+        )
+        events.append(
+            ProgressEvent(
+                step="step-out-of-scope",
+                stage="out_of_scope",
+                detail=(
+                    "Declined out-of-scope request and suggested DOSANA AI & system features."
+                    if loc == "en"
+                    else "Từ chối yêu cầu ngoài luồng và gợi ý các chức năng AI cùng màn hình hệ thống DOSANA."
+                ),
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+            )
+        )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=final_answer,
+            facts={"merchant_id": merchant_id, "out_of_scope": True},
+            filters_used={"merchant_id": merchant_id, "route": route},
+            ui_actions=system_actions,
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(
+                model_turns=model_turns,
+                tool_calls=tool_calls,
+                elapsed_ms=int((time.monotonic() - t0) * 1000),
+            ),
+            disclaimer=disclaimer,
+            model=model,
+            fallback_used=guard_fb,
+            suggested_questions=tuple(merged_suggestions),
+        )
 
     def _run_agent_loop(
         self,
@@ -1074,43 +3377,19 @@ class AssistantService:
 
                 if resp_type == "out_of_scope":
                     raw_answer = str(llm_out.get("answer") or "").strip()
-                    if not raw_answer:
-                        raw_answer = (
-                            "I can only assist with DOSANA revenue reconciliation, cashflow, and VPBank advisory topics."
-                            if loc == "en"
-                            else "Mình chỉ hỗ trợ các câu hỏi về đối soát doanh thu, dòng tiền và tư vấn kênh VPBank trên DOSANA."
-                        )
-                    suggestions = (
-                        tuple(raw_suggestions)
-                        if len(raw_suggestions) >= 2
-                        else default_suggested_questions(actor_role=ctx.actor_role, locale=loc)
-                    )
-                    masked = mask_output_text(f"{prefix}{raw_answer}", allowlist=(merchant_id,))
-                    events.append(
-                        ProgressEvent(
-                            step=f"step-agent-{turn_idx + 1}",
-                            stage="out_of_scope",
-                            detail="Agent declined out-of-scope request with suggested DOSANA questions.",
-                            elapsed_ms=int((time.monotonic() - t0) * 1000),
-                        )
-                    )
-                    return AssistantResponse(
-                        thread_id=ctx.thread_id,
-                        status="answered",
-                        answer=masked,
-                        facts={"merchant_id": merchant_id, "out_of_scope": True},
-                        filters_used={"merchant_id": merchant_id, "route": "agent_out_of_scope"},
-                        data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
-                        progress_events=tuple(events),
-                        telemetry=HarnessTelemetry(
-                            model_turns=model_turns,
-                            tool_calls=tool_calls_made,
-                            elapsed_ms=int((time.monotonic() - t0) * 1000),
-                        ),
-                        disclaimer=disclaimer,
+                    return self._handle_out_of_scope(
+                        ctx,
+                        events=events,
+                        prefix=prefix,
+                        t0=t0,
+                        loc=loc,
+                        route="agent_out_of_scope",
                         model=self._harness.effective_slow_model(),
                         fallback_used=False,
-                        suggested_questions=suggestions,
+                        custom_refusal=raw_answer or None,
+                        llm_suggestions=raw_suggestions,
+                        model_turns=model_turns,
+                        tool_calls=tool_calls_made,
                     )
 
                 if resp_type == "tool_call":
@@ -1508,7 +3787,7 @@ class AssistantService:
                     "facts": {},
                     "needs_review": True,
                 }
-            ev_ids = [ev.record_id for ev in order.evidence]
+            ev_ids = list(_unique_evidence_ids(order))
             return {
                 "observation": asdict(order),
                 "ui_actions": [
@@ -1647,6 +3926,59 @@ class AssistantService:
             return ()
         return tuple(actions)
 
+    def _handle_greeting(
+        self,
+        ctx: AssistantQueryContext,
+        events: list[ProgressEvent],
+        prefix: str,
+        t0: float,
+        loc: Locale,
+    ) -> AssistantResponse:
+        disclaimer = _disclaimer(loc)
+        merchant_id = ctx.page_context.merchant_id
+        if _is_thanks_message(ctx.question):
+            if loc == "en":
+                answer = (
+                    f"{prefix}You're welcome! Let me know anytime if you need help checking "
+                    "orders, anomalies, or cashflow."
+                )
+            else:
+                answer = (
+                    f"{prefix}Không có gì ạ! Khi nào bạn cần kiểm tra thêm đơn hàng, "
+                    "giao dịch bất thường hay dòng tiền thì cứ nhắn mình nhé."
+                )
+        elif loc == "en":
+            answer = (
+                f"{prefix}Hello! I am the DOSANA Assistant for revenue reconciliation and cashflow assurance. "
+                "I can help you check anomalous or discrepant transactions, review period revenue and "
+                "in-transit cashflow, explain order discrepancies with evidence, prefill advisory action drafts "
+                "for human review, and provide VPBank payment channel and fee schedule guidance."
+            )
+        else:
+            answer = (
+                f"{prefix}Xin chào! Mình là Trợ lý DOSANA hỗ trợ đối soát doanh thu và dòng tiền. "
+                "Mình có thể giúp bạn: kiểm tra giao dịch bất thường và đơn lệch, xem tổng quan doanh thu "
+                "và tiền đang về theo kỳ, giải thích nguyên nhân sai lệch kèm chứng từ, "
+                "điền sẵn bản nháp xử lý để bạn duyệt, và tư vấn kênh thanh toán cùng biểu phí VPBank."
+            )
+        return AssistantResponse(
+            thread_id=ctx.thread_id,
+            status="answered",
+            answer=answer,
+            facts={"intent": "greeting"},
+            filters_used={"merchant_id": merchant_id, "screen_id": ctx.page_context.screen_id},
+            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            progress_events=tuple(events),
+            telemetry=HarnessTelemetry(elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            disclaimer=disclaimer,
+            model="deterministic-fast-path",
+            fallback_used=False,
+            suggested_questions=default_suggested_questions(
+                actor_role=ctx.actor_role,
+                locale=loc,
+            ),
+        )
+
     def _handle_rm_portfolio(
         self,
         ctx: AssistantQueryContext,
@@ -1759,6 +4091,7 @@ class AssistantService:
 
         status: Any = "needs_review" if report.status in ("needs_review", "discrepancy_found") else "answered"
         all_events = tuple([*events, *report.progress_events])
+        ev_refs = tuple(dict.fromkeys(eid for eid in report.evidence_refs if eid))
         ui_actions = self._safe_actions(
             [
                 UiAction(
@@ -1769,7 +4102,7 @@ class AssistantService:
                 UiAction(
                     type="highlight_evidence",
                     label="Highlight investigation evidence" if loc == "en" else "Đánh dấu chứng từ điều tra",
-                    params={"order_id": order_id, "evidence_ids": list(report.evidence_refs[:8])},
+                    params={"order_id": order_id, "evidence_ids": list(ev_refs[:8])},
                 ),
             ]
         )
@@ -1817,7 +4150,7 @@ class AssistantService:
             raw_answer,
             locale=loc,
             fallback_answer=fallback_answer,
-            allowlist=(merchant_id, order_id, *report.evidence_refs),
+            allowlist=(merchant_id, order_id, *ev_refs),
         )
         return AssistantResponse(
             thread_id=ctx.thread_id,
@@ -1831,7 +4164,7 @@ class AssistantService:
                 "missing_evidence": list(report.missing_evidence),
             },
             filters_used={"merchant_id": merchant_id, "order_id": order_id, "mode": ctx.page_context.mode},
-            evidence_refs=report.evidence_refs,
+            evidence_refs=ev_refs,
             ui_actions=ui_actions,
             data_version={
                 "snapshot_id": report.snapshot_id,
@@ -1857,7 +4190,8 @@ class AssistantService:
     ) -> AssistantResponse:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
-        p_from, p_to = _extract_period(ctx)
+        as_of_date = _resolve_as_of_date(ctx)
+        p_from, p_to = _extract_period(ctx, as_of_date=as_of_date)
         if (not p_from or not p_to) and _has_period_attempt(ctx):
             return AssistantResponse(
                 thread_id=ctx.thread_id,
@@ -1868,13 +4202,25 @@ class AssistantService:
                     else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
                 ),
                 filters_used={"merchant_id": merchant_id},
-                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                data_version={"as_of_date": as_of_date, "rule_version": "b1-v1"},
                 progress_events=tuple(events),
                 disclaimer=disclaimer,
                 model="deterministic-fast-path",
             )
+        unresolved_range = (not p_from or not p_to) and _has_unresolved_time_range(
+            ctx.question, as_of_date=as_of_date
+        )
         if not p_from or not p_to:
             p_from, p_to = "2026-11-01", "2026-11-30"
+        period_text = _format_period_range(p_from, p_to)
+        unresolved_note = (
+            _unresolved_range_note(
+                loc,
+                f"default period {period_text}" if loc == "en" else f"kỳ mặc định {period_text}",
+            )
+            if unresolved_range
+            else ""
+        )
 
         tc = ctx.target_context
         stats = self._tools.get_case_stats(
@@ -1896,7 +4242,7 @@ class AssistantService:
                 ),
                 UiAction(
                     type="apply_filter",
-                    label=f"Filter period {p_from} → {p_to}" if loc == "en" else f"Lọc kỳ {p_from} → {p_to}",
+                    label=f"Filter period {period_text}" if loc == "en" else f"Lọc kỳ {period_text}",
                     params={"screen_id": "SC-2", "period_from": p_from, "period_to": p_to},
                 ),
             ]
@@ -1907,10 +4253,10 @@ class AssistantService:
                 thread_id=ctx.thread_id,
                 status="needs_review",
                 answer=(
-                    f"{prefix}Insufficient case lifecycle history for merchant {merchant_id} "
-                    f"(period {p_from} to {p_to}, timezone +07:00)."
+                    f"{prefix}{unresolved_note}Insufficient case lifecycle history for merchant {merchant_id} "
+                    f"(period {period_text}, timezone +07:00)."
                     if loc == "en"
-                    else f"{prefix}{stats.coverage_note} (Kỳ {p_from} đến {p_to}, múi giờ +07:00)."
+                    else f"{prefix}{unresolved_note}{stats.coverage_note} (Kỳ {period_text}, múi giờ +07:00)."
                 ),
                 facts={
                     "period_from": p_from,
@@ -1932,13 +4278,13 @@ class AssistantService:
 
         if loc == "en":
             answer = (
-                f"{prefix}Case lifecycle stats for merchant {merchant_id} from {p_from} to {p_to} (+07:00): "
+                f"{prefix}{unresolved_note}Case lifecycle stats for merchant {merchant_id} (period {period_text}, +07:00): "
                 f"{stats.new_created} newly created, {stats.resolved} resolved (Closed), "
                 f"and {stats.open_at_end} still open at period end."
             )
         else:
             answer = (
-                f"{prefix}Thống kê vòng đời hồ sơ cửa hàng {merchant_id} từ {p_from} đến {p_to} (+07:00): "
+                f"{prefix}{unresolved_note}Thống kê vòng đời hồ sơ cửa hàng {merchant_id} (kỳ {period_text}, +07:00): "
                 f"{stats.new_created} hồ sơ mới tạo, {stats.resolved} hồ sơ đã giải quyết (Đã đóng), "
                 f"và {stats.open_at_end} hồ sơ còn mở cuối kỳ."
             )
@@ -2119,6 +4465,8 @@ class AssistantService:
             )
 
         draft = self._order_advisor.generate_draft(order, draft_type)
+        ev_ids = _unique_evidence_ids(order)
+        draft_content = _dedupe_evidence_list_in_text(draft.content, order)
         ui_actions = self._safe_actions(
             [
                 UiAction(
@@ -2136,7 +4484,7 @@ class AssistantService:
                     params={
                         "order_id": order_id,
                         "draft_type": draft_type,
-                        "content": draft.content,
+                        "content": draft_content,
                     },
                     requires_confirm=True,
                 ),
@@ -2158,11 +4506,11 @@ class AssistantService:
             facts={
                 "order_id": order_id,
                 "draft_type": draft_type,
-                "draft_content": draft.content,
+                "draft_content": draft_content,
                 "approval_level": order.approval_level,
             },
             filters_used={"merchant_id": merchant_id, "order_id": order_id},
-            evidence_refs=tuple(ev.record_id for ev in order.evidence),
+            evidence_refs=ev_ids,
             ui_actions=ui_actions,
             progress_events=tuple(events),
             telemetry=HarnessTelemetry(tool_calls=2, elapsed_ms=int((time.monotonic() - t0) * 1000)),
@@ -2359,7 +4707,8 @@ class AssistantService:
     ) -> AssistantResponse:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
-        p_from, p_to = _extract_period(ctx)
+        ctx_as_of_date = _resolve_as_of_date(ctx)
+        p_from, p_to = _extract_period(ctx, as_of_date=ctx_as_of_date)
         if (not p_from or not p_to) and _has_period_attempt(ctx):
             return AssistantResponse(
                 thread_id=ctx.thread_id,
@@ -2370,7 +4719,7 @@ class AssistantService:
                     else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
                 ),
                 filters_used={"merchant_id": merchant_id, "only_anomalies": True},
-                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                data_version={"as_of_date": ctx_as_of_date, "rule_version": "b1-v1"},
                 progress_events=tuple(events),
                 disclaimer=disclaimer,
                 model="deterministic-fast-path",
@@ -2387,6 +4736,11 @@ class AssistantService:
             else extracted["approval_status"]
         )
 
+        unresolved_range = (not p_from or not p_to) and _has_unresolved_time_range(
+            ctx.question, as_of_date=ctx_as_of_date
+        )
+        period_text = _format_period_range(p_from, p_to) if (p_from and p_to) else ""
+
         summary = self._tools.get_anomaly_summary(
             merchant_id,
             channel_code=channel_code,
@@ -2396,19 +4750,36 @@ class AssistantService:
             period_from=p_from,
             period_to=p_to,
         )
+        as_of_date = _resolve_as_of_date(ctx, summary)
+        unresolved_note = (
+            _unresolved_range_note(
+                loc,
+                f"the full available period (as of {_format_vn_date(as_of_date)})"
+                if loc == "en"
+                else f"toàn kỳ dữ liệu (tính đến {_format_vn_date(as_of_date)})",
+            )
+            if unresolved_range
+            else ""
+        )
         if summary is None:
+            period_suffix = (
+                (f" for period {period_text}" if loc == "en" else f" trong kỳ {period_text}")
+                if period_text
+                else ""
+            )
             return AssistantResponse(
                 thread_id=ctx.thread_id,
                 status="needs_review",
                 answer=(
-                    f"{prefix}No reconciliation data is available to summarize anomalies for merchant {merchant_id}."
+                    f"{prefix}{unresolved_note}No reconciliation data is available to summarize anomalies for merchant {merchant_id}{period_suffix}."
                     if loc == "en"
                     else (
-                        f"{prefix}Chưa có dữ liệu đối soát để thống kê giao dịch bất thường "
-                        f"cho cửa hàng {merchant_id}."
+                        f"{prefix}{unresolved_note}Chưa có dữ liệu đối soát để thống kê giao dịch bất thường "
+                        f"cho cửa hàng {merchant_id}{period_suffix}."
                     )
                 ),
                 filters_used={"merchant_id": merchant_id, "only_anomalies": True},
+                data_version={"as_of_date": as_of_date, "rule_version": "b1-v1"},
                 progress_events=tuple(events),
                 telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
                 disclaimer=disclaimer,
@@ -2435,14 +4806,16 @@ class AssistantService:
             filter_desc_parts.append(
                 f"approval status {ap_label}" if loc == "en" else f"trạng thái duyệt {ap_label}"
             )
-        if p_from and p_to:
-            filter_desc_parts.append(f"period {p_from} → {p_to}" if loc == "en" else f"kỳ {p_from} → {p_to}")
+        if period_text:
+            filter_desc_parts.append(f"period {period_text}" if loc == "en" else f"kỳ {period_text}")
+        elif not unresolved_note:
+            filter_desc_parts.append(_whole_period_label(loc, as_of_date))
         scope_desc = f" ({', '.join(filter_desc_parts)})" if filter_desc_parts else ""
 
         if loc == "en":
             if total_anomalies == 0:
                 answer = (
-                    f"{prefix}Merchant {merchant_id} currently has 0 anomalous transactions{scope_desc} "
+                    f"{prefix}{unresolved_note}Merchant {merchant_id} currently has 0 anomalous transactions{scope_desc} "
                     f"out of {total_orders} orders (excluding matched orders and "
                     f"{in_transit_excluded} in-transit orders within SLA)."
                 )
@@ -2457,7 +4830,7 @@ class AssistantService:
                     for item in by_root_cause[:3]
                 ]
                 answer = (
-                    f"{prefix}Merchant {merchant_id} has {total_anomalies} anomalous transactions{scope_desc} "
+                    f"{prefix}{unresolved_note}Merchant {merchant_id} has {total_anomalies} anomalous transactions{scope_desc} "
                     f"out of {total_orders} orders (excluding matched orders and {in_transit_excluded} in-transit orders), "
                     f"with net open exposure of {format_vnd(total_exposure)}."
                 )
@@ -2468,7 +4841,7 @@ class AssistantService:
         else:
             if total_anomalies == 0:
                 answer = (
-                    f"{prefix}Cửa hàng {merchant_id} hiện ghi nhận 0 giao dịch bất thường{scope_desc} "
+                    f"{prefix}{unresolved_note}Cửa hàng {merchant_id} hiện ghi nhận 0 giao dịch bất thường{scope_desc} "
                     f"trong tổng số {total_orders} đơn (đã loại trừ đơn khớp và "
                     f"{in_transit_excluded} đơn đang trong hạn quyết toán)."
                 )
@@ -2483,7 +4856,7 @@ class AssistantService:
                     for item in by_root_cause[:3]
                 ]
                 answer = (
-                    f"{prefix}Cửa hàng {merchant_id} có {total_anomalies} giao dịch bất thường{scope_desc} "
+                    f"{prefix}{unresolved_note}Cửa hàng {merchant_id} có {total_anomalies} giao dịch bất thường{scope_desc} "
                     f"trên tổng {total_orders} đơn (không tính đơn khớp và {in_transit_excluded} đơn đang trong hạn quyết toán), "
                     f"tổng sai lệch mở ròng {format_vnd(total_exposure)}."
                 )
@@ -2505,6 +4878,9 @@ class AssistantService:
             filter_params["priority"] = priority
         if approval_status:
             filter_params["approval_status"] = approval_status
+        if p_from and p_to:
+            filter_params["period_from"] = p_from
+            filter_params["period_to"] = p_to
 
         filter_label_parts = ["Anomalies only" if loc == "en" else "Chỉ đơn bất thường"]
         if priority:
@@ -2515,6 +4891,8 @@ class AssistantService:
             filter_label_parts.append(_rc_label(root_cause_code, loc))
         if approval_status:
             filter_label_parts.append(_approval_label(approval_status, loc))
+        if period_text:
+            filter_label_parts.append(period_text)
 
         ui_actions = self._safe_actions(
             [
@@ -2583,7 +4961,8 @@ class AssistantService:
     ) -> AssistantResponse:
         disclaimer = _disclaimer(loc)
         merchant_id = ctx.page_context.merchant_id
-        p_from, p_to = _extract_period(ctx)
+        as_of_date = _resolve_as_of_date(ctx)
+        p_from, p_to = _extract_period(ctx, as_of_date=as_of_date)
         if (not p_from or not p_to) and _has_period_attempt(ctx):
             return AssistantResponse(
                 thread_id=ctx.thread_id,
@@ -2594,35 +4973,125 @@ class AssistantService:
                     else f"{prefix}Khoảng thời gian không hợp lệ (ngày không tồn tại hoặc ngày bắt đầu lớn hơn ngày kết thúc). Vui lòng nhập lại."
                 ),
                 filters_used={"merchant_id": merchant_id},
-                data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+                data_version={"as_of_date": as_of_date, "rule_version": "b1-v1"},
                 progress_events=tuple(events),
                 disclaimer=disclaimer,
                 model="deterministic-fast-path",
             )
-        channel = ctx.target_context.channel_code if ctx.target_context else None
+        unresolved_range = (not p_from or not p_to) and _has_unresolved_time_range(
+            ctx.question, as_of_date=as_of_date
+        )
+        period_text = _format_period_range(p_from, p_to) if (p_from and p_to) else ""
+
+        channel = _extract_channel_code(ctx)
         metrics = self._tools.get_period_metrics(
             merchant_id, period_from=p_from, period_to=p_to, channel_code=channel
         )
+        extra_summary = self._tools.get_anomaly_summary(
+            merchant_id,
+            channel_code=channel,
+            period_from=p_from,
+            period_to=p_to,
+        )
+        tool_calls = 2
+        matched_vnd: int | None = None
+        matched_orders: int | None = None
+        in_transit_orders: int | None = None
+        if isinstance(extra_summary, Mapping):
+            as_of_date = _resolve_as_of_date(ctx, extra_summary)
+            raw_matched_vnd = extra_summary.get("matched_vnd")
+            if isinstance(raw_matched_vnd, int) and not isinstance(raw_matched_vnd, bool):
+                matched_vnd = raw_matched_vnd
+            raw_matched_orders = extra_summary.get("matched_orders")
+            if isinstance(raw_matched_orders, int) and not isinstance(raw_matched_orders, bool):
+                matched_orders = raw_matched_orders
+            raw_transit_orders = extra_summary.get("in_transit_excluded")
+            if isinstance(raw_transit_orders, int) and not isinstance(raw_transit_orders, bool):
+                in_transit_orders = raw_transit_orders
+
+        unresolved_note = (
+            _unresolved_range_note(
+                loc,
+                f"the full available period (as of {_format_vn_date(as_of_date)})"
+                if loc == "en"
+                else f"toàn kỳ dữ liệu (tính đến {_format_vn_date(as_of_date)})",
+            )
+            if unresolved_range
+            else ""
+        )
+
+        resolved_from = p_from if (p_from and p_to) else None
+        resolved_to = p_to if (p_from and p_to) else None
+
         if metrics is None:
+            scope_parts: list[str] = []
+            if channel:
+                scope_parts.append(f"channel {channel}" if loc == "en" else f"kênh {channel}")
+            if period_text:
+                scope_parts.append(f"period {period_text}" if loc == "en" else f"kỳ {period_text}")
+            if loc == "en":
+                scope_suffix = f" for {', '.join(scope_parts)}" if scope_parts else " in the requested scope"
+                empty_answer = (
+                    f"{prefix}{unresolved_note}No aggregate metrics are available for merchant "
+                    f"{merchant_id}{scope_suffix}."
+                )
+            else:
+                scope_suffix = f" cho {', '.join(scope_parts)}" if scope_parts else " trong phạm vi truy vấn"
+                empty_answer = (
+                    f"{prefix}{unresolved_note}Chưa có số liệu tổng hợp cho cửa hàng "
+                    f"{merchant_id}{scope_suffix}."
+                )
             return AssistantResponse(
                 thread_id=ctx.thread_id,
                 status="needs_review",
-                answer=(
-                    f"{prefix}No aggregate metrics are available for merchant {merchant_id} in the requested scope."
-                    if loc == "en"
-                    else f"{prefix}Chưa có số liệu tổng hợp cho cửa hàng {merchant_id} trong phạm vi truy vấn."
-                ),
-                filters_used={"merchant_id": merchant_id, "period_from": p_from, "period_to": p_to},
+                answer=empty_answer,
+                facts={
+                    "matched_vnd": matched_vnd,
+                    "matched_orders": matched_orders,
+                    "in_transit_orders": in_transit_orders,
+                    "period_from": resolved_from,
+                    "period_to": resolved_to,
+                    "channel_code": channel,
+                },
+                filters_used={"merchant_id": merchant_id, "period_from": p_from, "period_to": p_to, "channel_code": channel},
+                data_version={"as_of_date": as_of_date, "rule_version": "b1-v1"},
                 progress_events=tuple(events),
+                telemetry=HarnessTelemetry(tool_calls=tool_calls, elapsed_ms=int((time.monotonic() - t0) * 1000)),
                 disclaimer=disclaimer,
                 model="deterministic-fast-path",
             )
+
+        q_tokens = _tokenize(_prepare_question(ctx.question))
+        asks_matched = _asks_matched_metric(q_tokens)
+        asks_transit_count = _asks_in_transit_count(q_tokens)
+
+        scope_bits: list[str] = []
+        if channel:
+            scope_bits.append(f"channel {channel}" if loc == "en" else f"kênh {channel}")
+        if period_text:
+            scope_bits.append(f"period {period_text}" if loc == "en" else f"kỳ {period_text}")
+        elif not unresolved_note:
+            scope_bits.append(_whole_period_label(loc, as_of_date))
+        scope_clause = f" ({', '.join(scope_bits)})" if scope_bits else ""
+
         target_screen = "SC-7" if ctx.actor_role == "rm_vpbank" else "SC-1"
         if loc == "en":
+            transit_clause = (
+                f"in-transit {format_vnd(metrics.in_transit_vnd)} ({in_transit_orders} orders)"
+                if asks_transit_count and in_transit_orders is not None
+                else f"in-transit {format_vnd(metrics.in_transit_vnd)}"
+            )
+            matched_clause = ""
+            if asks_matched and matched_vnd is not None:
+                matched_order_bit = (
+                    f" ({matched_orders} matched orders)" if matched_orders is not None else ""
+                )
+                matched_clause = f", matched amount {format_vnd(matched_vnd)}{matched_order_bit}"
             answer = (
-                f"{prefix}Overview for merchant {merchant_id}: {metrics.total_orders} orders, "
-                f"GMV {format_vnd(metrics.gmv_vnd)}, match rate {metrics.match_rate * 100:.1f}%, "
-                f"in-transit {format_vnd(metrics.in_transit_vnd)}, "
+                f"{prefix}{unresolved_note}Overview for merchant {merchant_id}{scope_clause}: "
+                f"{metrics.total_orders} orders, GMV {format_vnd(metrics.gmv_vnd)}, "
+                f"match rate {metrics.match_rate * 100:.1f}%{matched_clause}, "
+                f"{transit_clause}, "
                 f"open exposure {format_vnd(metrics.open_exposure_vnd)} ({metrics.open_discrepancies} discrepant orders)."
             )
             nav_label = (
@@ -2631,10 +5100,22 @@ class AssistantService:
                 else "Open Cashflow Overview (SC-1)"
             )
         else:
+            transit_clause = (
+                f"tiền đang về {format_vnd(metrics.in_transit_vnd)} ({in_transit_orders} đơn đang về)"
+                if asks_transit_count and in_transit_orders is not None
+                else f"tiền đang về {format_vnd(metrics.in_transit_vnd)}"
+            )
+            matched_clause = ""
+            if asks_matched and matched_vnd is not None:
+                matched_order_bit = (
+                    f" ({matched_orders} đơn khớp)" if matched_orders is not None else ""
+                )
+                matched_clause = f", tiền đã khớp {format_vnd(matched_vnd)}{matched_order_bit}"
             answer = (
-                f"{prefix}Tổng quan cửa hàng {merchant_id}: {metrics.total_orders} đơn, "
-                f"GMV {format_vnd(metrics.gmv_vnd)}, tỷ lệ khớp {metrics.match_rate * 100:.1f}%, "
-                f"tiền đang về {format_vnd(metrics.in_transit_vnd)}, "
+                f"{prefix}{unresolved_note}Tổng quan cửa hàng {merchant_id}{scope_clause}: "
+                f"{metrics.total_orders} đơn, GMV {format_vnd(metrics.gmv_vnd)}, "
+                f"tỷ lệ khớp {metrics.match_rate * 100:.1f}%{matched_clause}, "
+                f"{transit_clause}, "
                 f"sai lệch mở {format_vnd(metrics.open_exposure_vnd)} ({metrics.open_discrepancies} đơn lệch)."
             )
             nav_label = (
@@ -2652,23 +5133,30 @@ class AssistantService:
                 )
             ]
         )
+        facts: dict[str, Any] = {
+            "total_orders": metrics.total_orders,
+            "gmv_vnd": metrics.gmv_vnd,
+            "match_rate": metrics.match_rate,
+            "open_exposure_vnd": metrics.open_exposure_vnd,
+            "in_transit_vnd": metrics.in_transit_vnd,
+            "open_discrepancies": metrics.open_discrepancies,
+            "matched_vnd": matched_vnd,
+            "matched_orders": matched_orders,
+            "in_transit_orders": in_transit_orders,
+            "period_from": resolved_from,
+            "period_to": resolved_to,
+            "channel_code": channel,
+        }
         return AssistantResponse(
             thread_id=ctx.thread_id,
             status="answered",
             answer=answer,
-            facts={
-                "total_orders": metrics.total_orders,
-                "gmv_vnd": metrics.gmv_vnd,
-                "match_rate": metrics.match_rate,
-                "open_exposure_vnd": metrics.open_exposure_vnd,
-                "in_transit_vnd": metrics.in_transit_vnd,
-                "open_discrepancies": metrics.open_discrepancies,
-            },
+            facts=facts,
             filters_used={"merchant_id": merchant_id, "period_from": p_from, "period_to": p_to, "channel_code": channel},
             ui_actions=ui_actions,
-            data_version={"as_of_date": _resolve_as_of_date(ctx), "rule_version": "b1-v1"},
+            data_version={"as_of_date": as_of_date, "rule_version": "b1-v1"},
             progress_events=tuple(events),
-            telemetry=HarnessTelemetry(tool_calls=1, elapsed_ms=int((time.monotonic() - t0) * 1000)),
+            telemetry=HarnessTelemetry(tool_calls=tool_calls, elapsed_ms=int((time.monotonic() - t0) * 1000)),
             disclaimer=disclaimer,
             model="deterministic-fast-path",
         )
@@ -2716,7 +5204,7 @@ class AssistantService:
             )
 
         exp = self._order_advisor.explain_order(order)
-        ev_ids = tuple(ev.record_id for ev in order.evidence)
+        ev_ids = _unique_evidence_ids(order)
         actions = [
             UiAction(
                 type="open_order",
@@ -2753,7 +5241,10 @@ class AssistantService:
         raw_answer = (
             fallback_en
             if loc == "en"
-            else f"{prefix}{exp.what_happened} {exp.why} Bước tiếp theo: {exp.next_step}"
+            else _dedupe_evidence_list_in_text(
+                f"{prefix}{exp.what_happened} {exp.why} Bước tiếp theo: {exp.next_step}",
+                order,
+            )
         )
         final_answer, fb_used = self._finalize_answer(
             raw_answer,

@@ -18,8 +18,13 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from 'lucide-react'
-import { ApiError } from '@/application/errors'
 import {
+  ApiError,
+  isNetworkError,
+  NETWORK_ERROR_MESSAGE,
+} from '@/application/errors'
+import {
+  useAppServices,
   useAuthService,
   useConsentStorage,
   useOperationsRepository,
@@ -42,12 +47,14 @@ import {
   hasRequiredAiConsent,
 } from '@/domain/auth'
 import { t, type MessageKey } from '@/domain/i18n'
+import { parseOrderPeriodParams } from '@/domain/orderPeriodFilter'
 import type {
   AuthSession,
   ConsentPurposeKey,
   Locale,
   Merchant,
   MerchantConsent,
+  OrderDateRange,
   OrderSummary,
   UiAction,
 } from '@/domain/types'
@@ -61,6 +68,7 @@ import {
   isActionNeededOrder,
 } from '@/domain/overviewMetrics'
 import { Overview } from './screens/Overview.tsx'
+import { Landing } from './screens/Landing.tsx'
 import { StatusPill } from '@/components/ui/status-pill'
 import { Home } from './screens/Home.tsx'
 import { Dashboard } from './screens/Dashboard.tsx'
@@ -134,6 +142,7 @@ interface ConsentModalRequest {
 }
 
 function App() {
+  const { onSessionExpired } = useAppServices()
   const revenueRepo = useRevenueRepository()
   const opsRepo = useOperationsRepository()
   const authService = useAuthService()
@@ -144,6 +153,11 @@ function App() {
   const [session, setSession] = useState<AuthSession | null>(() =>
     sessionStorage.readSession(),
   )
+  const [showLogin, setShowLogin] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.location.hash === '#dang-nhap',
+  )
+  const [shouldFocusGateHeading, setShouldFocusGateHeading] =
+    useState<boolean>(false)
   const [merchants, setMerchants] = useState<Merchant[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
   const [activeNav, setActiveNav] = useState<AppNavId>(() =>
@@ -169,7 +183,7 @@ function App() {
   const [assistantOpen, setAssistantOpen] = useState<boolean>(false)
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null)
   const [orderFilterRequest, setOrderFilterRequest] = useState<
-    (OrderFilterPatch & { nonce: number }) | null
+    (OrderFilterPatch & { period?: OrderDateRange; nonce: number }) | null
   >(null)
   const [assistantActionNotice, setAssistantActionNotice] = useState<
     string | null
@@ -195,6 +209,29 @@ function App() {
   }
 
   useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
+
+  const showLoginRef = useRef<boolean>(showLogin)
+
+  useEffect(() => {
+    showLoginRef.current = showLogin
+  }, [showLogin])
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextShowLogin = window.location.hash === '#dang-nhap'
+      if (nextShowLogin !== showLoginRef.current) {
+        showLoginRef.current = nextShowLogin
+        setShouldFocusGateHeading(true)
+        setShowLogin(nextShowLogin)
+      }
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
     if (typeof window !== 'undefined' && window.scrollY > 0) {
       window.scrollTo({ top: 0 })
@@ -205,6 +242,18 @@ function App() {
     clearLocalAudits()
     sessionStorage.writeSession(null)
     setSession(null)
+    setShouldFocusGateHeading(false)
+    setShowLogin(true)
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hash !== '#dang-nhap'
+    ) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}#dang-nhap`,
+      )
+    }
     setMerchants([])
     setSelectedId('')
     setShellOrders([])
@@ -224,6 +273,15 @@ function App() {
     setLoading(false)
     setError(null)
   }
+
+  // Subscribe to 401 session expiration from any authenticated API call
+  useEffect(() => {
+    if (!session) return
+    return onSessionExpired(() => {
+      clearExpiredSession()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSessionExpired, session])
 
   // Validate cached session via /api/auth/me in live mode; clear back to LoginGate on 401
   useEffect(() => {
@@ -278,9 +336,11 @@ function App() {
           return
         }
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách cửa hàng.',
+          isNetworkError(err)
+            ? NETWORK_ERROR_MESSAGE
+            : err instanceof Error
+              ? err.message
+              : 'Không thể tải danh sách cửa hàng.',
         )
       })
       .finally(() => {
@@ -417,6 +477,17 @@ function App() {
   const handleAuthenticated = (nextSession: AuthSession) => {
     clearLocalAudits()
     sessionStorage.writeSession(nextSession)
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hash === '#dang-nhap'
+    ) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      )
+    }
+    setShouldFocusGateHeading(false)
     setSession(nextSession)
     setMerchants([])
     setSelectedId('')
@@ -441,13 +512,59 @@ function App() {
     clearExpiredSession()
   }
 
-  // Gate 1: LoginGate (blocks all data fetches & dashboard until signed in)
+  // Gate 1: Landing -> LoginGate (blocks all data fetches & dashboard until signed in)
   if (!session) {
+    if (!showLogin) {
+      return (
+        <Landing
+          locale={locale}
+          onLocaleChange={handleLocaleChange}
+          autoFocusHeading={shouldFocusGateHeading}
+          onEnterLogin={() => {
+            if (
+              typeof window !== 'undefined' &&
+              window.location.hash !== '#dang-nhap'
+            ) {
+              window.history.pushState(
+                { fromLanding: true },
+                '',
+                '#dang-nhap',
+              )
+            }
+            setShouldFocusGateHeading(true)
+            setShowLogin(true)
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0 })
+            }
+          }}
+        />
+      )
+    }
     return (
       <LoginGate
         locale={locale}
         onLocaleChange={handleLocaleChange}
         onAuthenticated={handleAuthenticated}
+        autoFocusHeading={shouldFocusGateHeading}
+        onBack={() => {
+          setShouldFocusGateHeading(true)
+          if (typeof window !== 'undefined') {
+            const state = window.history.state as {
+              fromLanding?: boolean
+            } | null
+            if (state?.fromLanding) {
+              window.history.back()
+              return
+            }
+            window.history.replaceState(
+              null,
+              '',
+              `${window.location.pathname}${window.location.search}`,
+            )
+            window.scrollTo({ top: 0 })
+          }
+          setShowLogin(false)
+        }}
       />
     )
   }
@@ -624,9 +741,10 @@ function App() {
 
     if (action.type === 'apply_filter') {
       const parsed = parseOrderFilterAction(action.params)
+      const period = parseOrderPeriodParams(action.params)
       setOrderOpenRequest(null)
       setActiveOrderId(null)
-      if (Object.keys(parsed).length === 0) {
+      if (Object.keys(parsed).length === 0 && !period) {
         setActiveNav('orders')
         setAssistantActionNotice(
           locale === 'en'
@@ -638,6 +756,7 @@ function App() {
       const nextNonce = ++orderFilterSeqRef.current
       setOrderFilterRequest({
         ...parsed,
+        ...(period ? { period } : {}),
         nonce: nextNonce,
       })
       setActiveNav('orders')

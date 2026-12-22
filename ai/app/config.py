@@ -10,7 +10,7 @@ from pathlib import Path
 
 VALID_PROVIDERS: tuple[str, ...] = ("mock", "gemini", "openrouter")
 
-DEFAULT_GEMINI_FAST_MODEL = "gemini-2.5-flash-lite"
+DEFAULT_GEMINI_FAST_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_GEMINI_SLOW_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_OPENROUTER_FAST_MODEL = "google/gemini-2.5-flash-lite"
 DEFAULT_OPENROUTER_SLOW_MODEL = "google/gemini-2.5-flash"

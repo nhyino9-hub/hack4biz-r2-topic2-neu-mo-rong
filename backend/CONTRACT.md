@@ -111,6 +111,7 @@ Approval: `0` for `NONE`/`IN_TRANSIT`; `2` when absolute action/exposure amount 
 
 - `orders`: sales orders per merchant/channel.
 - `match_rate`: `NONE / orders` (strict). `IN_TRANSIT` is exposed separately and never counted as matched for this ratio.
+- `matched_vnd`: sum of `customer_payable_vnd` of orders with `root_cause_code = 'NONE'` for the merchant, channel, latest `as_of_date`, and latest `rule_version` (`0` when none).
 - `gross_vnd`: sum of `customer_payable_vnd` (cash-collected view).
 - `deductions_vnd`: processing + commission + withholding + shipping merchant + penalty where applicable.
 - `effective_fee_rate`: `deductions_vnd / seller_basis`, null when basis is zero.
@@ -129,7 +130,7 @@ Never log or return customer names, payer names, phone numbers, full account num
 |---|---|
 | `Merchant` | `merchant_id`, `trade_name`, `business_type`, `channels[]` |
 | `MerchantDashboard` | `merchant_id`, `channels[]`, `ageing[]`, `non_revenue_credits[]` |
-| `DashboardChannelSummary` | `channel_code`, `orders`, `match_rate`, `gross_vnd`, `deductions_vnd`, `effective_fee_rate`, `avg_settlement_days`, `open_discrepancies`, `open_exposure_vnd` |
+| `DashboardChannelSummary` | `channel_code`, `orders`, `match_rate`, `matched_vnd`, `gross_vnd`, `deductions_vnd`, `effective_fee_rate`, `avg_settlement_days`, `open_discrepancies`, `open_exposure_vnd` |
 | `DashboardAgeingBucket` | `bucket` (`0-7`/`8-14`/`15-30`/`>30`), `exposure_vnd` |
 | `DashboardNonRevenueCredit` | `kind` (`interest`/`account_fee`/`owner_capital`), `label`, `amount_vnd` |
 | `OrderSummary` | `order_id`, `channel_code`, `order_time`, `customer_payable_vnd`, `root_cause_code`, `priority`, `open_exposure_vnd`, `approval_level`, `approval_status` |
@@ -142,6 +143,24 @@ Never log or return customer names, payer names, phone numbers, full account num
 
 API/read models are added in later gates. Contract version wins over the frontend mock if they drift.
 
+### Authentication & Session Requirement
+
+- All `/api/*` merchant read endpoints (`GET /api/merchants`, `GET /api/merchants/{merchant_id}/dashboard`, `GET /api/merchants/{merchant_id}/orders`, `GET /api/orders/{order_id}`, `GET /api/merchants/{merchant_id}/audit-logs`, `GET /api/merchants/{merchant_id}/consent`), AI endpoints (`POST /api/orders/{order_id}/explain`, `POST /api/orders/{order_id}/draft`, `POST /api/orders/{order_id}/vpbank-suggestion`, `POST /api/merchants/{merchant_id}/vpbank-advisory`, `POST /api/merchants/{merchant_id}/period-summary`, `POST /api/merchants/{merchant_id}/cashflow-summary`, `POST /api/assistant/query`, `GET /api/assistant/investigations/{investigation_id}`), and operations endpoints require a valid signed `X-Session-Token` header (issued by `POST /api/auth/demo` or `POST /api/auth/google`) and return HTTP `401` when missing or invalid.
+- Only `GET /health`, `POST /api/auth/demo`, `POST /api/auth/google`, `GET /api/auth/config`, and `POST /api/integrations/zalo/webhook` (authenticated via `X-Bot-Api-Secret-Token`) are public.
+- Signed-in sessions not authorized for a `merchant_id` (including unknown merchant IDs) receive HTTP `403` from RBAC before querying the database; unknown `order_id` lookups return HTTP `404` for order-level roles.
+- All AI endpoints — including `GET /api/assistant/investigations/{investigation_id}` — always resolve consent from the database (fail-closed `403` when `PENDING`, `REVOKED`, or when consent lookup fails) and ignore client-supplied consent booleans and `actor_role`.
+- For `rm_vpbank` sessions calling `POST /api/assistant/query`, `authorized_merchant_ids` forwarded to the AI service is filtered to only the session's merchants with active dual DB consent (`ai_explanation` and `vpbank_sharing`, fail-closed on missing, revoked, or failed consent lookups), and forwarded `history` turns are filtered the same way (dropping any turn whose content mentions a merchant ID not in that dual-consented list).
+
+Example (`curl`):
+
+```bash
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/demo \
+  -H "Content-Type: application/json" \
+  -d '{"profile":"merchant_owner"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['session_token'])")
+
+curl -s http://127.0.0.1:8000/api/merchants -H "X-Session-Token: $TOKEN"
+```
+
 ## 13. Decision log and assumptions
 
 - Dataset stays outside Git; `B1_DATASET_DIR` default `backend/data`; manifest only in the repo.
@@ -152,3 +171,4 @@ API/read models are added in later gates. Contract version wins over the fronten
 - Ageing uses positive overdue exposure only; excess (negative) exposure is reported separately.
 - API priority values are the stable `P1`/`P2`/`P3`/`NONE` strings from the frontend mock; any numeric score stays internal.
 - `GET /api/merchants/{merchant_id}/approvers` returns a bare JSON array of tenant-scoped approver options (`[{id, display_name, role_label, is_current_user}]`, PII-masked, blocked for `rm_vpbank`).
+- All `/api/*` read, AI, and operations endpoints require `X-Session-Token` (HTTP `401` without a valid token); RBAC and DB-backed consent enforcement always run on signed-in sessions.

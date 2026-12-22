@@ -51,7 +51,7 @@ describe('fetchJson & HttpRevenueRepository', () => {
         err instanceof ApiError &&
         err.status === 404 &&
         err.detail === 'merchant not found' &&
-        err.message.includes('merchant not found'),
+        !err.message.includes('/api/'),
     )
   })
 

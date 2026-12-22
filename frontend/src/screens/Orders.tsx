@@ -7,15 +7,22 @@ import {
   parseOrderFilterAction,
   type OrderFilterPatch,
 } from '@/domain/assistantActions'
+import {
+  formatOrderDateRange,
+  isOrderInDateRange,
+  parseOrderPeriodParams,
+} from '@/domain/orderPeriodFilter'
 import type {
   ActorRole,
   ApprovalStatus,
   Locale,
   Merchant,
+  OrderDateRange,
   OrderPriority,
   OrderSummary,
 } from '@/domain/types'
 import { OrderDetail } from './OrderDetail.tsx'
+import { formatIsoDateTimeToVn } from '@/domain/approval'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -71,6 +78,7 @@ export interface OrderOpenRequest {
 }
 
 export interface OrderFilterRequest extends OrderFilterPatch {
+  period?: OrderDateRange
   nonce: number
 }
 
@@ -114,6 +122,7 @@ export function Orders({
   const [priorityFilter, setPriorityFilter] = useState<string>('')
   const [approvalStatusFilter, setApprovalStatusFilter] = useState<string>('')
   const [onlyAnomaliesFilter, setOnlyAnomaliesFilter] = useState<boolean>(false)
+  const [periodFilter, setPeriodFilter] = useState<OrderDateRange | null>(null)
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
     orderOpenRequest?.orderId ?? null,
   )
@@ -147,6 +156,7 @@ export function Orders({
     setPriorityFilter('')
     setApprovalStatusFilter('')
     setOnlyAnomaliesFilter(false)
+    setPeriodFilter(null)
   }, [navResetNonce])
 
   useEffect(() => {
@@ -181,6 +191,14 @@ export function Orders({
     setPriorityFilter(normalized.priority ?? '')
     setApprovalStatusFilter(normalized.approvalStatus ?? '')
     setOnlyAnomaliesFilter(Boolean(normalized.onlyAnomalies))
+    setPeriodFilter(
+      orderFilterRequest.period
+        ? parseOrderPeriodParams({
+            periodFrom: orderFilterRequest.period.periodFrom,
+            periodTo: orderFilterRequest.period.periodTo,
+          })
+        : null,
+    )
     setSelectedOrderId(null)
   }, [loading, error, notFound, orders, orderFilterRequest])
 
@@ -298,6 +316,9 @@ export function Orders({
     ) {
       return false
     }
+    if (periodFilter && !isOrderInDateRange(order.order_time, periodFilter)) {
+      return false
+    }
     return true
   })
 
@@ -337,6 +358,13 @@ export function Orders({
       onClear: () => setApprovalStatusFilter(''),
     })
   }
+  if (periodFilter) {
+    activeFilterChips.push({
+      key: 'period',
+      label: `Khoảng ngày: ${formatOrderDateRange(periodFilter)}`,
+      onClear: () => setPeriodFilter(null),
+    })
+  }
   if (normalizedQuery) {
     activeFilterChips.push({
       key: 'search',
@@ -354,6 +382,7 @@ export function Orders({
     setPriorityFilter('')
     setApprovalStatusFilter('')
     setOnlyAnomaliesFilter(false)
+    setPeriodFilter(null)
     onClearOrderFilterRequest?.()
   }
 
@@ -623,7 +652,7 @@ export function Orders({
                             onClearOrderFilterRequest?.()
                           }
                         }}
-                        className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-medium text-brand-dark transition-colors hover:bg-status-success-bg"
+                        className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-medium text-brand-dark tabular-nums transition-colors hover:bg-status-success-bg"
                       >
                         <span>{chip.label}</span>
                         <X className="size-3 shrink-0" aria-hidden="true" />
@@ -705,8 +734,8 @@ export function Orders({
                               {order.channel_code}
                             </Badge>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {order.order_time}
+                          <TableCell className="whitespace-nowrap tabular-nums">
+                            {formatIsoDateTimeToVn(order.order_time)}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
                             {formatVnd(order.customer_payable_vnd)}

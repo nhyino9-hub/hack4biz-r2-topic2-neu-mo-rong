@@ -58,7 +58,11 @@ và đặt biến `VITE_API_URL=/api` trên Vercel. Nếu không dùng rewrite t
 | Backend | `DATABASE_URL` | chuỗi Neon / `sqlite:///./dev.db` |
 | Backend | `AI_URL` | `https://h4b-ai.onrender.com` |
 | Backend | `CORS_ORIGINS` | domain Vercel của frontend |
-| AI | khóa API mô hình (nếu dùng) | đặt trong Render, không commit |
+| AI | `AI_PROVIDER` | `gemini` |
+| AI | `GEMINI_API_KEY` | đặt trong Render dashboard, không commit |
+| AI | `AI_FAST_MODEL` / `AI_SLOW_MODEL` | tùy chọn (ghi đè model mặc định) |
 | Frontend | `VITE_API_URL` | `/api` |
+
+Khi thiếu API key, trợ lý AI dùng quy tắc từ khóa (`"deterministic-fast-path"`) và ghi một cảnh báo nêu rõ tên biến môi trường đang thiếu.
 
 Không commit file `.env` (đã có trong `.gitignore`); mỗi người giữ `.env.example` không chứa giá trị thật.

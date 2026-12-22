@@ -8,6 +8,7 @@ function ch(overrides: Partial<DashboardChannelSummary> = {}): DashboardChannelS
     channel_code: 'WEB',
     orders: 100,
     match_rate: 0.98,
+    matched_vnd: 9_800_000,
     gross_vnd: 10_000_000,
     deductions_vnd: 100_000,
     effective_fee_rate: 0.01,
@@ -122,5 +123,32 @@ describe('computeCashflowHealth', () => {
     assert.equal(watch.cs2Level, 'watch')
     assert.equal(watch.cs3bLevel, 'watch')
     assert.equal(watch.overallLevel, 'watch')
+  })
+
+  it('computes cs1MatchedVnd as the sum of matched_vnd rather than gross_vnd * match_rate', () => {
+    const res = computeCashflowHealth(
+      [
+        ch({
+          channel_code: 'WEB',
+          orders: 2,
+          match_rate: 0.5,
+          matched_vnd: 100_000,
+          gross_vnd: 1_000_000,
+          open_discrepancies: 1,
+          open_exposure_vnd: 900_000,
+        }),
+        ch({
+          channel_code: 'POS',
+          orders: 4,
+          match_rate: 0.75,
+          matched_vnd: 420_000,
+          gross_vnd: 500_000,
+          open_discrepancies: 1,
+          open_exposure_vnd: 80_000,
+        }),
+      ],
+      [],
+    )
+    assert.equal(res.cs1MatchedVnd, 520_000)
   })
 })
