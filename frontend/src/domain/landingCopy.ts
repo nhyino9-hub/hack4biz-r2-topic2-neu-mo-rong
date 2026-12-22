@@ -485,13 +485,13 @@ const VI_COPY: LandingCopy = {
       {
         question: 'Làm sao để trải nghiệm thử các vai trò khác nhau?',
         answer:
-          'Bấm Đăng nhập ở góc trên hoặc cuối trang, chọn vai trò muốn xem (Chủ hộ kinh doanh, Giám đốc SME, Kế toán hoặc VPBank RM) rồi vào ngay bằng chế độ Demo 1 chạm.',
+          'Bấm Đăng nhập ở góc trên hoặc cuối trang, chọn vai trò muốn xem (Chủ hộ kinh doanh, Giám đốc SME, Kế toán hoặc VPBank RM) rồi đăng nhập để mở không gian làm việc tương ứng.',
       },
     ],
   },
   closing: {
     title: 'Bắt đầu xem bức tranh dòng tiền đa kênh',
-    body: 'Chọn vai trò làm việc để vào xem ngay trên chế độ Demo 1 chạm.',
+    body: 'Chọn vai trò làm việc và đăng nhập để mở không gian đối soát phù hợp.',
     cta: 'Đăng nhập vào DOSANA',
   },
   footer: {
@@ -797,13 +797,13 @@ const EN_COPY: LandingCopy = {
       {
         question: 'How can I explore the different workspace roles?',
         answer:
-          'Click Sign in at the top or bottom of this page, choose any of the four roles (Household Owner, SME Director, Accountant, or VPBank RM), and enter via 1-click Demo mode.',
+          'Click Sign in at the top or bottom of this page, choose any of the four roles (Household Owner, SME Director, Accountant, or VPBank RM), and sign in to open that workspace.',
       },
     ],
   },
   closing: {
     title: 'Ready to inspect your multi-channel cashflow?',
-    body: 'Choose a workspace role to explore right away in 1-click Demo mode.',
+    body: 'Choose a workspace role and sign in to open the matching reconciliation view.',
     cta: 'Sign in to DOSANA',
   },
   footer: {

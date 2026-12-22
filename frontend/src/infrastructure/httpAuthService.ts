@@ -30,16 +30,127 @@ async function readErrorDetail(response: Response): Promise<string> {
   return `Authentication failed (HTTP ${response.status}).`
 }
 
+function toAbortError(reason: unknown): DOMException {
+  if (reason instanceof DOMException && reason.name === 'AbortError') {
+    return reason
+  }
+  return new DOMException('The operation was aborted.', 'AbortError')
+}
+
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(
+      signal.reason instanceof Error
+        ? signal.reason
+        : new DOMException('The operation was aborted.', 'AbortError'),
+    )
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new DOMException('The operation was aborted.', 'AbortError'),
+      )
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (err: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(err)
+      },
+    )
+  })
+}
+
+export const LOGIN_TIMEOUT_MS = 90_000
+
 export class HttpAuthService implements AuthService {
   private readonly baseUrl: string
   private readonly fetchImpl: typeof fetch
+  private readonly timeoutMs: number
 
   constructor(
     baseUrl: string = readApiBase(),
     fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
+    timeoutMs: number = LOGIN_TIMEOUT_MS,
   ) {
     this.baseUrl = baseUrl.trim()
     this.fetchImpl = fetchImpl
+    this.timeoutMs = timeoutMs
+  }
+
+  private async postLoginWithTimeout(
+    url: string,
+    payload: Record<string, unknown>,
+    callerSignal?: AbortSignal,
+  ): Promise<AuthSession> {
+    if (callerSignal?.aborted) {
+      throw toAbortError(callerSignal.reason)
+    }
+
+    const controller = new AbortController()
+    let timedOut = false
+
+    const onCallerAbort = () => {
+      controller.abort(toAbortError(callerSignal?.reason))
+    }
+    if (callerSignal) {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true })
+    }
+
+    const timer = globalThis.setTimeout(() => {
+      timedOut = true
+      controller.abort(
+        new DOMException('Login request timed out.', 'TimeoutError'),
+      )
+    }, this.timeoutMs)
+
+    try {
+      const response = await this.fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      })
+      if (!response.ok) {
+        const detail = await raceWithAbort(
+          readErrorDetail(response),
+          controller.signal,
+        )
+        if (controller.signal.aborted) {
+          throw controller.signal.reason
+        }
+        throw new ApiError(
+          response.status,
+          response.statusText,
+          url,
+          detail,
+        )
+      }
+      return await raceWithAbort(
+        response.json() as Promise<AuthSession>,
+        controller.signal,
+      )
+    } catch (err: unknown) {
+      if (callerSignal?.aborted) {
+        throw toAbortError(callerSignal.reason)
+      }
+      if (timedOut) {
+        throw new DOMException('Login request timed out.', 'TimeoutError')
+      }
+      throw err
+    } finally {
+      globalThis.clearTimeout(timer)
+      callerSignal?.removeEventListener('abort', onCallerAbort)
+    }
   }
 
   isLiveMode(): boolean {
@@ -84,21 +195,7 @@ export class HttpAuthService implements AuthService {
       return buildOfflineDemoSession(profile)
     }
     const url = apiUrl('auth/demo', this.baseUrl)
-    const response = await this.fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ profile }),
-      signal,
-    })
-    if (!response.ok) {
-      throw new ApiError(
-        response.status,
-        response.statusText,
-        url,
-        await readErrorDetail(response),
-      )
-    }
-    return (await response.json()) as AuthSession
+    return this.postLoginWithTimeout(url, { profile }, signal)
   }
 
   async loginGoogle(
@@ -126,21 +223,11 @@ export class HttpAuthService implements AuthService {
     }
 
     const url = apiUrl('auth/google', this.baseUrl)
-    const response = await this.fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id_token: trimmed, profile }),
+    return this.postLoginWithTimeout(
+      url,
+      { id_token: trimmed, profile },
       signal,
-    })
-    if (!response.ok) {
-      throw new ApiError(
-        response.status,
-        response.statusText,
-        url,
-        await readErrorDetail(response),
-      )
-    }
-    return (await response.json()) as AuthSession
+    )
   }
 
   async getMe(token: string, signal?: AbortSignal): Promise<AuthSession> {

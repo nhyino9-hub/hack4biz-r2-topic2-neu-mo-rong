@@ -18,8 +18,13 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from 'lucide-react'
-import { ApiError } from '@/application/errors'
 import {
+  ApiError,
+  isNetworkError,
+  NETWORK_ERROR_MESSAGE,
+} from '@/application/errors'
+import {
+  useAppServices,
   useAuthService,
   useConsentStorage,
   useOperationsRepository,
@@ -137,6 +142,7 @@ interface ConsentModalRequest {
 }
 
 function App() {
+  const { onSessionExpired } = useAppServices()
   const revenueRepo = useRevenueRepository()
   const opsRepo = useOperationsRepository()
   const authService = useAuthService()
@@ -268,6 +274,15 @@ function App() {
     setError(null)
   }
 
+  // Subscribe to 401 session expiration from any authenticated API call
+  useEffect(() => {
+    if (!session) return
+    return onSessionExpired(() => {
+      clearExpiredSession()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSessionExpired, session])
+
   // Validate cached session via /api/auth/me in live mode; clear back to LoginGate on 401
   useEffect(() => {
     if (!session || !authService.isLiveMode()) return
@@ -321,9 +336,11 @@ function App() {
           return
         }
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách cửa hàng.',
+          isNetworkError(err)
+            ? NETWORK_ERROR_MESSAGE
+            : err instanceof Error
+              ? err.message
+              : 'Không thể tải danh sách cửa hàng.',
         )
       })
       .finally(() => {

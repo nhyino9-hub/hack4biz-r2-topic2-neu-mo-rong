@@ -281,12 +281,23 @@ Kịch bản dưới đây chạy được trên **cả Mock Mode lẫn Live API
 
 Khi Backend đang chạy tại `http://127.0.0.1:8000`:
 
-1. Mở lần lượt các đường dẫn sau trên trình duyệt hoặc dùng `curl` / `Invoke-RestMethod`:
+1. **Endpoint công khai (mở trực tiếp trên trình duyệt không cần đăng nhập):**
    - `http://127.0.0.1:8000/health` → trả về trạng thái `ok`.
-   - `http://127.0.0.1:8000/api/merchants` → trả về đủ **40** cửa hàng.
-   - `http://127.0.0.1:8000/api/merchants/MCH-018/dashboard` → trả về KPI kênh, ageing và non-revenue của `MCH-018`.
-   - `http://127.0.0.1:8000/api/orders/ORD-00047` → trả về chi tiết đơn khớp số liệu Case 2, **không** chứa SĐT/tên cá nhân/số tài khoản khách mua hàng.
-2. Chạy lại lệnh `python -m app.cli run` lần thứ 2 → xác nhận tổng số bản ghi (`2400 results`) và tổng exposure **không bị nhân đôi** (idempotent).
+2. **Ba endpoint `/api/*` yêu cầu đăng nhập (`X-Session-Token`):**
+   - Nếu gọi trực tiếp mà không gửi header `X-Session-Token`, API trả về HTTP **401**.
+   - Đăng nhập bằng `POST /api/auth/demo` để lấy `session_token`, sau đó gửi kèm header `X-Session-Token` (ví dụ ngắn trên PowerShell bằng `Invoke-RestMethod`):
+     ```powershell
+     $token = (Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/auth/demo" -ContentType "application/json" -Body '{"profile":"merchant_owner"}').session_token
+     $headers = @{ "X-Session-Token" = $token }
+     Invoke-RestMethod "http://127.0.0.1:8000/api/merchants" -Headers $headers
+     Invoke-RestMethod "http://127.0.0.1:8000/api/merchants/MCH-018/dashboard" -Headers $headers
+     Invoke-RestMethod "http://127.0.0.1:8000/api/orders/ORD-00047" -Headers $headers
+     ```
+   - Xác nhận kết quả:
+     - `http://127.0.0.1:8000/api/merchants` → trả về đủ **40** cửa hàng.
+     - `http://127.0.0.1:8000/api/merchants/MCH-018/dashboard` → trả về KPI kênh, ageing và non-revenue của `MCH-018`.
+     - `http://127.0.0.1:8000/api/orders/ORD-00047` → trả về chi tiết đơn khớp số liệu Case 2, **không** chứa SĐT/tên cá nhân/số tài khoản khách mua hàng.
+3. Chạy lại lệnh `python -m app.cli run` lần thứ 2 → xác nhận tổng số bản ghi (`2400 results`) và tổng exposure **không bị nhân đôi** (idempotent).
 
 ---
 

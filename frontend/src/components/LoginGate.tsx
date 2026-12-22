@@ -13,6 +13,7 @@ import {
   Store,
   type LucideIcon,
 } from 'lucide-react'
+import { ApiError, isNetworkError } from '@/application/errors'
 import { useAuthService } from '@/di/context'
 import { t, type MessageKey } from '@/domain/i18n'
 import type { AuthProfile, AuthSession, Locale } from '@/domain/types'
@@ -93,6 +94,27 @@ interface GoogleWindow extends Window {
 
 const GIS_SCRIPT_ID = 'dosana-google-gsi-script'
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client'
+const SLOW_LOGIN_NOTICE_MS = 5_000
+
+function formatLoginError(
+  err: unknown,
+  currentLocale: Locale,
+  fallbackKey: 'login.errDemoFailed' | 'login.errGoogleFailed',
+): string {
+  if (err instanceof ApiError) {
+    if (err.status >= 500 && err.status <= 599) {
+      return t(currentLocale, 'login.errServer')
+    }
+    return t(currentLocale, fallbackKey)
+  }
+  if (isNetworkError(err)) {
+    return t(currentLocale, 'login.errNetwork')
+  }
+  if (err instanceof Error && err.name === 'TimeoutError') {
+    return t(currentLocale, 'login.errTimeout')
+  }
+  return t(currentLocale, fallbackKey)
+}
 
 export interface LoginGateProps {
   locale: Locale
@@ -118,13 +140,32 @@ export function LoginGate({
   const [gisFailed, setGisFailed] = useState<boolean>(false)
   const [googleToken, setGoogleToken] = useState<string>('')
   const [busyMode, setBusyMode] = useState<'demo' | 'google' | null>(null)
+  const [showSlowNotice, setShowSlowNotice] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
 
   const headingRef = useRef<HTMLHeadingElement>(null)
   const googleBtnRef = useRef<HTMLDivElement | null>(null)
+  const loginAbortRef = useRef<AbortController | null>(null)
   const selectedProfileRef = useRef<AuthProfile>(selectedProfile)
   const onAuthenticatedRef = useRef(onAuthenticated)
   const localeRef = useRef<Locale>(locale)
+
+  useEffect(() => {
+    return () => {
+      loginAbortRef.current?.abort()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (busyMode === null) return
+    const timer = window.setTimeout(() => {
+      setShowSlowNotice(true)
+    }, SLOW_LOGIN_NOTICE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setShowSlowNotice(false)
+    }
+  }, [busyMode])
 
   useEffect(() => {
     if (autoFocusHeading) {
@@ -180,22 +221,31 @@ export function LoginGate({
             setError(t(localeRef.current, 'login.errGoogleFailed'))
             return
           }
+          loginAbortRef.current?.abort()
+          const controller = new AbortController()
+          loginAbortRef.current = controller
           setBusyMode('google')
           setError(null)
           authService
-            .loginGoogle(credential, selectedProfileRef.current)
+            .loginGoogle(
+              credential,
+              selectedProfileRef.current,
+              controller.signal,
+            )
             .then((session) => {
+              if (controller.signal.aborted) return
               onAuthenticatedRef.current(session)
             })
             .catch((err: unknown) => {
+              if (controller.signal.aborted) return
               setError(
-                err instanceof Error
-                  ? err.message
-                  : t(localeRef.current, 'login.errGoogleFailed'),
+                formatLoginError(err, localeRef.current, 'login.errGoogleFailed'),
               )
             })
             .finally(() => {
-              setBusyMode(null)
+              if (!controller.signal.aborted) {
+                setBusyMode(null)
+              }
             })
         },
       })
@@ -254,17 +304,25 @@ export function LoginGate({
   }, [authService, googleClientId, locale])
 
   const handleDemoLogin = async () => {
+    loginAbortRef.current?.abort()
+    const controller = new AbortController()
+    loginAbortRef.current = controller
     setBusyMode('demo')
     setError(null)
     try {
-      const session = await authService.loginDemo(selectedProfile)
+      const session = await authService.loginDemo(
+        selectedProfile,
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
       onAuthenticated(session)
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : t(locale, 'login.errDemoFailed'),
-      )
+      if (controller.signal.aborted) return
+      setError(formatLoginError(err, locale, 'login.errDemoFailed'))
     } finally {
-      setBusyMode(null)
+      if (!controller.signal.aborted) {
+        setBusyMode(null)
+      }
     }
   }
 
@@ -275,17 +333,26 @@ export function LoginGate({
       setError(t(locale, 'login.errMissingToken'))
       return
     }
+    loginAbortRef.current?.abort()
+    const controller = new AbortController()
+    loginAbortRef.current = controller
     setBusyMode('google')
     setError(null)
     try {
-      const session = await authService.loginGoogle(trimmed, selectedProfile)
+      const session = await authService.loginGoogle(
+        trimmed,
+        selectedProfile,
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
       onAuthenticated(session)
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : t(locale, 'login.errGoogleFailed'),
-      )
+      if (controller.signal.aborted) return
+      setError(formatLoginError(err, locale, 'login.errGoogleFailed'))
     } finally {
-      setBusyMode(null)
+      if (!controller.signal.aborted) {
+        setBusyMode(null)
+      }
     }
   }
 
@@ -391,6 +458,20 @@ export function LoginGate({
                     {error}
                   </AlertDescription>
                 </Alert>
+              )}
+
+              <div role="status" aria-live="polite" className="sr-only">
+                {showSlowNotice ? t(locale, 'login.serverWaking') : ''}
+              </div>
+
+              {showSlowNotice && (
+                <p
+                  aria-hidden="true"
+                  className="flex items-center gap-2 rounded-xl border border-surface-border bg-surface-subtle px-3.5 py-2.5 text-xs font-medium text-ink-secondary"
+                >
+                  <LoaderCircle className="size-3.5 shrink-0 animate-spin text-brand" />
+                  <span>{t(locale, 'login.serverWaking')}</span>
+                </p>
               )}
 
               {/* Role Picker */}

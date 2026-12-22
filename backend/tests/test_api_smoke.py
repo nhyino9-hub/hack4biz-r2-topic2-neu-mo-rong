@@ -81,6 +81,9 @@ class ApiSmokeTests(unittest.TestCase):
         from app.main import app
 
         cls.client = TestClient(app)
+        login = cls.client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+        assert login.status_code == 200, login.text
+        cls.auth_headers = {"X-Session-Token": login.json()["session_token"]}
         cls.results_by_order = {
             result.order_id: result for result in cls.outcome.results
         }
@@ -91,7 +94,7 @@ class ApiSmokeTests(unittest.TestCase):
         self.assertEqual(response.json(), {"status": "ok"})
 
     def test_merchants_include_pinned_ids_and_contract_fields(self) -> None:
-        response = self.client.get("/api/merchants")
+        response = self.client.get("/api/merchants", headers=self.auth_headers)
         self.assertEqual(response.status_code, 200)
         merchants = response.json()
         self.assertEqual(len(merchants), 40)
@@ -104,7 +107,10 @@ class ApiSmokeTests(unittest.TestCase):
 
     def test_dashboard_mch018_and_mch011(self) -> None:
         for merchant_id in ("MCH-018", "MCH-011"):
-            response = self.client.get(f"/api/merchants/{merchant_id}/dashboard")
+            response = self.client.get(
+                f"/api/merchants/{merchant_id}/dashboard",
+                headers=self.auth_headers,
+            )
             self.assertEqual(response.status_code, 200)
             dashboard = response.json()
             self.assertEqual(set(dashboard), DASHBOARD_KEYS)
@@ -122,7 +128,10 @@ class ApiSmokeTests(unittest.TestCase):
                 self.assertIn(
                     credit["kind"], {"interest", "account_fee", "owner_capital"}
                 )
-            orders = self.client.get(f"/api/merchants/{merchant_id}/orders").json()
+            orders = self.client.get(
+                f"/api/merchants/{merchant_id}/orders",
+                headers=self.auth_headers,
+            ).json()
             self.assertEqual(
                 sum(channel["orders"] for channel in dashboard["channels"]),
                 len(orders),
@@ -142,7 +151,10 @@ class ApiSmokeTests(unittest.TestCase):
             "MCH-011": {"ORD-00373"},
         }
         for merchant_id, demo_ids in expected.items():
-            response = self.client.get(f"/api/merchants/{merchant_id}/orders")
+            response = self.client.get(
+                f"/api/merchants/{merchant_id}/orders",
+                headers=self.auth_headers,
+            )
             self.assertEqual(response.status_code, 200)
             orders = response.json()
             ids = {order["order_id"] for order in orders}
@@ -160,7 +172,7 @@ class ApiSmokeTests(unittest.TestCase):
                 )
 
     def test_order_detail_contract_fields(self) -> None:
-        response = self.client.get("/api/orders/ORD-00373")
+        response = self.client.get("/api/orders/ORD-00373", headers=self.auth_headers)
         self.assertEqual(response.status_code, 200)
         order = response.json()
         self.assertEqual(set(order), ORDER_DETAIL_KEYS)
@@ -205,7 +217,10 @@ class ApiSmokeTests(unittest.TestCase):
             },
         }
         for order_id, want in cases.items():
-            response = self.client.get(f"/api/orders/{order_id}")
+            response = self.client.get(
+                f"/api/orders/{order_id}",
+                headers=self.auth_headers,
+            )
             self.assertEqual(response.status_code, 200)
             order = response.json()
             for field, value in want.items():
@@ -214,7 +229,10 @@ class ApiSmokeTests(unittest.TestCase):
     def test_demo_order_priority_and_approval_status(self) -> None:
         orders = {
             order["order_id"]: order
-            for order in self.client.get("/api/merchants/MCH-018/orders").json()
+            for order in self.client.get(
+                "/api/merchants/MCH-018/orders",
+                headers=self.auth_headers,
+            ).json()
         }
         self.assertEqual(orders["ORD-00047"]["priority"], "P2")
         self.assertEqual(orders["ORD-00047"]["approval_status"], "PROPOSED")
@@ -222,34 +240,65 @@ class ApiSmokeTests(unittest.TestCase):
         self.assertEqual(orders["ORD-02186"]["approval_status"], "NONE")
         orders_011 = {
             order["order_id"]: order
-            for order in self.client.get("/api/merchants/MCH-011/orders").json()
+            for order in self.client.get(
+                "/api/merchants/MCH-011/orders",
+                headers=self.auth_headers,
+            ).json()
         }
         self.assertEqual(orders_011["ORD-00373"]["priority"], "P1")
         self.assertEqual(orders_011["ORD-00373"]["approval_status"], "PROPOSED")
 
     def test_audit_and_consent_are_contract_shaped_empty_or_pending(self) -> None:
-        logs = self.client.get("/api/merchants/MCH-018/audit-logs")
+        logs = self.client.get(
+            "/api/merchants/MCH-018/audit-logs",
+            headers=self.auth_headers,
+        )
         self.assertEqual(logs.status_code, 200)
         self.assertEqual(logs.json(), [])
-        consent = self.client.get("/api/merchants/MCH-018/consent")
+        consent = self.client.get(
+            "/api/merchants/MCH-018/consent",
+            headers=self.auth_headers,
+        )
         self.assertEqual(consent.status_code, 200)
         body = consent.json()
         self.assertEqual(set(body), CONSENT_KEYS)
         self.assertEqual(body["status"], "PENDING")
 
     def test_unknown_ids_return_404(self) -> None:
-        self.assertEqual(self.client.get("/api/orders/ORD-99999").status_code, 404)
+        # Unknown order ID is looked up before merchant scope check, so it stays 404.
         self.assertEqual(
-            self.client.get("/api/merchants/MCH-999/dashboard").status_code, 404
+            self.client.get("/api/orders/ORD-99999", headers=self.auth_headers).status_code,
+            404,
+        )
+        # Signed-in sessions are not authorized for unknown merchant IDs, so RBAC rejects
+        # with 403 before querying the database.
+        self.assertEqual(
+            self.client.get(
+                "/api/merchants/MCH-999/dashboard",
+                headers=self.auth_headers,
+            ).status_code,
+            403,
         )
         self.assertEqual(
-            self.client.get("/api/merchants/MCH-999/orders").status_code, 404
+            self.client.get(
+                "/api/merchants/MCH-999/orders",
+                headers=self.auth_headers,
+            ).status_code,
+            403,
         )
         self.assertEqual(
-            self.client.get("/api/merchants/MCH-999/consent").status_code, 404
+            self.client.get(
+                "/api/merchants/MCH-999/consent",
+                headers=self.auth_headers,
+            ).status_code,
+            403,
         )
         self.assertEqual(
-            self.client.get("/api/merchants/MCH-999/audit-logs").status_code, 404
+            self.client.get(
+                "/api/merchants/MCH-999/audit-logs",
+                headers=self.auth_headers,
+            ).status_code,
+            403,
         )
 
     def test_no_pii_in_responses(self) -> None:
@@ -264,7 +313,10 @@ class ApiSmokeTests(unittest.TestCase):
             "/api/orders/ORD-02186",
             "/api/orders/ORD-01646",
         ]
-        payloads = [self.client.get(path).json() for path in endpoints]
+        payloads = [
+            self.client.get(path, headers=self.auth_headers).json()
+            for path in endpoints
+        ]
         blob = json.dumps(payloads, ensure_ascii=False)
 
         forbidden_keys = {

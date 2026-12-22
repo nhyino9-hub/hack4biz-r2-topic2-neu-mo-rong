@@ -2388,6 +2388,11 @@ def _classify_intent(query: AssistantQueryContext) -> str:
     if _is_thanks_only(q_tokens):
         return "greeting"
 
+    if query.actor_role == "rm_vpbank" and (
+        _ORDER_ID_RE.search(query.question) or (query.target_context and query.target_context.order_id)
+    ):
+        return "rm_portfolio"
+
     if not query.explicit_reinvestigate and _is_explicitly_out_of_scope(query.question):
         return "out_of_scope"
 
@@ -2423,9 +2428,14 @@ def _classify_intent(query: AssistantQueryContext) -> str:
         ) or _has_any_phrase(q_tokens, _CONSENT_GUIDE_PHRASES):
             return "consent_guide"
         if (
+            q_tokens == ("help",)
+            or _has_any_phrase(q_tokens, _GREETING_PHRASES)
+            or _is_standalone_greeting(q_tokens)
+        ):
+            return "greeting"
+        if (
             any(sig in q for sig in _RM_PORTFOLIO_SIGNALS)
             or _has_any_phrase(q_tokens, _RM_PORTFOLIO_SIGNALS)
-            or _has_any_phrase(q_tokens, _GREETING_PHRASES)
             or _clarify_or_out_of_scope(query, q_tokens, as_of_date=as_of_date) == "clarify"
         ):
             return "rm_portfolio"

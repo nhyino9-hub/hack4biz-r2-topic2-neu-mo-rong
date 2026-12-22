@@ -169,21 +169,28 @@ class DependencyInjectionTests(unittest.TestCase):
         cfg = Config(Path("."), Path("unused.sqlite"), date(2026, 12, 2), load_timezone("Asia/Ho_Chi_Minh"))
         container = build_container(cfg, read_repository=_FakeReadRepository(ready=True))
         client = TestClient(create_app(container=container))
+        login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+        self.assertEqual(login.status_code, 200)
+        headers = {"X-Session-Token": login.json()["session_token"]}
 
-        res = client.get("/api/merchants")
+        res = client.get("/api/merchants", headers=headers)
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()[0]["merchant_id"], "MCH-FAKE")
 
-        self.assertEqual(client.get("/api/merchants/MCH-FAKE/dashboard").status_code, 200)
-        self.assertEqual(client.get("/api/merchants/UNKNOWN/dashboard").status_code, 404)
-        self.assertEqual(client.get("/api/orders/ORD-UNKNOWN").status_code, 404)
+        self.assertEqual(client.get("/api/merchants/MCH-FAKE/dashboard", headers=headers).status_code, 200)
+        # Signed-in session is only authorized for MCH-FAKE, so UNKNOWN merchant returns 403.
+        self.assertEqual(client.get("/api/merchants/UNKNOWN/dashboard", headers=headers).status_code, 403)
+        self.assertEqual(client.get("/api/orders/ORD-UNKNOWN", headers=headers).status_code, 404)
 
     def test_api_translates_storage_unavailable_to_503(self) -> None:
         cfg = Config(Path("."), Path("unused.sqlite"), date(2026, 12, 2), load_timezone("Asia/Ho_Chi_Minh"))
         container = build_container(cfg, read_repository=_FakeReadRepository(ready=False))
         client = TestClient(create_app(container=container))
+        login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+        self.assertEqual(login.status_code, 200)
+        headers = {"X-Session-Token": login.json()["session_token"]}
 
-        res = client.get("/api/merchants")
+        res = client.get("/api/merchants", headers=headers)
         self.assertEqual(res.status_code, 503)
         self.assertEqual(res.json(), {"detail": "fake store offline"})
 

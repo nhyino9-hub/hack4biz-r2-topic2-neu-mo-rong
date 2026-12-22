@@ -74,6 +74,10 @@ export const MESSAGES = {
     'login.errMissingToken': 'Vui lòng nhập mã xác thực Google hợp lệ.',
     'login.errDemoFailed': 'Không thể bắt đầu phiên dùng thử.',
     'login.errGoogleFailed': 'Đăng nhập Google không thành công.',
+    'login.errNetwork': 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+    'login.errTimeout': 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.',
+    'login.errServer': 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.',
+    'login.serverWaking': 'Máy chủ đang khởi động, có thể mất khoảng 1 phút.',
 
     // Onboarding Tour (4 steps)
     'tour.stepLabel': 'Bước {step} / {total}',
@@ -83,7 +87,7 @@ export const MESSAGES = {
     'tour.finish': 'Bắt đầu dùng DOSANA',
     'tour.step1.title': '1. Tổng quan doanh thu & dòng tiền đa kênh',
     'tour.step1.body': 'Theo dõi tiền đã khớp, tiền đang về trong hạn SLA (không nhầm với thất thoát) và sai lệch mở theo từng kênh Shopee, TikTok, Grab, Web, POS.',
-    'tour.step2.title': '2. Phân loại 22 nguyên nhân gốc & duyệt 2 cấp',
+    'tour.step2.title': '2. Phân loại 20 nguyên nhân gốc & duyệt 2 cấp',
     'tour.step2.body': 'Tự động ưu tiên hoàn tiền thu thừa (P1) và khóa yêu cầu 2 người duyệt cho sai lệch > 1.000.000 ₫ hoặc có bút toán kế toán.',
     'tour.step3.title': '3. Cổng đồng ý tách biệt mục đích & kiểm toán',
     'tour.step3.body': 'Ba quyền tách bạch: Xử lý dữ liệu CSV, AI giải thích và Chia sẻ VPBank. Mọi thay đổi đều lưu xuống Backend và ghi Audit Log.',
@@ -293,6 +297,10 @@ export const MESSAGES = {
     'login.errMissingToken': 'Please enter a valid Google ID token.',
     'login.errDemoFailed': 'Unable to start demo session.',
     'login.errGoogleFailed': 'Google sign-in failed.',
+    'login.errNetwork': 'Unable to reach the server. Check your connection and try again.',
+    'login.errTimeout': 'The server took too long to respond. Please try again.',
+    'login.errServer': 'The server is having problems. Please try again later.',
+    'login.serverWaking': 'The server is waking up; this may take about a minute.',
 
     // Onboarding Tour (4 steps)
     'tour.stepLabel': 'Step {step} of {total}',
@@ -302,7 +310,7 @@ export const MESSAGES = {
     'tour.finish': 'Start using DOSANA',
     'tour.step1.title': '1. Multi-Channel Revenue & Cashflow Overview',
     'tour.step1.body': 'Monitor matched revenue, in-transit payouts within SLA (distinct from actual losses), and open discrepancies across Shopee, TikTok, Grab, Web, and POS.',
-    'tour.step2.title': '2. 22 Root Causes & 2-Level Approval Controls',
+    'tour.step2.title': '2. 20 Root Causes & 2-Level Approval Controls',
     'tour.step2.body': 'Automatically prioritizes customer overpayments (P1) and enforces 2-person approval whenever exposure exceeds 1,000,000 VND or affects accounting books.',
     'tour.step3.title': '3. Purpose-Separated Consent & Audit Trail',
     'tour.step3.body': 'Three independent consent gates: CSV Data Processing, AI Explanation, and VPBank Sharing. Every grant or revocation persists to Backend and Audit Logs.',

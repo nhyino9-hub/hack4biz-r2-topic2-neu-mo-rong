@@ -335,6 +335,8 @@ class AuthService:
 
     def verify_token(self, token: str, *, now: int | None = None) -> SessionClaims:
         raw = (token or "").strip()
+        if not raw.isascii():
+            raise AuthenticationError("Invalid session token format.")
         parts = raw.split(".")
         if len(parts) != 4 or f"{parts[0]}.{parts[1]}" != TOKEN_PREFIX:
             raise AuthenticationError("Invalid session token format.")

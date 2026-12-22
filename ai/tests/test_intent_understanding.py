@@ -282,8 +282,6 @@ class IntentUnderstandingTests(unittest.TestCase):
 
     def test_rm_vpbank_routes_to_rm_portfolio_unless_off_topic(self) -> None:
         questions = (
-            "xin chào",
-            "bạn làm được gì",
             "Có bnhieu giao dịch thất thường vậy",
             "tháng 11 bán được bao nhiêu",
             "thang 11 the nao",
@@ -298,6 +296,8 @@ class IntentUnderstandingTests(unittest.TestCase):
                     "rm_portfolio",
                 )
         for question, expected in (
+            ("xin chào", "greeting"),
+            ("bạn làm được gì", "greeting"),
             ("thời tiết hôm nay", "out_of_scope"),
             ("cà phê ngon không", "out_of_scope"),
             ("bieu phi vpbank", "vpbank_advisory"),
