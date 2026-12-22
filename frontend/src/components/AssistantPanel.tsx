@@ -16,7 +16,6 @@ import {
   SearchCheck,
   Send,
   ShieldCheck,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -55,6 +54,7 @@ import type {
 import { AiBanner } from './AiBanner.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
 
 export interface AssistantPanelProps {
@@ -596,9 +596,9 @@ export function AssistantPanel({
             <div className="flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-status-success-bg text-status-success-fg"
+                className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-card shadow-2xs ring-1 ring-surface-border-subtle"
               >
-                <Sparkles className="size-4" strokeWidth={2} />
+                <BrandLogo variant="icon" decorative className="size-6 rounded-md" />
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand-accent-red ring-2 ring-surface-tint" />
               </span>
               <h2 className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">

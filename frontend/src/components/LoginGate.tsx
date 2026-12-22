@@ -18,6 +18,7 @@ import { useAuthService } from '@/di/context'
 import { t, type MessageKey } from '@/domain/i18n'
 import type { AuthProfile, AuthSession, Locale } from '@/domain/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -363,25 +364,10 @@ export function LoginGate({
       {/* Top Bar matching Landing */}
       <header className="border-b border-surface-border bg-surface-tint/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand text-white sm:size-9"
-            >
-              <svg viewBox="0 0 28 28" className="size-5" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M5 4.5h9.2c5.3 0 9.3 3.9 9.3 9.5s-4 9.5-9.3 9.5H5v-4.2h9c2.9 0 5-2.1 5-5.3s-2.1-5.3-5-5.3H9.3v4.4H5V4.5Zm0 10.6h6.4l-2.4 3.4H5v-3.4Z"
-                />
-              </svg>
-            </span>
-            <span className="flex flex-col leading-tight">
-              <span className="text-[15px] font-bold tracking-[0.06em] text-ink sm:text-base">
-                DOSANA
-              </span>
-              <span className="text-[11px] font-medium text-ink-muted">
-                {t(locale, 'login.ecosystemBadge')}
-              </span>
+          <div className="flex flex-col leading-tight">
+            <BrandLogo variant="light" className="h-6 sm:h-7" />
+            <span className="mt-0.5 text-[11px] font-medium text-ink-muted">
+              {t(locale, 'login.ecosystemBadge')}
             </span>
           </div>
 
