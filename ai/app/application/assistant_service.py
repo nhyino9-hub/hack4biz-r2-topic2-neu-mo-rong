@@ -43,6 +43,7 @@ from app.domain.faq import (
 )
 from app.domain.guardrails import (
     detect_response_locale,
+    find_missing_vnd_sql_aliases,
     has_deterministic_prompt_injection,
     mask_output_text,
     resolve_ai_consent,
@@ -2933,7 +2934,8 @@ class AssistantService:
 
         # Fail-closed RM order-level block before FAQ or Agent
         if is_rm and (
-            _ORDER_ID_RE.search(scoped_ctx.question)
+            scoped_ctx.explicit_reinvestigate
+            or _ORDER_ID_RE.search(scoped_ctx.question)
             or scoped_ctx.page_context.order_id
             or (scoped_ctx.target_context and scoped_ctx.target_context.order_id)
         ):
@@ -2997,6 +2999,34 @@ class AssistantService:
                         locale=loc,
                     ),
                 )
+
+        # Explicit System 2 reinvestigation button runs reinvestigate_order directly (no LLM tool choice)
+        if scoped_ctx.explicit_reinvestigate:
+            _push(
+                "step-reinvestigate",
+                "reinvestigate",
+                "Explicit System 2 reinvestigation flag set; running reinvestigate_order directly."
+                if loc == "en"
+                else "Cờ yêu cầu điều tra lại (System 2) đang bật; chạy trực tiếp reinvestigate_order.",
+            )
+            reinv_response = self._handle_reinvestigate(
+                scoped_ctx,
+                events,
+                scope_reset_note,
+                t0,
+                loc,
+                deadline=deadline,
+            )
+            reinv_suggestions = reinv_response.suggested_questions or default_suggested_questions(
+                actor_role=scoped_ctx.actor_role,
+                locale=loc,
+                order_id=_resolve_target_order_id(scoped_ctx),
+            )
+            return replace(
+                reinv_response,
+                filters_used={**reinv_response.filters_used, "route": "explicit_reinvestigate"},
+                suggested_questions=reinv_suggestions,
+            )
 
         # Step 1: Static bilingual FAQ check (PII-masked before embedding; no LLM call; zero live numbers)
         if not scoped_ctx.explicit_reinvestigate:
@@ -3870,14 +3900,27 @@ class AssistantService:
                 )
             except Exception as exc:
                 return {"observation": {"error": f"SQL rejected: {exc}"}, "facts": {}}
-            orders_snapshot_count = len(snapshot.tables.get("orders", ()))
+            missing_vnd_cols = find_missing_vnd_sql_aliases(qres.sql, qres.columns)
+            if missing_vnd_cols:
+                return {
+                    "observation": {
+                        "error": (
+                            f"SQL monetary column alias missing '_vnd' suffix for column(s): {', '.join(missing_vnd_cols)}. "
+                            "Rewrite the SQL query so every monetary/VND output column uses an explicit alias ending with '_vnd' "
+                            "(for example: SUM(customer_payable_vnd) AS total_vnd) and re-run run_readonly_sql."
+                        ),
+                        "invalid_columns": missing_vnd_cols,
+                        "retry_required": True,
+                    },
+                    "facts": {},
+                }
             obs: dict[str, Any] = {
                 "snapshot_id": qres.snapshot_id,
                 "sql": qres.sql,
                 "columns": list(qres.columns),
                 "rows": [list(r) for r in qres.rows],
                 "row_count": qres.row_count,
-                "snapshot_orders_capped": (order_id is None and orders_snapshot_count >= 100),
+                "snapshot_orders_capped": False,
             }
             return {
                 "observation": obs,
@@ -3989,7 +4032,12 @@ class AssistantService:
     ) -> AssistantResponse:
         disclaimer = _disclaimer(loc)
         # Strict aggregate-only RM guard: reject requests targeting an individual order detail
-        if _ORDER_ID_RE.search(ctx.question) or (ctx.target_context and ctx.target_context.order_id):
+        if (
+            ctx.explicit_reinvestigate
+            or _ORDER_ID_RE.search(ctx.question)
+            or ctx.page_context.order_id
+            or (ctx.target_context and ctx.target_context.order_id)
+        ):
             return AssistantResponse(
                 thread_id=ctx.thread_id,
                 status="denied",

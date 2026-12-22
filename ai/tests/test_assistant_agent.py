@@ -332,6 +332,9 @@ class _MockRag:
 
 
 class _MockInvestigator:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str | None, str]] = []
+
     def investigate(
         self,
         *,
@@ -341,6 +344,7 @@ class _MockInvestigator:
         as_of_date: str | None = None,
         timeout_seconds: float = 20.0,
     ) -> InvestigationReport:
+        self.calls.append((merchant_id, order_id, question))
         return InvestigationReport(
             investigation_id="inv-mock-1",
             snapshot_id=f"snap-{merchant_id}",
@@ -1154,6 +1158,380 @@ class AssistantAgentTests(unittest.TestCase):
         self.assertEqual(res_fb_oos.filters_used.get("route"), "deterministic_out_of_scope")
         self.assertGreaterEqual(len(res_fb_oos.ui_actions), 4)
         self.assertGreaterEqual(len(res_fb_oos.suggested_questions), 4)
+
+    def test_grounding_catches_scaled_vnd_counts_and_percentages(self) -> None:
+        from app.domain.guardrails import validate_agent_grounding
+
+        tool_trace = [
+            {
+                "tool": "get_period_metrics",
+                "result": {
+                    "summary": "Tổng quan: 50 đơn, GMV 1.200.000 ₫, tỷ lệ khớp 92.5%.",
+                    "facts": {
+                        "total_orders": 50,
+                        "gmv_vnd": 1_200_000,
+                        "match_rate": 0.925,
+                    },
+                },
+            }
+        ]
+        tool_json = json.dumps(tool_trace, ensure_ascii=False)
+
+        # Grounded full digits, scaled shorthand matching exact VND, count, and percentage pass
+        ok_full = validate_agent_grounding(
+            "Doanh thu là 1.200.000đ, gồm 50 đơn, tỷ lệ khớp 92,5%.",
+            tool_outputs_text=tool_json,
+            tool_trace=tool_trace,
+        )
+        self.assertTrue(ok_full.passed, ok_full.failures)
+
+        ok_scaled = validate_agent_grounding(
+            "Doanh thu là 1,2 triệu đồng với tỷ lệ khớp 92.5%.",
+            tool_outputs_text=tool_json,
+            tool_trace=tool_trace,
+        )
+        self.assertTrue(ok_scaled.passed, ok_scaled.failures)
+
+        # "1 tỷ lệ" must NOT be misparsed as 1 billion VND
+        ok_ty_le = validate_agent_grounding(
+            "Có 1 tỷ lệ khớp là 92,5% cho 50 đơn hàng.",
+            tool_outputs_text=tool_json,
+            tool_trace=tool_trace,
+        )
+        self.assertTrue(ok_ty_le.passed, ok_ty_le.failures)
+
+        # Invented scaled VND ("5 triệu đồng", "1,5 tỷ đồng", "2 tỉ") must be caught
+        for bad_text, expected_vnd in (
+            ("Doanh thu là 5 triệu đồng.", "5000000"),
+            ("Doanh thu là 1,5 tỷ đồng.", "1500000000"),
+            ("Doanh thu đạt 2 tỉ.", "2000000000"),
+            ("Doanh thu là 999.000đ.", "999000"),
+        ):
+            rep = validate_agent_grounding(
+                bad_text, tool_outputs_text=tool_json, tool_trace=tool_trace
+            )
+            self.assertFalse(rep.passed, f"Expected failure for: {bad_text}")
+            self.assertTrue(
+                any(expected_vnd in f for f in rep.failures),
+                f"Expected {expected_vnd} in {rep.failures}",
+            )
+
+        # Invented order count (37) and percentage (91%) must both be caught
+        rep_cnt_pct = validate_agent_grounding(
+            "Có 37 đơn, tỷ lệ khớp 91%.",
+            tool_outputs_text=tool_json,
+            tool_trace=tool_trace,
+        )
+        self.assertFalse(rep_cnt_pct.passed)
+        self.assertTrue(any("agent_ungrounded_counts" in f and "37" in f for f in rep_cnt_pct.failures))
+        self.assertTrue(
+            any("agent_ungrounded_percentages" in f and "91" in f for f in rep_cnt_pct.failures)
+        )
+
+        # End-to-end live agent loop rejects hallucinated triệu/count/percentage and falls back
+        svc, _, _, _ = _make_service(
+            [
+                {
+                    "response_type": "tool_call",
+                    "answer": "",
+                    "tool_name": "get_period_metrics",
+                    "tool_args_json": "{}",
+                    "suggested_questions": [],
+                },
+                {
+                    "response_type": "answer",
+                    "answer": "Doanh thu là 5 triệu đồng, có 37 đơn, tỷ lệ khớp 91%.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": [],
+                },
+            ]
+        )
+        res = svc.query(_base_ctx("Doanh thu cửa hàng hiện tại là bao nhiêu?"))
+        self.assertTrue(res.fallback_used)
+        self.assertNotIn("5 triệu", res.answer)
+        self.assertNotIn("37 đơn", res.answer)
+        self.assertNotIn("91%", res.answer)
+
+    def test_sql_missing_vnd_alias_rejected_for_retry_then_passes_with_vnd_suffix(self) -> None:
+        from app.domain.guardrails import find_missing_vnd_sql_aliases
+        from app.infrastructure.sqlite_sandbox import SqliteMemorySandboxAdapter
+
+        # Unit checks on SQL projection alias detection
+        self.assertEqual(
+            find_missing_vnd_sql_aliases(
+                "SELECT SUM(customer_payable_vnd) AS total FROM orders WHERE method_code = 'COD'",
+                ("total",),
+            ),
+            ["total"],
+        )
+        self.assertEqual(
+            find_missing_vnd_sql_aliases(
+                "SELECT SUM(customer_payable_vnd) AS total_vnd FROM orders WHERE method_code = 'COD'",
+                ("total_vnd",),
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_missing_vnd_sql_aliases(
+                "SELECT COUNT(*) AS total FROM orders WHERE open_exposure_vnd > 0",
+                ("total",),
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_missing_vnd_sql_aliases(
+                "SELECT SUM(CASE WHEN open_exposure_vnd > 0 THEN 1 ELSE 0 END) AS underpaid_count FROM orders",
+                ("underpaid_count",),
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_missing_vnd_sql_aliases(
+                "SELECT SUM(CASE WHEN method_code = 'COD' THEN customer_payable_vnd ELSE 0 END) AS cod_total FROM orders",
+                ("cod_total",),
+            ),
+            ["cod_total"],
+        )
+        self.assertEqual(
+            find_missing_vnd_sql_aliases(
+                "SELECT ROUND(100.0 * SUM(open_exposure_vnd) / SUM(gmv_vnd), 2) AS exposure_rate FROM orders",
+                ("exposure_rate",),
+            ),
+            [],
+        )
+
+        # End-to-end agent loop: Turn 1 uses AS total -> tool tells LLM to fix -> Turn 2 uses AS total_vnd -> passes!
+        class _CodSnapshotGateway(_RecordingToolGateway):
+            def create_snapshot(
+                self,
+                merchant_id: str,
+                *,
+                order_id: str | None = None,
+                as_of_date: str | None = None,
+            ) -> SnapshotData | None:
+                self.seen_merchants.append(("create_snapshot", merchant_id))
+                return SnapshotData(
+                    snapshot_id=f"snap-{merchant_id}",
+                    merchant_id=merchant_id,
+                    order_id=order_id,
+                    as_of_date=as_of_date or "2026-12-02",
+                    rule_version="b1-v1",
+                    tables={
+                        "orders": (
+                            {"order_id": "ORD-00001", "method_code": "COD", "customer_payable_vnd": 700_000},
+                            {"order_id": "ORD-00002", "method_code": "COD", "customer_payable_vnd": 500_000},
+                        )
+                    },
+                    evidence_ids=("COD-00001", "COD-00002"),
+                )
+
+        cfg = AiConfig(provider="openrouter", api_key="test-key", openrouter_api_key="test-key", timeout_seconds=25)
+        slow = _ScriptedSlowPort(
+            [
+                {
+                    "response_type": "tool_call",
+                    "answer": "",
+                    "tool_name": "run_readonly_sql",
+                    "tool_args_json": json.dumps(
+                        {"sql": "SELECT SUM(customer_payable_vnd) AS total FROM orders WHERE method_code = 'COD'"}
+                    ),
+                    "suggested_questions": [],
+                },
+                {
+                    "response_type": "tool_call",
+                    "answer": "",
+                    "tool_name": "run_readonly_sql",
+                    "tool_args_json": json.dumps(
+                        {"sql": "SELECT SUM(customer_payable_vnd) AS total_vnd FROM orders WHERE method_code = 'COD'"}
+                    ),
+                    "suggested_questions": [],
+                },
+                {
+                    "response_type": "answer",
+                    "answer": "Tổng tiền các đơn COD là 1.200.000 ₫.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": ["Xem chi tiết các đơn COD lệch"],
+                },
+            ]
+        )
+        harness = FastSlowHarness(config=cfg, fast_port=_ScriptedFastPort(), slow_port=slow)
+        rag = _MockRag()
+        svc = AssistantService(
+            harness=harness,
+            tool_gateway=_CodSnapshotGateway(),
+            investigation_runtime=_MockInvestigator(),
+            order_advisor=OrderAdvisorService(harness=harness, knowledge_retriever=rag),
+            vpbank_advisor=VpbankAdvisorService(harness=harness, knowledge_retriever=rag),
+            knowledge_retriever=rag,
+            sandbox_runner=SqliteMemorySandboxAdapter(),
+            faq_matcher=FaqMatcher(),
+        )
+        res = svc.query(_base_ctx("Tổng tiền các đơn COD?"))
+        self.assertEqual(res.status, "answered")
+        self.assertFalse(res.fallback_used)
+        self.assertIn("1.200.000 ₫", res.answer)
+        # Verify Turn 2 prompt received the retry error feedback about '_vnd'
+        self.assertEqual(len(slow.calls), 3)
+        self.assertIn("_vnd", slow.calls[1]["user_prompt"])
+        self.assertIn("retry_required", slow.calls[1]["user_prompt"])
+
+    def test_sql_snapshot_loads_all_merchant_orders_beyond_100(self) -> None:
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+
+        from app.infrastructure.local_dataset_tools import LocalDatasetToolAdapter
+        from app.infrastructure.sqlite_sandbox import SqliteMemorySandboxAdapter
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "reconciliation.sqlite"
+            conn = sqlite3.connect(db_path)
+            conn.execute(
+                """
+                CREATE TABLE reconciliation_results (
+                    order_id TEXT,
+                    merchant_id TEXT,
+                    as_of_date TEXT,
+                    rule_version TEXT,
+                    computed_at TEXT,
+                    order_time TEXT,
+                    channel_code TEXT,
+                    method_code TEXT,
+                    root_cause_code TEXT,
+                    open_exposure_vnd INTEGER,
+                    customer_payable_vnd INTEGER,
+                    evidence_json TEXT
+                )
+                """
+            )
+            # Insert 150 orders; put the Top 5 largest exposures at rows 146..150 (past old LIMIT 100)
+            rows_to_insert = []
+            for idx in range(1, 151):
+                exposure = (idx * 1_000_000) if idx > 145 else (idx * 1_000)
+                rows_to_insert.append(
+                    (
+                        f"ORD-{idx:05d}",
+                        "MCH-099",
+                        "2026-12-02",
+                        "b1-v1",
+                        "2026-12-02T23:59:59+07:00",
+                        f"2026-11-{(idx % 28) + 1:02d}T10:00:00+07:00",
+                        "WEB",
+                        "COD",
+                        "COD_NOT_REMITTED",
+                        exposure,
+                        exposure,
+                        "[]",
+                    )
+                )
+            conn.executemany(
+                "INSERT INTO reconciliation_results VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                rows_to_insert,
+            )
+            conn.commit()
+            conn.close()
+
+            adapter = LocalDatasetToolAdapter(db_path=db_path, data_root=Path(tmpdir))
+            snap = adapter.create_snapshot("MCH-099")
+            self.assertIsNotNone(snap)
+            assert snap is not None
+            self.assertEqual(len(snap.tables["orders"]), 150)
+
+            sandbox = SqliteMemorySandboxAdapter()
+            qres = sandbox.execute_readonly_sql(
+                snap,
+                "SELECT order_id, open_exposure_vnd FROM orders ORDER BY ABS(open_exposure_vnd) DESC LIMIT 5",
+            )
+            top_order_ids = [r[0] for r in qres.rows]
+            self.assertEqual(
+                top_order_ids,
+                ["ORD-00150", "ORD-00149", "ORD-00148", "ORD-00147", "ORD-00146"],
+            )
+
+    def test_explicit_reinvestigate_runs_system2_directly_without_llm_tool_choice(self) -> None:
+        # Script LLM to pick the WRONG tool (get_order_details) if it were ever invoked
+        cfg = AiConfig(provider="openrouter", api_key="test-key", openrouter_api_key="test-key", timeout_seconds=25)
+        slow = _ScriptedSlowPort(
+            [
+                {
+                    "response_type": "tool_call",
+                    "answer": "",
+                    "tool_name": "get_order_details",
+                    "tool_args_json": json.dumps({"order_id": "ORD-00223"}),
+                    "suggested_questions": [],
+                },
+                {
+                    "response_type": "answer",
+                    "answer": "Chứng từ khớp.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": [],
+                },
+            ]
+        )
+        harness = FastSlowHarness(config=cfg, fast_port=_ScriptedFastPort(), slow_port=slow)
+        investigator = _MockInvestigator()
+        rag = _MockRag()
+        svc = AssistantService(
+            harness=harness,
+            tool_gateway=_RecordingToolGateway(),
+            investigation_runtime=investigator,
+            order_advisor=OrderAdvisorService(harness=harness, knowledge_retriever=rag),
+            vpbank_advisor=VpbankAdvisorService(harness=harness, knowledge_retriever=rag),
+            knowledge_retriever=rag,
+            sandbox_runner=_RecordingSandbox(),
+            faq_matcher=FaqMatcher(),
+        )
+
+        ctx = AssistantQueryContext(
+            thread_id="t-sys2-direct",
+            question="Kiểm tra lại đơn ORD-00223",
+            page_context=PageContext(
+                screen_id="SC-3",
+                merchant_id="MCH-018",
+                order_id="ORD-00223",
+                as_of_date="2026-12-02",
+            ),
+            actor_role="merchant_owner",
+            authorized_merchant_ids=("MCH-018",),
+            consent=ConsentContext(consent_ai_granted=True, consent_status="GRANTED"),
+            explicit_reinvestigate=True,
+            locale="vi",
+        )
+        res = svc.query(ctx)
+        self.assertEqual(len(slow.calls), 0)
+        self.assertEqual(len(investigator.calls), 1)
+        self.assertEqual(investigator.calls[0][:2], ("MCH-018", "ORD-00223"))
+        self.assertEqual(res.investigation_id, "inv-mock-1")
+        self.assertIsNotNone(res.investigation_report)
+        self.assertEqual(res.filters_used.get("route"), "explicit_reinvestigate")
+        self.assertTrue(res.suggested_questions)
+
+        # RM with explicit_reinvestigate=True (even without order_id) is still blocked fail-closed
+        rm_ctx = AssistantQueryContext(
+            thread_id="t-sys2-rm-deny",
+            question="Kiểm tra lại giúp tôi",
+            page_context=PageContext(
+                screen_id="SC-7",
+                merchant_id="MCH-018",
+                as_of_date="2026-12-02",
+            ),
+            actor_role="rm_vpbank",
+            authorized_merchant_ids=("MCH-018",),
+            consent=ConsentContext(
+                consent_ai_granted=True,
+                consent_vpbank_granted=True,
+                consent_status="GRANTED",
+            ),
+            explicit_reinvestigate=True,
+            locale="vi",
+        )
+        rm_res = svc.query(rm_ctx)
+        self.assertEqual(rm_res.status, "denied")
+        self.assertIsNone(rm_res.investigation_id)
+        self.assertEqual(len(investigator.calls), 1)
 
 
 if __name__ == "__main__":

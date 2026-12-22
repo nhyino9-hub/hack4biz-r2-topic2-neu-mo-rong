@@ -186,7 +186,7 @@ class LocalDatasetToolAdapter:
         predicate: Any,
         *,
         allowlist: Sequence[str] = (),
-        limit: int = 200,
+        limit: int | None = 200,
     ) -> tuple[dict[str, Any], ...]:
         path = self._data_root / rel_path
         if not path.is_file():
@@ -197,7 +197,7 @@ class LocalDatasetToolAdapter:
             for raw in reader:
                 if predicate(raw):
                     rows.append(_sanitize_row(dict(raw), allowlist=allowlist))
-                    if len(rows) >= limit:
+                    if limit is not None and len(rows) >= limit:
                         break
         return tuple(rows)
 
@@ -807,19 +807,66 @@ class LocalDatasetToolAdapter:
 
         if conn is not None:
             try:
+                table_cols = {
+                    str(info[1])
+                    for info in conn.execute("PRAGMA table_info(reconciliation_results)").fetchall()
+                }
+                has_version_cols = {"as_of_date", "rule_version"}.issubset(table_cols)
+                has_computed_at = "computed_at" in table_cols
+                has_order_time = "order_time" in table_cols
+                order_clause = (
+                    "ORDER BY order_time DESC, order_id ASC"
+                    if has_order_time
+                    else "ORDER BY order_id ASC"
+                )
                 if order_id:
+                    latest_order_clause = (
+                        "ORDER BY as_of_date DESC, rule_version DESC, computed_at DESC LIMIT 1"
+                        if (has_version_cols and has_computed_at)
+                        else ("ORDER BY as_of_date DESC, rule_version DESC LIMIT 1" if has_version_cols else "LIMIT 1")
+                    )
                     rows = conn.execute(
-                        "SELECT * FROM reconciliation_results WHERE merchant_id = ? AND order_id = ?",
+                        f"SELECT * FROM reconciliation_results WHERE merchant_id = ? AND order_id = ? {latest_order_clause}",
                         (merchant_id, order_id),
                     ).fetchall()
+                elif has_version_cols:
+                    latest_order = (
+                        "as_of_date DESC, rule_version DESC, computed_at DESC"
+                        if has_computed_at
+                        else "as_of_date DESC, rule_version DESC"
+                    )
+                    latest = conn.execute(
+                        f"""
+                        SELECT as_of_date, rule_version
+                        FROM reconciliation_results
+                        WHERE merchant_id = ?
+                        ORDER BY {latest_order}
+                        LIMIT 1
+                        """,
+                        (merchant_id,),
+                    ).fetchone()
+                    if latest is not None:
+                        rows = conn.execute(
+                            f"""
+                            SELECT * FROM reconciliation_results
+                            WHERE merchant_id = ? AND as_of_date = ? AND rule_version = ?
+                            {order_clause}
+                            """,
+                            (merchant_id, str(latest["as_of_date"]), str(latest["rule_version"])),
+                        ).fetchall()
+                    else:
+                        rows = []
                 else:
                     rows = conn.execute(
-                        "SELECT * FROM reconciliation_results WHERE merchant_id = ? LIMIT 100",
+                        f"SELECT * FROM reconciliation_results WHERE merchant_id = ? {order_clause}",
                         (merchant_id,),
                     ).fetchall()
                 for r in rows:
-                    resolved_as_of = str(r["as_of_date"] or resolved_as_of)
-                    rule_version = str(r["rule_version"] or rule_version)
+                    r_keys = set(r.keys())
+                    if "as_of_date" in r_keys and r["as_of_date"]:
+                        resolved_as_of = str(r["as_of_date"])
+                    if "rule_version" in r_keys and r["rule_version"]:
+                        rule_version = str(r["rule_version"])
                     d = dict(r)
                     d.pop("evidence_json", None)
                     orders_rows.append(_sanitize_row(d, allowlist=[merchant_id, str(r["order_id"])]))
@@ -838,6 +885,7 @@ class LocalDatasetToolAdapter:
             lambda r: r.get("merchant_id") == merchant_id
             and (not order_id or r.get("order_id") == order_id),
             allowlist=allowlist,
+            limit=None,
         )
         txn_ids = {str(p.get("provider_txn_id") or "") for p in payments if p.get("provider_txn_id")}
         order_refs = {str(p.get("provider_order_ref") or "") for p in payments if p.get("provider_order_ref")}
@@ -849,6 +897,7 @@ class LocalDatasetToolAdapter:
             lambda r: r.get("merchant_id") == merchant_id
             and (not order_id or r.get("order_id") == order_id),
             allowlist=allowlist,
+            limit=None,
         )
         settlement_lines = self._read_csv_filtered(
             "data/settlement_lines.csv",
@@ -859,11 +908,13 @@ class LocalDatasetToolAdapter:
                 or str(r.get("channel_order_ref") or "") in order_refs
             ),
             allowlist=allowlist,
+            limit=None,
         )
         contracts = self._read_csv_filtered(
             "reference/merchant_provider_contracts.csv",
             lambda r: r.get("merchant_id") == merchant_id,
             allowlist=allowlist,
+            limit=None,
         )
 
         if not orders_rows and not payments and not contracts:

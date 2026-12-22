@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { DosaMascot } from '@/components/DosaMascot'
+import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import {
@@ -196,24 +197,11 @@ export function Landing({
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:px-6 lg:px-8">
           <a
             href="#top"
-            className="inline-flex min-h-[44px] items-center gap-2.5 rounded-xl pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="inline-flex min-h-[44px] items-center rounded-xl pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
-            <span
-              aria-hidden="true"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand text-white sm:size-9"
-            >
-              <svg viewBox="0 0 28 28" className="size-5" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M5 4.5h9.2c5.3 0 9.3 3.9 9.3 9.5s-4 9.5-9.3 9.5H5v-4.2h9c2.9 0 5-2.1 5-5.3s-2.1-5.3-5-5.3H9.3v4.4H5V4.5Zm0 10.6h6.4l-2.4 3.4H5v-3.4Z"
-                />
-              </svg>
-            </span>
             <span className="flex flex-col leading-tight">
-              <span className="text-[15px] font-bold tracking-[0.06em] text-ink sm:text-base">
-                DOSANA
-              </span>
-              <span className="hidden text-[11px] font-medium text-ink-muted sm:inline">
+              <BrandLogo variant="light" className="h-6 sm:h-7" />
+              <span className="mt-0.5 hidden text-[11px] font-medium text-ink-muted sm:inline">
                 {copy.brandSubtitle}
               </span>
             </span>
@@ -1050,21 +1038,8 @@ export function Landing({
         <div className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-12">
             <div className="space-y-2.5 sm:col-span-5">
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-8 items-center justify-center rounded-lg bg-brand text-white"
-                >
-                  <svg viewBox="0 0 28 28" className="size-4" aria-hidden="true">
-                    <path
-                      fill="currentColor"
-                      d="M5 4.5h9.2c5.3 0 9.3 3.9 9.3 9.5s-4 9.5-9.3 9.5H5v-4.2h9c2.9 0 5-2.1 5-5.3s-2.1-5.3-5-5.3H9.3v4.4H5V4.5Zm0 10.6h6.4l-2.4 3.4H5v-3.4Z"
-                    />
-                  </svg>
-                </span>
-                <span className="text-base font-bold tracking-[0.06em] text-ink">
-                  DOSANA
-                </span>
+              <div className="flex items-center">
+                <BrandLogo variant="light" className="h-7" />
               </div>
               <p className="text-sm font-medium text-ink-secondary">
                 {copy.footer.ecosystemNote}

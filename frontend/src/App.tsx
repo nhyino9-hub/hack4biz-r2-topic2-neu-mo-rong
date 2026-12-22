@@ -85,6 +85,7 @@ import { MockNotice } from '@/components/MockNotice'
 import { OnboardingTour } from '@/components/OnboardingTour'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -828,20 +829,8 @@ function App() {
           />
 
           {/* Brand Logo */}
-          <div className="relative z-10 flex shrink-0 items-center gap-2.5 px-4 pt-3.5 pb-2.5 lg:px-4 lg:pt-5 lg:pb-5">
-            <svg
-              viewBox="0 0 28 28"
-              className="size-7 shrink-0 text-white"
-              aria-hidden="true"
-            >
-              <path
-                fill="currentColor"
-                d="M5 4.5h9.2c5.3 0 9.3 3.9 9.3 9.5s-4 9.5-9.3 9.5H5v-4.2h9c2.9 0 5-2.1 5-5.3s-2.1-5.3-5-5.3H9.3v4.4H5V4.5Zm0 10.6h6.4l-2.4 3.4H5v-3.4Z"
-              />
-            </svg>
-            <span className="text-[18px] font-bold tracking-[0.07em] text-white">
-              DOSANA
-            </span>
+          <div className="relative z-10 flex shrink-0 items-center px-4 pt-3.5 pb-2.5 lg:px-4 lg:pt-5 lg:pb-5">
+            <BrandLogo variant="dark" className="h-7 lg:h-[30px]" />
           </div>
 
           {/* Navigation Items (Role-filtered) */}
@@ -1365,20 +1354,9 @@ function App() {
         >
           <span
             aria-hidden="true"
-            className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-card text-brand-dark shadow-xs"
+            className="relative inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-card shadow-xs"
           >
-            <svg viewBox="0 0 24 24" className="size-4.5" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M3.5 6.5L9.8 18h2.6L6.1 6.5H3.5Zm7.2 0L15 14.3l4.3-7.8h-2.7l-1.6 3.2-1.6-3.2h-2.7Z"
-              />
-              <circle
-                cx="17.8"
-                cy="6.2"
-                r="2.1"
-                className="fill-brand-accent-red"
-              />
-            </svg>
+            <BrandLogo variant="icon" decorative className="size-7 rounded-full" />
           </span>
           <span className="flex flex-col items-start leading-tight">
             <span className="flex items-center gap-1 text-[13px] font-semibold tracking-tight">
