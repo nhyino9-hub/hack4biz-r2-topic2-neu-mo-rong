@@ -1,4 +1,4 @@
-import { ApiError } from '../application/errors.ts'
+import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { RevenueRepository } from '../application/ports.ts'
 import type {
   AuditLogEntry,
@@ -90,7 +90,7 @@ export class HttpRevenueRepository implements RevenueRepository {
     tokenProvider?: () => string | null,
   ) {
     this.baseUrl = baseUrl
-    this.fetchImpl = fetchImpl
+    this.fetchImpl = withNetworkErrorMessage(fetchImpl)
     this.tokenProvider = tokenProvider
   }
 
