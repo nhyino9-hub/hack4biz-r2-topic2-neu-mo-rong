@@ -148,6 +148,7 @@ API/read models are added in later gates. Contract version wins over the fronten
 - Only `GET /health`, `POST /api/auth/demo`, `POST /api/auth/google`, `GET /api/auth/config`, and `POST /api/integrations/zalo/webhook` (authenticated via `X-Bot-Api-Secret-Token`) are public.
 - Signed-in sessions not authorized for a `merchant_id` (including unknown merchant IDs) receive HTTP `403` from RBAC before querying the database; unknown `order_id` lookups return HTTP `404` for order-level roles.
 - All AI endpoints — including `GET /api/assistant/investigations/{investigation_id}` — always resolve consent from the database (fail-closed `403` when `PENDING`, `REVOKED`, or when consent lookup fails) and ignore client-supplied consent booleans and `actor_role`.
+- For `rm_vpbank` sessions calling `POST /api/assistant/query`, `authorized_merchant_ids` forwarded to the AI service is filtered to only the session's merchants with active dual DB consent (`ai_explanation` and `vpbank_sharing`, fail-closed on missing, revoked, or failed consent lookups), and forwarded `history` turns are filtered the same way (dropping any turn whose content mentions a merchant ID not in that dual-consented list).
 
 Example (`curl`):
 

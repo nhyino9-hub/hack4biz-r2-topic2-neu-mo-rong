@@ -12,10 +12,12 @@ import unittest
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from app.application.ai_bridge_service import AiBridgeService
 from app.application.auth_service import AuthService
 from app.application.errors import AuthenticationError, AuthorizationError
 from app.config import Config, load_timezone
@@ -917,6 +919,372 @@ class AuthAndConsentApiTests(unittest.TestCase):
         self.assertEqual(self.ai_port.call_count, 1)
         self.assertEqual(self.ai_port.last_payload["actor_role"], "merchant_owner")
         self.assertIs(self.ai_port.last_payload["consent_vpbank_granted"], False)
+
+    def test_rm_assistant_query_forwards_only_dual_consented_merchants(self) -> None:
+        all_mids = ["MCH-011", "MCH-018", "MCH-030"]
+        owner_login = self.client.post(
+            "/api/auth/demo",
+            json={"profile": "merchant_owner", "merchant_ids": all_mids},
+        )
+        self.assertEqual(owner_login.status_code, 200)
+        self.assertEqual(owner_login.json()["authorized_merchant_ids"], all_mids)
+        owner_headers = {"X-Session-Token": owner_login.json()["session_token"]}
+
+        rm_login = self.client.post(
+            "/api/auth/demo",
+            json={"profile": "rm_vpbank", "merchant_ids": all_mids},
+        )
+        self.assertEqual(rm_login.status_code, 200)
+        self.assertEqual(rm_login.json()["authorized_merchant_ids"], all_mids)
+        rm_headers = {"X-Session-Token": rm_login.json()["session_token"]}
+
+        # MCH-011 grants both ai_explanation and vpbank_sharing.
+        for purpose in ("ai_explanation", "vpbank_sharing"):
+            res = self.client.post(
+                "/api/merchants/MCH-011/consent",
+                headers=owner_headers,
+                json={"purpose": purpose, "granted": True},
+            )
+            self.assertEqual(res.status_code, 200)
+
+        # MCH-018 grants only ai_explanation (must be excluded for RM).
+        res = self.client.post(
+            "/api/merchants/MCH-018/consent",
+            headers=owner_headers,
+            json={"purpose": "ai_explanation", "granted": True},
+        )
+        self.assertEqual(res.status_code, 200)
+
+        # MCH-030 has no consent yet (PENDING -> excluded).
+        rm_query = {
+            "thread_id": "t-rm-scope",
+            "question": "Tóm tắt danh mục cửa hàng",
+            "page_context": {"screen_id": "SC-7", "merchant_id": "MCH-011"},
+        }
+        rm_res = self.client.post(
+            "/api/assistant/query", headers=rm_headers, json=rm_query
+        )
+        self.assertEqual(rm_res.status_code, 200)
+        self.assertEqual(self.ai_port.last_payload["actor_role"], "rm_vpbank")
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"], ["MCH-011"]
+        )
+
+        # MCH-030 grants both consents -> RM sees MCH-011 and MCH-030 (MCH-018 still excluded).
+        for purpose in ("ai_explanation", "vpbank_sharing"):
+            res = self.client.post(
+                "/api/merchants/MCH-030/consent",
+                headers=owner_headers,
+                json={"purpose": purpose, "granted": True},
+            )
+            self.assertEqual(res.status_code, 200)
+
+        rm_res2 = self.client.post(
+            "/api/assistant/query", headers=rm_headers, json=rm_query
+        )
+        self.assertEqual(rm_res2.status_code, 200)
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"],
+            ["MCH-011", "MCH-030"],
+        )
+
+        # MCH-030 revokes vpbank_sharing -> excluded from RM scope.
+        rev_res = self.client.post(
+            "/api/merchants/MCH-030/consent",
+            headers=owner_headers,
+            json={"purpose": "vpbank_sharing", "granted": False},
+        )
+        self.assertEqual(rev_res.status_code, 200)
+
+        rm_res3 = self.client.post(
+            "/api/assistant/query", headers=rm_headers, json=rm_query
+        )
+        self.assertEqual(rm_res3.status_code, 200)
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"], ["MCH-011"]
+        )
+
+        # System-level REVOKED merchant is also excluded from RM scope.
+        con = sqlite3.connect(self.db_path)
+        try:
+            con.execute(
+                "INSERT INTO merchant_consents VALUES "
+                "('CON-RM-SYS-REV','MCH-030','System Admin','Thu hồi toàn bộ','REVOKED','2099-01-01T00:00:00+00:00')"
+            )
+            con.commit()
+        finally:
+            con.close()
+
+        rm_res4 = self.client.post(
+            "/api/assistant/query", headers=rm_headers, json=rm_query
+        )
+        self.assertEqual(rm_res4.status_code, 200)
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"], ["MCH-011"]
+        )
+
+        # Owner's payload still contains all of the owner's authorized merchants.
+        owner_res = self.client.post(
+            "/api/assistant/query",
+            headers=owner_headers,
+            json={
+                "thread_id": "t-owner-scope",
+                "question": "Tóm tắt tình hình đối soát",
+                "page_context": {"screen_id": "SC-1", "merchant_id": "MCH-011"},
+            },
+        )
+        self.assertEqual(owner_res.status_code, 200)
+        self.assertEqual(self.ai_port.last_payload["actor_role"], "merchant_owner")
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"], all_mids
+        )
+
+    def test_rm_assistant_query_filters_history_by_dual_consented_merchants(self) -> None:
+        all_mids = ["MCH-011", "MCH-018", "MCH-030"]
+        owner_headers = {
+            "X-Session-Token": self.client.post(
+                "/api/auth/demo",
+                json={"profile": "merchant_owner", "merchant_ids": all_mids},
+            ).json()["session_token"]
+        }
+        rm_headers = {
+            "X-Session-Token": self.client.post(
+                "/api/auth/demo",
+                json={"profile": "rm_vpbank", "merchant_ids": all_mids},
+            ).json()["session_token"]
+        }
+
+        # MCH-011 grants both consents; MCH-030 grants only ai_explanation (not dual).
+        for purpose in ("ai_explanation", "vpbank_sharing"):
+            res = self.client.post(
+                "/api/merchants/MCH-011/consent",
+                headers=owner_headers,
+                json={"purpose": purpose, "granted": True},
+            )
+            self.assertEqual(res.status_code, 200)
+        res = self.client.post(
+            "/api/merchants/MCH-030/consent",
+            headers=owner_headers,
+            json={"purpose": "ai_explanation", "granted": True},
+        )
+        self.assertEqual(res.status_code, 200)
+
+        history = [
+            {
+                "role": "assistant",
+                "content": "So sánh danh mục MCH-011 và MCH-030 trong kỳ",
+                "merchant_id": "MCH-011",
+            },
+            {
+                "role": "user",
+                "content": "Kiểm tra lại số liệu mch-030 giúp tôi",
+                "merchant_id": "MCH-011",
+            },
+            {
+                "role": "assistant",
+                "content": "Tham khảo thêm MCH-999 ngoài phạm vi phiên",
+                "merchant_id": "MCH-011",
+            },
+            {
+                "role": "user",
+                "content": "Tóm tắt MCH-011 trong tháng này",
+                "merchant_id": "MCH-011",
+            },
+            {
+                "role": "assistant",
+                "content": "MCH-011 có tỷ lệ khớp cao.",
+                "merchant_id": "MCH-011",
+            },
+        ]
+        rm_query = {
+            "thread_id": "t-rm-history",
+            "question": "Cập nhật dòng tiền hiện tại",
+            "history": history,
+            "page_context": {"screen_id": "SC-7", "merchant_id": "MCH-011"},
+        }
+
+        # While MCH-030 lacks dual consent, turns mentioning MCH-030 / mch-030 / MCH-999 are dropped.
+        rm_res1 = self.client.post(
+            "/api/assistant/query", headers=rm_headers, json=rm_query
+        )
+        self.assertEqual(rm_res1.status_code, 200)
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"], ["MCH-011"]
+        )
+        self.assertEqual(
+            [t["content"] for t in self.ai_port.last_payload["history"]],
+            [
+                "Tóm tắt MCH-011 trong tháng này",
+                "MCH-011 có tỷ lệ khớp cao.",
+            ],
+        )
+
+        # Once MCH-030 grants vpbank_sharing too, MCH-030 and mch-030 turns are kept; MCH-999 stays dropped.
+        res = self.client.post(
+            "/api/merchants/MCH-030/consent",
+            headers=owner_headers,
+            json={"purpose": "vpbank_sharing", "granted": True},
+        )
+        self.assertEqual(res.status_code, 200)
+
+        rm_res2 = self.client.post(
+            "/api/assistant/query", headers=rm_headers, json=rm_query
+        )
+        self.assertEqual(rm_res2.status_code, 200)
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"],
+            ["MCH-011", "MCH-030"],
+        )
+        self.assertEqual(
+            [t["content"] for t in self.ai_port.last_payload["history"]],
+            [
+                "So sánh danh mục MCH-011 và MCH-030 trong kỳ",
+                "Kiểm tra lại số liệu mch-030 giúp tôi",
+                "Tóm tắt MCH-011 trong tháng này",
+                "MCH-011 có tỷ lệ khớp cao.",
+            ],
+        )
+
+        # After MCH-030 revokes vpbank_sharing, turns mentioning MCH-030 / mch-030 are dropped again.
+        rev_res = self.client.post(
+            "/api/merchants/MCH-030/consent",
+            headers=owner_headers,
+            json={"purpose": "vpbank_sharing", "granted": False},
+        )
+        self.assertEqual(rev_res.status_code, 200)
+
+        rm_res3 = self.client.post(
+            "/api/assistant/query", headers=rm_headers, json=rm_query
+        )
+        self.assertEqual(rm_res3.status_code, 200)
+        self.assertEqual(
+            self.ai_port.last_payload["authorized_merchant_ids"], ["MCH-011"]
+        )
+        self.assertEqual(
+            [t["content"] for t in self.ai_port.last_payload["history"]],
+            [
+                "Tóm tắt MCH-011 trong tháng này",
+                "MCH-011 có tỷ lệ khớp cao.",
+            ],
+        )
+
+        # Owner's history is unchanged (all MCH-011-tagged turns remain, regardless of mentions).
+        owner_res = self.client.post(
+            "/api/assistant/query",
+            headers=owner_headers,
+            json={
+                "thread_id": "t-owner-history",
+                "question": "Tóm tắt đối soát",
+                "history": history,
+                "page_context": {"screen_id": "SC-1", "merchant_id": "MCH-011"},
+            },
+        )
+        self.assertEqual(owner_res.status_code, 200)
+        self.assertEqual(self.ai_port.last_payload["actor_role"], "merchant_owner")
+        self.assertEqual(
+            [t["content"] for t in self.ai_port.last_payload["history"]],
+            [t["content"] for t in history],
+        )
+
+    def test_rm_assistant_query_consent_lookup_failure_omits_only_failing_merchant(self) -> None:
+        all_mids = ["MCH-011", "MCH-018", "MCH-030"]
+        owner_headers = {
+            "X-Session-Token": self.client.post(
+                "/api/auth/demo",
+                json={"profile": "merchant_owner", "merchant_ids": all_mids},
+            ).json()["session_token"]
+        }
+        rm_headers = {
+            "X-Session-Token": self.client.post(
+                "/api/auth/demo",
+                json={"profile": "rm_vpbank", "merchant_ids": all_mids},
+            ).json()["session_token"]
+        }
+
+        # All three merchants grant both consents in the real DB.
+        for mid in all_mids:
+            for purpose in ("ai_explanation", "vpbank_sharing"):
+                res = self.client.post(
+                    f"/api/merchants/{mid}/consent",
+                    headers=owner_headers,
+                    json={"purpose": purpose, "granted": True},
+                )
+                self.assertEqual(res.status_code, 200)
+
+        failed_lookups: list[str] = []
+
+        class _FlakyConsentWriter:
+            def __init__(self, inner: Any, failing_merchant_id: str) -> None:
+                self._inner = inner
+                self._failing_merchant_id = failing_merchant_id
+
+            def get_purpose_consents(self, merchant_id: str) -> dict[str, Any]:
+                if merchant_id == self._failing_merchant_id:
+                    failed_lookups.append(merchant_id)
+                    raise RuntimeError("simulated consent lookup failure")
+                return self._inner.get_purpose_consents(merchant_id)
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(self._inner, name)
+
+        orig_init = AiBridgeService.__init__
+
+        def _wrapped_init(
+            svc: AiBridgeService,
+            *,
+            repository: Any,
+            ai_advisor: Any,
+            consent_writer: Any = None,
+        ) -> None:
+            wrapped_writer = (
+                _FlakyConsentWriter(consent_writer, "MCH-030")
+                if consent_writer is not None
+                else None
+            )
+            orig_init(
+                svc,
+                repository=repository,
+                ai_advisor=ai_advisor,
+                consent_writer=wrapped_writer,
+            )
+
+        ai_port = _RecordingAiPort()
+        with mock.patch.object(AiBridgeService, "__init__", _wrapped_init):
+            flaky_client = TestClient(
+                create_app(container=build_container(self.cfg, ai_advisor=ai_port))
+            )
+            res = flaky_client.post(
+                "/api/assistant/query",
+                headers=rm_headers,
+                json={
+                    "thread_id": "t-rm-flaky-consent",
+                    "question": "Tóm tắt danh mục",
+                    "history": [
+                        {
+                            "role": "assistant",
+                            "content": "Tổng hợp MCH-011 và MCH-018",
+                            "merchant_id": "MCH-011",
+                        },
+                        {
+                            "role": "assistant",
+                            "content": "Số liệu riêng của MCH-030",
+                            "merchant_id": "MCH-011",
+                        },
+                    ],
+                    "page_context": {"screen_id": "SC-7", "merchant_id": "MCH-011"},
+                },
+            )
+
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(failed_lookups, ["MCH-030"])
+        self.assertEqual(
+            ai_port.last_payload["authorized_merchant_ids"],
+            ["MCH-011", "MCH-018"],
+        )
+        self.assertEqual(
+            [t["content"] for t in ai_port.last_payload["history"]],
+            ["Tổng hợp MCH-011 và MCH-018"],
+        )
 
 
 if __name__ == "__main__":

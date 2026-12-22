@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.application.auth_service import AuthService, SessionClaims
@@ -76,6 +77,8 @@ def _infer_purposes_from_record(consent_record: dict[str, Any] | None) -> dict[s
         ),
     }
 
+
+_MERCHANT_ID_RE = re.compile(r"(?<![A-Za-z0-9])MCH-\d+(?![A-Za-z0-9])", re.IGNORECASE)
 
 _UNTRUSTED_CLIENT_FIELDS = frozenset(
     {
@@ -186,13 +189,38 @@ class AiBridgeService:
         *,
         require_vpbank: bool = False,
     ) -> dict[str, Any]:
-        consent_rec = self._repository.consent(merchant_id)
+        try:
+            consent_rec = self._repository.consent(merchant_id)
+        except AiConsentDeniedError:
+            raise
+        except Exception as exc:
+            raise AiConsentDeniedError("Consent lookup failed (fail-closed).") from exc
         db_summary = self._load_db_purpose_summary(merchant_id)
         return _resolve_consent_fields(
             consent_rec,
             db_purpose_summary=db_summary,
             require_vpbank=require_vpbank,
         )
+
+    def _authorized_merchants_for_assistant(
+        self,
+        session: SessionClaims,
+        *,
+        checked_merchant_id: str,
+    ) -> list[str]:
+        if session.actor_role != "rm_vpbank":
+            return list(session.authorized_merchant_ids)
+        consented: list[str] = []
+        for mid in session.authorized_merchant_ids:
+            if mid == checked_merchant_id:
+                consented.append(mid)
+                continue
+            try:
+                self._resolve_merchant_consent(mid, require_vpbank=True)
+            except AiConsentDeniedError:
+                continue
+            consented.append(mid)
+        return consented
 
     def explain_order(
         self,
@@ -303,6 +331,11 @@ class AiBridgeService:
             merchant_id,
             require_vpbank=require_vpbank,
         )
+        authorized_merchants = self._authorized_merchants_for_assistant(
+            session,
+            checked_merchant_id=merchant_id,
+        )
+        authorized_merchant_set = {mid.upper() for mid in authorized_merchants}
 
         raw_history = payload.get("history")
         history_items = raw_history if isinstance(raw_history, list) else []
@@ -312,6 +345,12 @@ class AiBridgeService:
                 continue
             turn_merchant = str(turn.get("merchant_id") or "").strip()
             if turn_merchant != merchant_id:
+                continue
+            raw_content = str(turn.get("content") or "")
+            if require_vpbank and any(
+                mentioned.upper() not in authorized_merchant_set
+                for mentioned in _MERCHANT_ID_RE.findall(raw_content)
+            ):
                 continue
             raw_role = str(turn.get("role") or "user").strip().lower()
             safe_role = "assistant" if raw_role == "assistant" else "user"
@@ -324,7 +363,7 @@ class AiBridgeService:
             sanitized_history.append(
                 {
                     "role": safe_role,
-                    "content": mask_text(str(turn.get("content") or "")),
+                    "content": mask_text(raw_content),
                     "merchant_id": merchant_id,
                     "order_id": safe_order,
                 }
@@ -338,7 +377,7 @@ class AiBridgeService:
             **consent_fields,
             # Server-verified session always overrides client-supplied RBAC fields
             "actor_role": session.actor_role,
-            "authorized_merchant_ids": list(session.authorized_merchant_ids),
+            "authorized_merchant_ids": authorized_merchants,
         }
         return self._ai.assistant_query(forwarded)
 
