@@ -13,7 +13,8 @@
   - **Household Business (`HKD`):** `SOLE_OWNER_2STEP` — two-step owner confirmation; accountants cannot approve on behalf of the owner (`403`).
   - **SME Enterprise:** `DUAL_CONTROL` — Maker–Checker dual approval blocking self-approval/duplicate approvers (`409`) and blocking policy downgrade (`403`).
   - **Level-2 Approval Threshold:** Mandatory whenever `abs(open_exposure_vnd) > 1,000,000 VND` or `changes_books = true`.
-- **Advisory-Only Bilingual AI Assistant (`ai/`):** Contextual Q&A (VI / EN), deterministic FAQ routing, 3-mode AI agent, System 2 Shadow-Ledger SQLite read-only sandbox verification, and safe UI action suggestions. Never executes refunds, journal entries, or claims.
+- **Advisory-Only Bilingual AI Assistant (`ai/`):** Contextual Q&A (VI / EN), deterministic FAQ & built-in step-by-step project user guides (`get_user_guide` + **"Hướng dẫn sử dụng"** fallback button alongside AI chat suggestions), 3-mode tool-calling agent (14 role-scoped tools), direct System 2 Shadow-Ledger SQLite read-only sandbox verification (full merchant snapshot with `_vnd` SQL alias validation), hardened grounding (full & scaled `triệu`/`tỷ`/`nghìn` VND, order counts, percentages, order IDs, dates), and safe UI action suggestions. Never executes refunds, journal entries, or claims.
+- **Zalo Bot Platform Integration (`backend/`):** Supports slash commands (`/help`, `/shops`, `/switch`, `/summary`, `/reset`), natural-language AI chat with merchant-scoped memory, and PII-masked proactive daily summary alerts.
 - **Privacy & Purpose-Separated Consent:** Zero PII in API responses, prompts, or logs (`mask_text()` enforced across free-text evidence); three independent consent switches (`data_processing`, `ai_explanation`, `vpbank_sharing`) enforced fail-closed at the backend.
 
 ---
@@ -21,15 +22,18 @@
 ## 2. Architecture
 
 ```text
-Browser ──► Frontend (frontend/ · Vite + React 19 + TypeScript)
-                │  HTTP /api/* (JSON per backend/CONTRACT.md)
-                ▼
-            Backend  (backend/  · Python 3.11+ + FastAPI)
-             ├──► Database (SQLite local / Neon Postgres prod)
-             └──► AI Service (ai/ · Python 3.11+ + FastAPI)
+Browser (Web) ──► Frontend (frontend/ · Vite + React 19 + TypeScript · Vercel)
+                      │  HTTPS /api/* + X-Session-Token (per backend/CONTRACT.md)
+                      ▼
+Zalo Bot ───────► Backend  (backend/  · Python 3.11+ + FastAPI · Render Docker)
+                   ├──► Database (SQLite local / reconciliation.sqlite)
+                   └──► AI Service (ai/ · FastAPI Internal :8001 · RAG + SQLite Sandbox)
+                          └──► LLM & Embeddings (Gemini / OpenRouter / OpenAI)
 ```
 
 Every service follows **4-layer Clean/Layered Architecture + Dependency Injection** (`Presentation → Application → Domain ← Infrastructure`), enforced automatically by AST architecture tests (`backend/tests/test_architecture_layers.py`, `ai/tests/test_ai_architecture.py`, `frontend/src/architecture.test.ts`).
+
+> See [`docs/ARCHITECTURE_DIAGRAM.md`](docs/ARCHITECTURE_DIAGRAM.md) for the complete Mermaid **System Architecture**, **4-Layer DI Blueprint**, **AI Assistant & Guardrails Pipeline**, **Request Lifecycle Sequence Diagrams** (Web + Zalo), **Deployment Topology**, and **Codebase Onboarding Guide**.
 
 ---
 
@@ -107,9 +111,9 @@ Run all checks before merging or deploying:
 
 | Service | Command | Verified Coverage |
 |---|---|---|
-| **Backend** | `cd backend && python -m unittest discover -s tests -v` | **193 tests** (reconciliation formulas, contract dates, exposure, KPI, RBAC/sessions, approval policies, consent gates, Zalo bot, layered architecture AST) |
-| **AI Service** | `cd ai && python -m unittest discover -s tests -v` | **51 tests** (bilingual guardrails, FAQ & 3-mode agent, grounding, PII masking, Shadow-Ledger SQLite sandbox Proof 1 & Proof 2, layered architecture AST) |
-| **Frontend** | `cd frontend && npm test && npm run lint && npm run build` | **76 unit tests** (KPI, cashflow health, consent gates, approval rules, i18n parity, DI/architecture guardrails), **0 lint errors** (`oxlint`), clean `tsc -b && vite build` |
+| **Backend** | `cd backend && python -m unittest discover -s tests -v` | **204 tests** (reconciliation formulas, contract dates, exposure, KPI, RBAC/sessions, approval policies, consent gates, Zalo bot, layered architecture AST) |
+| **AI Service** | `cd ai && python -m unittest discover -s tests -v` | **86 tests** (bilingual guardrails, FAQ & feature user guides, fallback guide button + AI prompts, 3-mode agent, scaled VND/count/percentage grounding, `_vnd` SQL alias enforcement, full merchant snapshot, direct System 2 reinvestigation, Shadow-Ledger Proof 1 & 2, layered architecture AST) |
+| **Frontend** | `cd frontend && npm test && npm run lint && npm run build` | **119 unit tests** (KPI, cashflow health, consent gates, approval rules, assistant fallback & offline user guide, i18n parity, DI/architecture guardrails), **0 lint errors** (`oxlint`), clean `tsc -b && vite build` |
 
 ### Four Core Demo Scenarios (As-of `2026-12-02`, `Asia/Ho_Chi_Minh`)
 
@@ -135,6 +139,7 @@ Run all checks before merging or deploying:
 | Document | Purpose |
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | System invariants, architecture rules, and mandatory verification commands |
+| [`docs/ARCHITECTURE_DIAGRAM.md`](docs/ARCHITECTURE_DIAGRAM.md) | Full Mermaid system/layered/AI/sequence/deployment architecture diagrams & codebase onboarding guide |
 | [`backend/CONTRACT.md`](backend/CONTRACT.md) | Frozen B1 reconciliation formulas, integer-VND rules, KPI definitions, and API contract |
 | [`docs/CODE_CONVENTION.md`](docs/CODE_CONVENTION.md) | 4-layer architecture & DI conventions across Backend, Frontend, and AI Service |
 | [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | Design tokens, component primitives, and typography rules |
