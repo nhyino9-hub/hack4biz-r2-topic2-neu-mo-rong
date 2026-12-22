@@ -239,6 +239,70 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
                 ):
                     self.assertEqual(client.get(path).status_code, 404, path)
 
+    def test_dashboard_matched_vnd_sums_only_none_orders_latest_rule_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "out.sqlite"
+            ds = _build_synthetic_dataset()
+            cfg = Config(Path(tmp), db, date(2026, 12, 2), TZ)
+            run_pipeline(cfg, dataset=ds, persist=True)
+
+            # Set WEB to 2 orders with different amounts:
+            # ORD-1 unmatched (900_000), ORD-2 matched NONE (100_000).
+            # match_rate * gross_vnd = 0.5 * 1_000_000 = 500_000, whereas true matched_vnd = 100_000.
+            # Also insert an older rule_version row on the same date to ensure only latest rule_version is summed.
+            con = sqlite3.connect(db)
+            try:
+                con.execute(
+                    "UPDATE reconciliation_results "
+                    "SET channel_code = 'WEB', customer_payable_vnd = 900000, root_cause_code = 'SETTLEMENT_LATE' "
+                    "WHERE order_id = 'ORD-1' AND as_of_date = '2026-12-02'"
+                )
+                con.execute(
+                    "UPDATE reconciliation_results "
+                    "SET channel_code = 'WEB', customer_payable_vnd = 100000, root_cause_code = 'NONE' "
+                    "WHERE order_id = 'ORD-2' AND as_of_date = '2026-12-02'"
+                )
+                con.execute(
+                    "UPDATE merchant_channel_kpis "
+                    "SET orders = 2, matched_orders = 1, match_rate = 0.5, gross_vnd = 1000000 "
+                    "WHERE merchant_id = 'MCH-A' AND channel_code = 'WEB' AND as_of_date = '2026-12-02'"
+                )
+                con.execute(
+                    "INSERT INTO reconciliation_results ("
+                    "order_id, merchant_id, channel_code, provider_code, method_code, rail_code, "
+                    "contract_id, order_time, gmv_vnd, seller_basis_vnd, customer_payable_vnd, "
+                    "processing_fee_vnd, commission_vnd, withholding_vnd, shipping_merchant_vnd, "
+                    "contractual_net_vnd, estimated_net_vnd, rail_assumption, expected_payout_date, "
+                    "actual_net_vnd, open_exposure_vnd, root_cause_code, is_exception, priority, "
+                    "owner_team, approval_level, approval_status, changes_books, evidence_json, "
+                    "contributing_signals_json, rule_version, contract_version, as_of_date, computed_at"
+                    ") "
+                    "SELECT "
+                    "order_id, merchant_id, channel_code, provider_code, method_code, rail_code, "
+                    "contract_id, order_time, gmv_vnd, seller_basis_vnd, 777777, "
+                    "processing_fee_vnd, commission_vnd, withholding_vnd, shipping_merchant_vnd, "
+                    "contractual_net_vnd, estimated_net_vnd, rail_assumption, expected_payout_date, "
+                    "actual_net_vnd, open_exposure_vnd, 'NONE', is_exception, priority, "
+                    "owner_team, approval_level, approval_status, changes_books, evidence_json, "
+                    "contributing_signals_json, 'b0-0', contract_version, as_of_date, computed_at "
+                    "FROM reconciliation_results "
+                    "WHERE order_id = 'ORD-2' AND as_of_date = '2026-12-02'"
+                )
+                con.commit()
+            finally:
+                con.close()
+
+            with patch.dict(os.environ, {"B1_OUTPUT_DB": str(db)}):
+                client = TestClient(create_app())
+                dash = client.get("/api/merchants/MCH-A/dashboard").json()
+                by_channel = {ch["channel_code"]: ch for ch in dash["channels"]}
+                self.assertEqual(by_channel["WEB"]["matched_vnd"], 100000)
+                self.assertNotEqual(
+                    by_channel["WEB"]["matched_vnd"],
+                    int(by_channel["WEB"]["gross_vnd"] * by_channel["WEB"]["match_rate"]),
+                )
+                self.assertEqual(by_channel["POS"]["matched_vnd"], 0)
+
     def test_config_empty_env_vars_and_cors_origins(self) -> None:
         with patch.dict(
             os.environ,

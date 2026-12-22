@@ -45,10 +45,8 @@ export function computeCashflowHealth(
   const totalOrders = channels.reduce((sum, ch) => sum + ch.orders, 0)
   const totalRevenueVnd = channels.reduce((sum, ch) => sum + ch.gross_vnd, 0)
 
-  // CS1 (display-only): matched revenue M = Σ gross_vnd × match_rate
-  const cs1MatchedVnd = Math.round(
-    channels.reduce((sum, ch) => sum + ch.gross_vnd * ch.match_rate, 0),
-  )
+  // CS1 (display-only): matched revenue M = Σ matched_vnd
+  const cs1MatchedVnd = channels.reduce((sum, ch) => sum + ch.matched_vnd, 0)
 
   const inTransitOrders = orders.filter(
     (o) => o.root_cause_code === 'IN_TRANSIT',

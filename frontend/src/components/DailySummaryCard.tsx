@@ -158,8 +158,10 @@ export function DailySummaryCard({
 
   const matchRateText =
     summary.match_rate === null
-      ? t(locale, 'dailySummary.noOrders')
-      : `${pctFormatter.format(summary.match_rate * 100)}%`
+      ? summary.total_orders === 0
+        ? t(locale, 'dailySummary.noOrders')
+        : null
+      : `${t(locale, 'dailySummary.matchRate')}: ${pctFormatter.format(summary.match_rate * 100)}%`
 
   return (
     <section
@@ -185,12 +187,14 @@ export function DailySummaryCard({
             >
               {formatIsoDateToVn(summary.as_of_date)}
             </Badge>
-            <Badge
-              variant="outline"
-              className="border-surface-border bg-status-success-bg text-[11px] font-semibold text-status-success-fg tabular-nums"
-            >
-              {t(locale, 'dailySummary.matchRate')}: {matchRateText}
-            </Badge>
+            {matchRateText !== null && (
+              <Badge
+                variant="outline"
+                className="border-surface-border bg-status-success-bg text-[11px] font-semibold text-status-success-fg tabular-nums"
+              >
+                {matchRateText}
+              </Badge>
+            )}
             {summary.is_simulated && (
               <Badge
                 variant="outline"

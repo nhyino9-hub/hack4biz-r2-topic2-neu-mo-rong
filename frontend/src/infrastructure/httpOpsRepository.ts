@@ -213,10 +213,8 @@ export class HttpOpsRepository implements OperationsRepository {
       cached: false,
       total_orders: totalOrders,
       matched_orders: matchedOrders,
-      match_rate:
-        totalOrders > 0
-          ? Math.round((matchedOrders / totalOrders) * 1_000_000) / 1_000_000
-          : null,
+      // Offline fallbackOrders only holds problem orders, so matched/total would falsely read 0%.
+      match_rate: null,
       p1_overpaid_count: p1Count,
       p1_overpaid_vnd: p1Vnd,
       overdue_discrepancy_count: overdueCount,

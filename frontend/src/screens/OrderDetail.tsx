@@ -9,6 +9,7 @@ import type {
   Locale,
   OrderDetail as OrderDetailData,
 } from '@/domain/types'
+import { formatIsoDateTimeToVn } from '@/domain/approval'
 import { ownerTeamLabel } from '@/domain/ownerTeams'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { AiBanner } from '../components/AiBanner.tsx'
@@ -175,8 +176,9 @@ export function OrderDetail({
         <>
           <header className="surface p-5 sm:p-6">
             <div className="min-w-0 flex-1">
-            <p className="font-mono text-xs text-muted-foreground">
-              {order.order_id} · {order.channel_code} · {order.order_time.slice(0, 10)}
+            <p className="font-mono text-xs text-muted-foreground tabular-nums">
+              {order.order_id} · {order.channel_code} ·{' '}
+              {formatIsoDateTimeToVn(order.order_time)}
             </p>
             <h2
               ref={headingRef}

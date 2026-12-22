@@ -15,6 +15,7 @@ export interface DashboardChannelSummary {
   channel_code: string
   orders: number
   match_rate: number
+  matched_vnd: number
   gross_vnd: number
   deductions_vnd: number
   effective_fee_rate: number | null
