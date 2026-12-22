@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { ApiError } from '@/application/errors'
 import {
+  useAppServices,
   useAuthService,
   useConsentStorage,
   useOperationsRepository,
@@ -135,6 +136,7 @@ interface ConsentModalRequest {
 }
 
 function App() {
+  const { onSessionExpired } = useAppServices()
   const revenueRepo = useRevenueRepository()
   const opsRepo = useOperationsRepository()
   const authService = useAuthService()
@@ -265,6 +267,15 @@ function App() {
     setLoading(false)
     setError(null)
   }
+
+  // Subscribe to 401 session expiration from any authenticated API call
+  useEffect(() => {
+    if (!session) return
+    return onSessionExpired(() => {
+      clearExpiredSession()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSessionExpired, session])
 
   // Validate cached session via /api/auth/me in live mode; clear back to LoginGate on 401
   useEffect(() => {

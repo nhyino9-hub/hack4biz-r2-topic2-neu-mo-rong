@@ -11,7 +11,6 @@ from app.api.dependencies import (
     get_auth_service,
     get_consent_writer,
     get_ops_service,
-    get_optional_session,
     get_query_service,
     get_required_session,
     get_zalo_bot_service,
@@ -80,19 +79,17 @@ def auth_me(
     return session.to_public_dict()
 
 
-# --- B1/B2 Merchant Read Endpoints (RBAC-enforced when X-Session-Token is present) ---
+# --- B1/B2 Merchant Read Endpoints (X-Session-Token required; RBAC-enforced) ---
 
 
 @router.get("/api/merchants", response_model=list[schemas.Merchant])
 def list_merchants(
     service: MerchantQueryService = Depends(get_query_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> list[dict]:
     merchants = service.list_merchants()
-    if session is not None and session.authorized_merchant_ids:
-        by_id = {m["merchant_id"]: m for m in merchants}
-        return [by_id[mid] for mid in session.authorized_merchant_ids if mid in by_id]
-    return merchants
+    by_id = {m["merchant_id"]: m for m in merchants}
+    return [by_id[mid] for mid in session.authorized_merchant_ids if mid in by_id]
 
 
 @router.get(
@@ -103,32 +100,31 @@ def merchant_dashboard(
     merchant_id: str,
     service: MerchantQueryService = Depends(get_query_service),
     consent_writer: ConsentWriteRepository = Depends(get_consent_writer),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
-    if session is not None:
-        AuthService.require_merchant_access(session, merchant_id)
-        if session.actor_role == "rm_vpbank":
-            summary = consent_writer.get_purpose_consents(merchant_id)
-            if summary is not None:
-                vpbank_ok = (
-                    not summary.get("system_revoked")
-                    and bool((summary.get("purposes") or {}).get("vpbank_sharing"))
+    AuthService.require_merchant_access(session, merchant_id)
+    if session.actor_role == "rm_vpbank":
+        summary = consent_writer.get_purpose_consents(merchant_id)
+        if summary is not None:
+            vpbank_ok = (
+                not summary.get("system_revoked")
+                and bool((summary.get("purposes") or {}).get("vpbank_sharing"))
+            )
+        else:
+            consent_rec = service.get_consent(merchant_id)
+            purpose_text = str(consent_rec.get("purpose") or "").lower()
+            vpbank_ok = (
+                str(consent_rec.get("status") or "").upper() == "GRANTED"
+                and (
+                    "vpbank_sharing" in purpose_text
+                    or "vpbank" in purpose_text
+                    or "dòng tiền" in purpose_text
                 )
-            else:
-                consent_rec = service.get_consent(merchant_id)
-                purpose_text = str(consent_rec.get("purpose") or "").lower()
-                vpbank_ok = (
-                    str(consent_rec.get("status") or "").upper() == "GRANTED"
-                    and (
-                        "vpbank_sharing" in purpose_text
-                        or "vpbank" in purpose_text
-                        or "dòng tiền" in purpose_text
-                    )
-                )
-            if not vpbank_ok:
-                raise AiConsentDeniedError(
-                    "VPBank RM requires active vpbank_sharing consent to view merchant dashboard."
-                )
+            )
+        if not vpbank_ok:
+            raise AiConsentDeniedError(
+                "VPBank RM requires active vpbank_sharing consent to view merchant dashboard."
+            )
     return service.get_dashboard(merchant_id)
 
 
@@ -139,11 +135,10 @@ def merchant_dashboard(
 def merchant_orders(
     merchant_id: str,
     service: MerchantQueryService = Depends(get_query_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> list[dict]:
-    if session is not None:
-        AuthService.require_order_level_access(session)
-        AuthService.require_merchant_access(session, merchant_id)
+    AuthService.require_order_level_access(session)
+    AuthService.require_merchant_access(session, merchant_id)
     return service.list_orders(merchant_id)
 
 
@@ -151,13 +146,11 @@ def merchant_orders(
 def order_detail(
     order_id: str,
     service: MerchantQueryService = Depends(get_query_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
-    if session is not None:
-        AuthService.require_order_level_access(session)
+    AuthService.require_order_level_access(session)
     order = service.get_order(order_id)
-    if session is not None:
-        AuthService.require_merchant_access(session, order["merchant_id"])
+    AuthService.require_merchant_access(session, order["merchant_id"])
     return order
 
 
@@ -168,11 +161,10 @@ def order_detail(
 def merchant_audit_logs(
     merchant_id: str,
     service: MerchantQueryService = Depends(get_query_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> list[dict]:
-    if session is not None:
-        AuthService.require_order_level_access(session)
-        AuthService.require_merchant_access(session, merchant_id)
+    AuthService.require_order_level_access(session)
+    AuthService.require_merchant_access(session, merchant_id)
     return service.list_audit_logs(merchant_id)
 
 
@@ -183,10 +175,9 @@ def merchant_audit_logs(
 def merchant_consent(
     merchant_id: str,
     service: MerchantQueryService = Depends(get_query_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
-    if session is not None:
-        AuthService.require_merchant_access(session, merchant_id)
+    AuthService.require_merchant_access(session, merchant_id)
     return service.get_consent(merchant_id)
 
 
@@ -217,7 +208,7 @@ def update_merchant_consent(
     )
 
 
-# --- B3 & V2 Contextual AI Assistant Bridge ---
+# --- B3 & V2 Contextual AI Assistant Bridge (X-Session-Token required; DB consent enforced) ---
 
 
 @router.post("/api/orders/{order_id}/explain")
@@ -225,7 +216,7 @@ def explain_order_ai(
     order_id: str,
     payload: dict[str, Any] = Body(default_factory=dict),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return service.explain_order(order_id, payload, session=session)
 
@@ -235,7 +226,7 @@ def draft_order_ai(
     order_id: str,
     payload: dict[str, Any] = Body(...),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     draft_type = str(payload.get("draft_type") or "claim")
     return service.generate_draft(order_id, draft_type, payload, session=session)
@@ -246,7 +237,7 @@ def suggest_vpbank_ai(
     order_id: str,
     payload: dict[str, Any] = Body(default_factory=dict),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return service.suggest_vpbank(order_id, payload, session=session)
 
@@ -256,7 +247,7 @@ def advise_vpbank_ai(
     merchant_id: str,
     payload: dict[str, Any] = Body(...),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return service.advise_vpbank(merchant_id, payload, session=session)
 
@@ -266,7 +257,7 @@ def period_summary_ai(
     merchant_id: str,
     payload: dict[str, Any] = Body(...),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return service.summarize_period(merchant_id, payload, session=session)
 
@@ -276,7 +267,7 @@ def cashflow_summary_ai(
     merchant_id: str,
     payload: dict[str, Any] = Body(...),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return service.summarize_cashflow(merchant_id, payload, session=session)
 
@@ -285,7 +276,7 @@ def cashflow_summary_ai(
 def assistant_query_ai(
     payload: dict[str, Any] = Body(...),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return service.assistant_query(payload, session=session)
 
@@ -295,7 +286,7 @@ def get_assistant_investigation(
     investigation_id: str,
     merchant_id: str = Query(...),
     service: AiBridgeService = Depends(get_ai_bridge_service),
-    session: SessionClaims | None = Depends(get_optional_session),
+    session: SessionClaims = Depends(get_required_session),
 ) -> dict:
     return service.get_investigation(
         investigation_id, merchant_id=merchant_id, session=session

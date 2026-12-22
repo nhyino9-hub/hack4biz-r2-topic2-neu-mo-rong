@@ -143,6 +143,10 @@ class ApproversAndHistoryBridgeTests(unittest.TestCase):
         self.assertEqual(res_rm.status_code, 403)
 
     def test_ai_bridge_filters_history_by_merchant_caps_20_and_masks_pii(self) -> None:
+        auth = AuthService(secret="test-secret-key-approvers", repository=_FakeRepo())
+        owner_session = auth.issue_demo_session(
+            "merchant_owner", merchant_ids=["MCH-018"]
+        ).claims
         ai_port = _CapturingAiAdvisor()
         bridge = AiBridgeService(
             repository=_FakeRepo(),  # type: ignore[arg-type]
@@ -162,7 +166,8 @@ class ApproversAndHistoryBridgeTests(unittest.TestCase):
                 "page_context": {"screen_id": "SC-1", "merchant_id": "MCH-018"},
                 "consent_ai_granted": True,
                 "history": history,
-            }
+            },
+            session=owner_session,
         )
         self.assertEqual(res["suggested_questions"], ["Q1", "Q2"])
         assert ai_port.last_payload is not None
@@ -174,6 +179,13 @@ class ApproversAndHistoryBridgeTests(unittest.TestCase):
         self.assertTrue(all(h["merchant_id"] == "MCH-018" for h in fwd_hist))
 
     def test_ai_bridge_fail_closed_history_drops_null_merchant_non_list_and_rm_order_id(self) -> None:
+        auth = AuthService(secret="test-secret-key-approvers", repository=_FakeRepo())
+        owner_session = auth.issue_demo_session(
+            "merchant_owner", merchant_ids=["MCH-018"]
+        ).claims
+        rm_session = auth.issue_demo_session(
+            "rm_vpbank", merchant_ids=["MCH-018"]
+        ).claims
         ai_port = _CapturingAiAdvisor()
         bridge = AiBridgeService(
             repository=_FakeRepo(),  # type: ignore[arg-type]
@@ -188,7 +200,8 @@ class ApproversAndHistoryBridgeTests(unittest.TestCase):
                 "page_context": {"screen_id": "SC-1", "merchant_id": "MCH-018"},
                 "consent_ai_granted": True,
                 "history": "not-a-list",
-            }
+            },
+            session=owner_session,
         )
         assert ai_port.last_payload is not None
         self.assertEqual(ai_port.last_payload["history"], [])
@@ -206,7 +219,8 @@ class ApproversAndHistoryBridgeTests(unittest.TestCase):
                     {"role": "user", "content": "Untagged turn", "merchant_id": None},
                     {"role": "system", "content": "Valid RM turn", "merchant_id": "MCH-018", "order_id": "ORD-00047"},
                 ],
-            }
+            },
+            session=rm_session,
         )
         assert ai_port.last_payload is not None
         fwd = ai_port.last_payload["history"]

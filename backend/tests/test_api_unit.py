@@ -134,11 +134,17 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
             client = TestClient(app)
 
             with patch.dict(os.environ, {"B1_OUTPUT_DB": str(missing_db)}):
-                self.assertEqual(client.get("/api/merchants").status_code, 503)
+                login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+                self.assertEqual(login.status_code, 200)
+                headers = {"X-Session-Token": login.json()["session_token"]}
+                self.assertEqual(client.get("/api/merchants", headers=headers).status_code, 503)
                 self.assertFalse(missing_db.exists())
 
             with patch.dict(os.environ, {"B1_OUTPUT_DB": str(empty_db)}):
-                self.assertEqual(client.get("/api/merchants").status_code, 503)
+                login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+                self.assertEqual(login.status_code, 200)
+                headers = {"X-Session-Token": login.json()["session_token"]}
+                self.assertEqual(client.get("/api/merchants", headers=headers).status_code, 503)
 
     def test_multi_run_dedup_chronological_ageing_nullable_kpis_and_populated_audit_consent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -198,9 +204,12 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"B1_OUTPUT_DB": str(db)}):
                 client = TestClient(create_app())
+                login = client.post("/api/auth/demo", json={"profile": "merchant_owner"})
+                self.assertEqual(login.status_code, 200)
+                headers = {"X-Session-Token": login.json()["session_token"]}
 
                 # Dashboard: no duplicates across 2 dates, chronological ageing, null avg_settlement_days, no adjustment in non_revenue_credits
-                dash = client.get("/api/merchants/MCH-A/dashboard").json()
+                dash = client.get("/api/merchants/MCH-A/dashboard", headers=headers).json()
                 self.assertEqual([c["channel_code"] for c in dash["channels"]], ["POS", "WEB"])
                 self.assertEqual(
                     [b["bucket"] for b in dash["ageing"]],
@@ -211,33 +220,38 @@ class ApiAndPersistenceUnitTests(unittest.TestCase):
                     self.assertIsNone(ch["avg_settlement_days"])
 
                 # Orders: no duplicates across 2 dates, preserved APPROVED on ORD-1
-                orders = client.get("/api/merchants/MCH-A/orders").json()
+                orders = client.get("/api/merchants/MCH-A/orders", headers=headers).json()
                 self.assertEqual([o["order_id"] for o in orders], ["ORD-1", "ORD-2"])
                 self.assertEqual(orders[0]["approval_status"], "APPROVED")
 
                 # Order detail: unconfirmed settlement line included in evidence; ORD-2 contractual_net_vnd is null
-                d1 = client.get("/api/orders/ORD-1").json()
+                d1 = client.get("/api/orders/ORD-1", headers=headers).json()
                 self.assertTrue(any(ev["record_id"] == "LN-1" for ev in d1["evidence"]))
-                d2 = client.get("/api/orders/ORD-2").json()
+                d2 = client.get("/api/orders/ORD-2", headers=headers).json()
                 self.assertIsNone(d2["contractual_net_vnd"])
 
                 # Populated audit logs and latest consent (ORDER BY at DESC)
-                logs = client.get("/api/merchants/MCH-A/audit-logs").json()
+                logs = client.get("/api/merchants/MCH-A/audit-logs", headers=headers).json()
                 self.assertEqual(len(logs), 1)
                 self.assertEqual(logs[0]["source_record_ids"], ["PAY-1"])
-                consent = client.get("/api/merchants/MCH-A/consent").json()
+                consent = client.get("/api/merchants/MCH-A/consent", headers=headers).json()
                 self.assertEqual(consent["status"], "REVOKED")
                 self.assertEqual(consent["representative_name"], "New Rep")
 
-                # All 5 unknown-ID 404 endpoints
-                for path in (
+                # Unknown order stays 404; unknown merchant IDs are unauthorized for the
+                # signed-in session so RBAC rejects them with 403 before querying the DB.
+                self.assertEqual(
+                    client.get("/api/orders/ORD-MISSING", headers=headers).status_code,
+                    404,
                     "/api/orders/ORD-MISSING",
+                )
+                for path in (
                     "/api/merchants/MCH-MISSING/dashboard",
                     "/api/merchants/MCH-MISSING/orders",
                     "/api/merchants/MCH-MISSING/audit-logs",
                     "/api/merchants/MCH-MISSING/consent",
                 ):
-                    self.assertEqual(client.get(path).status_code, 404, path)
+                    self.assertEqual(client.get(path, headers=headers).status_code, 403, path)
 
     def test_config_empty_env_vars_and_cors_origins(self) -> None:
         with patch.dict(
