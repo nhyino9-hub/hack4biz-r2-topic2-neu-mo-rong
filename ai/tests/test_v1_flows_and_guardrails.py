@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
 from typing import Any
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
@@ -98,6 +100,46 @@ class V1FlowsAndGuardrailsTests(unittest.TestCase):
         # Non-mock provider with empty AI_INTERNAL_KEY must fail-closed 401
         prod_client = self._make_client(provider="gemini", internal_key="")
         self.assertEqual(prod_client.post("/v1/explain", json={}).status_code, 401)
+
+    def test_auth_checks_first_request_on_fresh_create_app_and_respects_override(self) -> None:
+        with mock.patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "mock", "AI_INTERNAL_KEY": "fresh-boot-secret"},
+            clear=False,
+        ):
+            fresh_app = create_app()
+            self.assertIsNone(fresh_app.state.container)
+            client = TestClient(fresh_app)
+
+            # Very first request without key must be rejected with 401
+            first_res = client.post("/v1/explain", json={"bad": "payload"})
+            self.assertEqual(first_res.status_code, 401)
+            self.assertIsNotNone(fresh_app.state.container)
+
+            # Valid key reaches Pydantic 422
+            second_res = client.post(
+                "/v1/explain",
+                headers={"X-Internal-API-Key": "fresh-boot-secret"},
+                json={"bad": "payload"},
+            )
+            self.assertEqual(second_res.status_code, 422)
+
+            # Explicit enforce_internal_auth=False override still wins even with key configured
+            bypass_app = create_app(enforce_internal_auth=False)
+            bypass_client = TestClient(bypass_app)
+            bypass_res = bypass_client.post("/v1/explain", json={"bad": "payload"})
+            self.assertEqual(bypass_res.status_code, 422)
+
+        # Explicit enforce_internal_auth=True override still wins even in mock mode without key
+        with mock.patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "mock", "AI_INTERNAL_KEY": ""},
+            clear=False,
+        ):
+            forced_app = create_app(enforce_internal_auth=True)
+            forced_client = TestClient(forced_app)
+            forced_res = forced_client.post("/v1/explain", json={"bad": "payload"})
+            self.assertEqual(forced_res.status_code, 401)
 
     def test_pii_masking_and_tag_escaping(self) -> None:
         raw = (

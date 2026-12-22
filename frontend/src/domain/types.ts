@@ -53,6 +53,11 @@ export type ApprovalStatus =
   | 'APPROVED'
   | 'REJECTED'
 
+export interface OrderDateRange {
+  periodFrom: string
+  periodTo: string
+}
+
 export interface OrderSummary {
   order_id: string
   channel_code: string

@@ -4,6 +4,7 @@ import {
   ApiError,
   isNetworkError,
   NETWORK_ERROR_MESSAGE,
+  withNetworkErrorMessage,
 } from './errors.ts'
 
 describe('ApiError', () => {
@@ -93,6 +94,20 @@ describe('ApiError', () => {
     const withoutDetail = new ApiError(400, 'Bad Request', sampleUrl)
     assert.equal(withoutDetail.message.includes(sampleUrl), false)
     assert.equal(withoutDetail.message.includes('Không thể tải dữ liệu'), true)
+  })
+})
+
+describe('withNetworkErrorMessage', () => {
+  it('gives a lost connection the Vietnamese text and leaves other errors alone', async () => {
+    const failWith = (err: unknown) =>
+      withNetworkErrorMessage(() => Promise.reject(err))('/api/merchants')
+    await assert.rejects(
+      failWith(new TypeError('Failed to fetch')),
+      (err: unknown) =>
+        isNetworkError(err) && (err as Error).message === NETWORK_ERROR_MESSAGE,
+    )
+    const aborted = new DOMException('Aborted', 'AbortError')
+    await assert.rejects(failWith(aborted), (err: unknown) => err === aborted)
   })
 })
 

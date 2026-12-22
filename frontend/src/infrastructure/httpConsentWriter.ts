@@ -1,4 +1,4 @@
-import { ApiError } from '../application/errors.ts'
+import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { ConsentStorage, ConsentWriter } from '../application/ports.ts'
 import type {
   ConsentPurposeKey,
@@ -39,7 +39,7 @@ export class HttpConsentWriter implements ConsentWriter {
     consentStorage?: ConsentStorage,
   ) {
     this.baseUrl = baseUrl.trim()
-    this.fetchImpl = fetchImpl
+    this.fetchImpl = withNetworkErrorMessage(fetchImpl)
     this.tokenProvider = tokenProvider
     this.consentStorage = consentStorage
   }

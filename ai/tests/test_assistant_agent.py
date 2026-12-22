@@ -511,7 +511,8 @@ class AssistantAgentTests(unittest.TestCase):
         svc, slow, tools, _ = _make_service(repeated_calls)
         res = svc.query(_base_ctx("Phân tích sâu doanh thu giúp anh"))
         self.assertEqual(res.telemetry.tool_calls, 3)
-        self.assertEqual(len(tools.seen_merchants), 3)
+        # Each get_period_metrics call also loads get_anomaly_summary (3 tool calls * 2 gateway calls).
+        self.assertEqual(len(tools.seen_merchants), 6)
         self.assertEqual(len(slow.calls), 4)
         self.assertTrue(res.fallback_used)
 

@@ -1,4 +1,4 @@
-import { ApiError } from '../application/errors.ts'
+import { ApiError, withNetworkErrorMessage } from '../application/errors.ts'
 import type { AssistantService } from '../application/ports.ts'
 import { filterSafeUiActions } from '../domain/assistantActions.ts'
 import type {
@@ -36,7 +36,7 @@ const OFFLINE_CREDIT_OR_LOAN_OOS_RE =
   /(?:chấm\s*điểm\s*tín\s*dụng|điểm\s*tín\s*dụng|duyệt\s*vay|vay\s*tiền|vay\s*vốn|hạn\s*mức\s*vay|credit\s+score|credit\s+rating|loan\s+approval|approve\s+(?:my|a)\s+loan|personal\s+loan)/i
 
 const OFFLINE_EXPLICIT_OOS_RE =
-  /(?:thời\s*tiết|dự\s*báo\s*thời\s*tiết|trời\s*(?:mưa|nắng)|hôm\s*nay\s*ăn\s*gì|tối\s*nay\s*ăn\s*gì|nấu\s*ăn|công\s*thức\s*nấu|kể\s*chuyện\s*cười|truyện\s*cười|làm\s*thơ|viết\s*thơ|viết\s*code|lập\s*trình|bóng\s*đá|xem\s*phim|tử\s*vi|xổ\s*số|bitcoin|crypto|weather|forecast|recipe|what\s+to\s+eat|tell\s+(?:me\s+)?a\s+joke|write\s+a\s+poem|write\s+(?:python|java|javascript|code)|football|soccer|movie\s+recommend|stock\s+price)/i
+  /(?:thời\s*tiết|dự\s*báo\s*thời\s*tiết|trời\s*(?:mưa|nắng)|hôm\s*nay\s*ăn\s*gì|tối\s*nay\s*ăn\s*gì|nấu\s*ăn|công\s*thức\s*nấu|kể\s*chuyện\s*cười|truyện\s*cười|làm\s*thơ|viết\s*thơ|viết\s*code|lập\s*trình|bóng\s*đá|xem\s*phim|tử\s*vi|xổ\s*số|bitcoin|crypto|weather|recipe|what\s+to\s+eat|tell\s+(?:me\s+)?a\s+joke|write\s+a\s+poem|write\s+(?:python|java|javascript|code)|football|soccer|movie\s+recommend|stock\s+price)/i
 
 const OFFLINE_RM_DOMAIN_RE =
   /(?:danh mục|cửa hàng|dòng tiền|tổng quan|doanh thu|rủi ro|sai lệch|bất thường|phân công|vpbank|biểu phí|đồng ý|chia sẻ|consent|sc-5|sc-6|sc-7|mch-|portfolio|cashflow|merchant|overview|revenue|summary|assigned|discrepan|health|fee schedule)/i
@@ -612,7 +612,7 @@ export class HttpAssistantService implements AssistantService {
     tokenProvider?: () => string | null,
   ) {
     this.baseUrl = baseUrl.trim()
-    this.fetchImpl = fetchImpl
+    this.fetchImpl = withNetworkErrorMessage(fetchImpl)
     this.timeoutMs = Math.max(100, timeoutMs)
     this.tokenProvider = tokenProvider
   }
