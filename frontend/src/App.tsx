@@ -45,6 +45,7 @@ import {
   canOpenOrderDetail,
   defaultNavForRole,
   hasRequiredAiConsent,
+  SESSION_STORAGE_KEY,
 } from '@/domain/auth'
 import { t, type MessageKey } from '@/domain/i18n'
 import { parseOrderPeriodParams } from '@/domain/orderPeriodFilter'
@@ -230,6 +231,17 @@ function App() {
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      // Tab khác đã đăng xuất hoặc đổi tài khoản
+      if (event.key === SESSION_STORAGE_KEY || event.key === null) {
+        window.location.reload()
+      }
+    }
+    window.addEventListener('storage', handleStorage)
+    return () => window.removeEventListener('storage', handleStorage)
   }, [])
 
   useEffect(() => {
@@ -511,6 +523,8 @@ function App() {
 
   const handleSignOut = () => {
     clearExpiredSession()
+    // Tải lại để xóa dữ liệu còn trong bộ nhớ trang (như tên file CSV đã kiểm tra)
+    window.location.reload()
   }
 
   // Gate 1: Landing -> LoginGate (blocks all data fetches & dashboard until signed in)
@@ -990,16 +1004,16 @@ function App() {
                 <span>{t(locale, 'shell.replayTour')}</span>
               </button>
 
-              {/* Switch Role / Sign Out Button */}
+              {/* Sign Out Button */}
               <button
                 type="button"
                 onClick={handleSignOut}
-                aria-label={t(locale, 'shell.switchRole')}
-                title={t(locale, 'shell.switchRole')}
+                aria-label={t(locale, 'shell.signOut')}
+                title={t(locale, 'shell.signOut')}
                 className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[12px] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 <LogOut className="size-3.5 text-ink-muted" aria-hidden="true" />
-                <span>{t(locale, 'shell.switchRole')}</span>
+                <span>{t(locale, 'shell.signOut')}</span>
               </button>
 
               {/* Notifications Button (non-RM only) */}
