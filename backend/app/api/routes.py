@@ -522,6 +522,7 @@ def dispatch_merchant_alert(
         channel=payload.channel,
         dedupe_key=payload.dedupe_key,
         custom_note=payload.custom_note,
+        locale=payload.locale,
         session=session,
     )
 

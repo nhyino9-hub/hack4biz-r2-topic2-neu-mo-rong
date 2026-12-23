@@ -437,6 +437,7 @@ class AlertDispatchRequest(BaseModel):
     channel: AlertChannel
     dedupe_key: str | None = None
     custom_note: str = ""
+    locale: Literal["vi", "en"] = "vi"
 
 
 class AlertDispatchResponse(BaseModel):

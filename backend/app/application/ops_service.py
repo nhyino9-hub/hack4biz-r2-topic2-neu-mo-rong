@@ -905,6 +905,7 @@ class OperationsService:
         channel: str,
         dedupe_key: str | None = None,
         custom_note: str = "",
+        locale: str = "vi",
         session: SessionClaims,
     ) -> dict[str, Any]:
         AuthService.require_order_level_access(session)
@@ -941,13 +942,17 @@ class OperationsService:
                 }
 
             note_clean = _mask_strict((custom_note or "").strip())[:240]
-            subject = f"[DOSANA] Tóm tắt đối soát {merchant_id} — {summary['as_of_date']}"
-            message = (
-                f"{summary['headline_vi']} "
-                "(Chỉ mang tính tham khảo — không chứa thông tin cá nhân khách hàng.)"
-            )
+            if locale == "en":
+                subject = f"[DOSANA] Reconciliation summary {merchant_id} — {summary['as_of_date']}"
+                message = f"{summary['headline_en']} (For reference only — contains no customer personal data.)"
+            else:
+                subject = f"[DOSANA] Tóm tắt đối soát {merchant_id} — {summary['as_of_date']}"
+                message = (
+                    f"{summary['headline_vi']} "
+                    "(Chỉ mang tính tham khảo — không chứa thông tin cá nhân khách hàng.)"
+                )
             if note_clean:
-                message = f"{message} Ghi chú: {note_clean}"
+                message = f"{message} {'Note' if locale == 'en' else 'Ghi chú'}: {note_clean}"
             masked_message = _mask_strict(message)
 
             delivery = self._notifier.send(

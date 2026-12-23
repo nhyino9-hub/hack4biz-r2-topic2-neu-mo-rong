@@ -223,7 +223,12 @@ export interface OperationsRepository {
   ): Promise<SimulatedOrder[]>
   dispatchAlert(
     merchantId: string,
-    payload: { channel: AlertChannel; dedupe_key?: string; custom_note?: string },
+    payload: {
+      channel: AlertChannel
+      dedupe_key?: string
+      custom_note?: string
+      locale?: Locale
+    },
     signal?: AbortSignal,
   ): Promise<AlertDispatchResult>
 }
