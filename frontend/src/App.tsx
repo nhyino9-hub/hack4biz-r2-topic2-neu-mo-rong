@@ -805,7 +805,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-background p-2.5 lg:h-screen lg:overflow-hidden print:h-auto print:min-h-0 print:overflow-visible print:bg-white print:p-0">
-      <div className="mx-auto flex min-h-[calc(100vh-1.25rem)] w-full max-w-[1680px] flex-col gap-2.5 lg:h-full lg:min-h-0 lg:flex-row lg:items-stretch lg:gap-2.5 print:block print:h-auto print:min-h-0">
+      <div className="flex min-h-[calc(100vh-1.25rem)] w-full flex-col gap-2.5 lg:h-full lg:min-h-0 lg:flex-row lg:items-stretch lg:gap-2.5 print:block print:h-auto print:min-h-0">
         {/* Left Sidebar (Desktop) / Scrollable Top Bar (Mobile & Tablet) */}
         <aside
           aria-label="Thanh điều hướng DOSANA"
@@ -1355,12 +1355,7 @@ function App() {
           aria-label={t(locale, 'shell.askAiAria')}
           className="dosana-vpbank-fab fixed right-5 bottom-5 z-30 inline-flex h-12 items-center gap-2.5 rounded-full pr-4 pl-2.5 text-white transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand print:hidden"
         >
-          <span
-            aria-hidden="true"
-            className="relative inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-card shadow-xs"
-          >
-            <BrandLogo variant="icon" decorative className="size-7 rounded-full" />
-          </span>
+          <img src="/brand/dosa-wave.png" alt="" aria-hidden="true" width={256} height={285} draggable={false} className="pointer-events-none -mt-5 mb-0.5 h-16 w-auto shrink-0 select-none self-end object-contain" />
           <span className="flex flex-col items-start leading-tight">
             <span className="flex items-center gap-1 text-[13px] font-semibold tracking-tight">
               <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
