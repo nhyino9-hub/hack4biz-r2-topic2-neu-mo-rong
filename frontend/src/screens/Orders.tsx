@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CircleAlert, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  FileText,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
 import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import {
@@ -26,8 +36,8 @@ import { formatIsoDateTimeToVn } from '@/domain/approval'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ChannelTag } from '@/components/ui/channel-badge'
 import {
   Card,
   CardContent,
@@ -147,6 +157,11 @@ const COPY = {
     colApprovalStatus: 'Trạng thái duyệt',
     inTransitHint: 'Không cần hành động — chờ hết hạn',
     approvalLevel: (level: number) => `Cấp ${level}`,
+    exposureOverpaidSr: 'Thu thừa của khách: ',
+    exposureShortageSr: 'Chưa nhận đủ: ',
+    exposureBalancedSr: 'Không lệch: ',
+    exposureMatchedSr: 'Không có sai lệch, đã khớp',
+    priorityNoneSr: 'Không có mức ưu tiên',
   },
   en: {
     loadError: 'Unable to load the order list.',
@@ -192,8 +207,59 @@ const COPY = {
     colApprovalStatus: 'Approval status',
     inTransitHint: 'No action needed — awaiting payout window',
     approvalLevel: (level: number) => `Level ${level}`,
+    exposureOverpaidSr: 'Customer overpaid: ',
+    exposureShortageSr: 'Not fully received: ',
+    exposureBalancedSr: 'Balanced: ',
+    exposureMatchedSr: 'No discrepancy, matched',
+    priorityNoneSr: 'No priority',
   },
 } as const
+
+type RootCauseTone = 'matched' | 'in_transit' | 'book_fix' | 'overpaid' | 'shortage'
+
+function getRootCauseTone(order: OrderSummary): RootCauseTone {
+  if (order.root_cause_code === 'NONE' && order.open_exposure_vnd === 0) {
+    return 'matched'
+  }
+  if (order.root_cause_code === 'IN_TRANSIT') {
+    return 'in_transit'
+  }
+  if (order.open_exposure_vnd < 0) {
+    return 'overpaid'
+  }
+  if (order.open_exposure_vnd > 0) {
+    return 'shortage'
+  }
+  return 'book_fix'
+}
+
+function priorityPillClasses(priority: OrderPriority): string | null {
+  switch (priority) {
+    case 'P1':
+      return 'bg-status-danger-bg text-status-danger-fg'
+    case 'P2':
+      return 'bg-status-warning-bg text-status-warning-fg'
+    case 'P3':
+      return 'bg-status-info-bg text-status-info-fg'
+    case 'NONE':
+      return null
+  }
+}
+
+function approvalStatusPillClasses(status: ApprovalStatus): string {
+  switch (status) {
+    case 'APPROVED':
+      return 'bg-status-success-bg text-status-success-fg font-semibold'
+    case 'REJECTED':
+      return 'bg-status-danger-bg text-status-danger-fg font-semibold'
+    case 'PENDING_APPROVAL':
+      return 'bg-status-warning-bg text-status-warning-fg font-semibold'
+    case 'PROPOSED':
+      return 'bg-status-info-bg text-status-info-fg font-semibold'
+    case 'NONE':
+      return 'bg-surface-subtle text-ink-muted font-medium'
+  }
+}
 
 export interface OrderOpenRequest {
   orderId: string
@@ -815,87 +881,229 @@ export function Orders({
                     {c.emptyFiltered}
                   </p>
                 ) : (
-                  <Table>
+                  <Table className="text-xs">
                     <TableHeader>
                       <TableRow>
-                        <TableHead scope="col">{c.colOrderId}</TableHead>
-                        <TableHead scope="col">{c.colChannel}</TableHead>
-                        <TableHead scope="col">{c.colOrderTime}</TableHead>
-                        <TableHead scope="col" className="text-right">
+                        <TableHead scope="col" className="px-1.5">
+                          {c.colOrderId}
+                        </TableHead>
+                        <TableHead scope="col" className="px-1.5">
+                          {c.colChannel}
+                        </TableHead>
+                        <TableHead scope="col" className="px-1.5">
+                          {c.colOrderTime}
+                        </TableHead>
+                        <TableHead scope="col" className="px-1.5 text-right">
                           {c.colCustomerPayable}
                         </TableHead>
-                        <TableHead scope="col">{c.colRootCause}</TableHead>
-                        <TableHead scope="col">{c.colPriority}</TableHead>
-                        <TableHead scope="col" className="text-right">
+                        <TableHead scope="col" className="px-1.5">
+                          {c.colRootCause}
+                        </TableHead>
+                        <TableHead scope="col" className="px-1.5">
+                          {c.colPriority}
+                        </TableHead>
+                        <TableHead scope="col" className="px-1.5 text-right">
                           {c.colOpenExposure}
                         </TableHead>
-                        <TableHead scope="col">{c.colApprovalLevel}</TableHead>
-                        <TableHead scope="col">{c.colApprovalStatus}</TableHead>
+                        <TableHead scope="col" className="px-1.5">
+                          {c.colApprovalLevel}
+                        </TableHead>
+                        <TableHead scope="col" className="px-1.5">
+                          {c.colApprovalStatus}
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredOrders.map((order) => (
-                        <TableRow
-                          key={order.order_id}
-                          className="cursor-pointer hover:bg-primary/5"
-                          onClick={() => openOrder(order.order_id)}
-                        >
-                          <TableCell>
-                            <Button
-                              id={`order-btn-${order.order_id}`}
-                              type="button"
-                              variant="link"
-                              size="sm"
-                              className="h-auto p-0 font-mono text-xs font-semibold underline"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                openOrder(order.order_id)
-                              }}
-                            >
-                              {order.order_id}
-                            </Button>
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className="bg-muted/50 font-mono text-xs font-semibold"
-                            >
-                              {order.channel_code}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap tabular-nums">
-                            {formatIsoDateTimeToVn(order.order_time)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatVnd(order.customer_payable_vnd)}
-                          </TableCell>
-                          <TableCell className="whitespace-normal">
-                            <span className="font-mono text-xs">
-                              <span className="block font-sans text-sm">
-                                {rootCauseName(order.root_cause_code, locale)}
+                      {filteredOrders.map((order) => {
+                        const rootTone = getRootCauseTone(order)
+                        const isMatched = rootTone === 'matched'
+                        const isResolved =
+                          order.approval_status === 'APPROVED' ||
+                          order.approval_status === 'REJECTED'
+                        const needsWork =
+                          !isResolved &&
+                          order.root_cause_code !== 'IN_TRANSIT' &&
+                          order.open_exposure_vnd !== 0
+                        const rowToneClass = needsWork
+                          ? order.open_exposure_vnd < 0
+                            ? 'bg-status-danger-bg/25 hover:bg-status-danger-bg/45'
+                            : 'bg-status-warning-bg/25 hover:bg-status-warning-bg/45'
+                          : rootTone === 'book_fix' && !isResolved
+                            ? 'bg-status-info-bg/20 hover:bg-status-info-bg/35'
+                            : 'hover:bg-surface-hover'
+                        const priorityClasses = priorityPillClasses(
+                          order.priority,
+                        )
+                        const exposureClass =
+                          order.open_exposure_vnd < 0
+                            ? 'font-bold text-status-danger-fg'
+                            : order.open_exposure_vnd > 0
+                              ? 'font-bold text-status-warning-fg'
+                              : 'font-normal text-ink-muted'
+
+                        return (
+                          <TableRow
+                            key={order.order_id}
+                            className={`cursor-pointer ${rowToneClass}`}
+                            onClick={() => openOrder(order.order_id)}
+                          >
+                            <TableCell className="px-1.5 py-2">
+                              <Button
+                                id={`order-btn-${order.order_id}`}
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                className="h-auto p-0 font-mono text-xs font-semibold underline"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openOrder(order.order_id)
+                                }}
+                              >
+                                {order.order_id}
+                              </Button>
+                            </TableCell>
+                            <TableCell className="px-1.5 py-2">
+                              <ChannelTag channelCode={order.channel_code} />
+                            </TableCell>
+                            <TableCell className="px-1.5 py-2 whitespace-nowrap text-ink-secondary tabular-nums">
+                              {formatIsoDateTimeToVn(order.order_time)}
+                            </TableCell>
+                            <TableCell className="px-1.5 py-2 text-right text-ink tabular-nums">
+                              {formatVnd(order.customer_payable_vnd)}
+                            </TableCell>
+                            <TableCell className="max-w-[14rem] px-1.5 py-2 whitespace-normal">
+                              <span
+                                title={order.root_cause_code}
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.71875rem] leading-tight font-semibold ${
+                                  rootTone === 'overpaid'
+                                    ? 'bg-status-danger-bg text-status-danger-fg'
+                                    : rootTone === 'shortage'
+                                      ? 'bg-status-warning-bg text-status-warning-fg'
+                                      : rootTone === 'in_transit' ||
+                                          rootTone === 'book_fix'
+                                        ? 'bg-status-info-bg text-status-info-fg'
+                                        : 'bg-status-success-bg/70 font-medium text-status-success-fg'
+                                }`}
+                              >
+                                {rootTone === 'overpaid' && (
+                                  <CircleAlert
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {rootTone === 'shortage' && (
+                                  <TriangleAlert
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {rootTone === 'in_transit' && (
+                                  <Clock
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {rootTone === 'book_fix' && (
+                                  <FileText
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {rootTone === 'matched' && (
+                                  <CircleCheck
+                                    className="size-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span>
+                                  {rootCauseName(order.root_cause_code, locale)}
+                                </span>
                               </span>
-                              {order.root_cause_code}
-                            </span>
-                            {order.root_cause_code === 'IN_TRANSIT' && (
-                              <div className="mt-0.5 text-xs text-muted-foreground">
-                                {c.inTransitHint}
-                              </div>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            {priorityLabel(order.priority, locale)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatVnd(order.open_exposure_vnd)}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            {c.approvalLevel(order.approval_level)}
-                          </TableCell>
-                          <TableCell>
-                            {approvalStatusLabel(order.approval_status, locale)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                              {order.root_cause_code === 'IN_TRANSIT' && (
+                                <div className="mt-0.5 text-[0.6875rem] text-ink-muted">
+                                  {c.inTransitHint}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="px-1.5 py-2">
+                              {priorityClasses ? (
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.71875rem] font-semibold whitespace-nowrap ${priorityClasses}`}
+                                >
+                                  {priorityLabel(order.priority, locale)}
+                                </span>
+                              ) : isMatched ? (
+                                <span className="text-xs text-ink-muted">
+                                  <span aria-hidden="true">—</span>
+                                  <span className="sr-only">
+                                    {c.priorityNoneSr}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-xs text-ink-muted">
+                                  {priorityLabel(order.priority, locale)}
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell
+                              className={`px-1.5 py-2 text-right whitespace-nowrap tabular-nums ${exposureClass}`}
+                            >
+                              {isMatched ? (
+                                <>
+                                  <span aria-hidden="true">—</span>
+                                  <span className="sr-only">
+                                    {c.exposureMatchedSr}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="inline-flex items-center justify-end gap-1">
+                                  {order.open_exposure_vnd < 0 && (
+                                    <>
+                                      <ArrowDownLeft
+                                        className="size-3 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="sr-only">
+                                        {c.exposureOverpaidSr}
+                                      </span>
+                                    </>
+                                  )}
+                                  {order.open_exposure_vnd > 0 && (
+                                    <>
+                                      <ArrowUpRight
+                                        className="size-3 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="sr-only">
+                                        {c.exposureShortageSr}
+                                      </span>
+                                    </>
+                                  )}
+                                  {order.open_exposure_vnd === 0 && (
+                                    <span className="sr-only">
+                                      {c.exposureBalancedSr}
+                                    </span>
+                                  )}
+                                  <span>{formatVnd(order.open_exposure_vnd)}</span>
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="px-1.5 py-2 whitespace-nowrap text-ink-secondary">
+                              {c.approvalLevel(order.approval_level)}
+                            </TableCell>
+                            <TableCell className="px-1.5 py-2 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.71875rem] whitespace-nowrap ${approvalStatusPillClasses(order.approval_status)}`}
+                              >
+                                {approvalStatusLabel(
+                                  order.approval_status,
+                                  locale,
+                                )}
+                              </span>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
                     </TableBody>
                   </Table>
                 )}

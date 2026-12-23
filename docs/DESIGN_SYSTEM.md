@@ -102,7 +102,7 @@ Layer 3: Component Tokens   (.dosana-sidebar, .dosana-shell, .dosana-card, <Stat
 
 ## 4. Bố cục, Khoảng cách & Bo góc
 
-- Cỡ chữ gốc của app sau đăng nhập là 112.5% từ 1280px và 125% từ 1440px; kích thước mới viết bằng rem, không ghi cứng px.
+- Cỡ chữ gốc của app sau đăng nhập là 110% từ 1280px; kích thước mới viết bằng rem, không ghi cứng px.
 - **Khung ứng dụng (App Shell):**
   - Container tràn hết bề ngang, không giới hạn tối đa, padding ngoài `p-2.5`, khoảng cách sidebar–panel `gap-2.5`.
   - **Left Sidebar (`.dosana-sidebar`):** rộng cố định `lg:w-[188px]`, bo góc `rounded-[20px]`, gradient xanh ngọc dọc, trên mobile/tablet tự chuyển thành thanh cuộn ngang.

@@ -59,13 +59,23 @@ export function createDefaultAppServices(
     notifySessionExpired,
   )
 
+  const revenueRepository =
+    overrides.revenueRepository ??
+    new HttpRevenueRepository(undefined, sessionAwareFetch, tokenProvider)
+  // Any write (approval, manual close, consent) makes cached orders and totals stale.
+  const writeAwareFetch: typeof fetch = async (input, init) => {
+    try {
+      return await sessionAwareFetch(input, init)
+    } finally {
+      if (init?.method && init.method !== 'GET') revenueRepository.clearCache?.()
+    }
+  }
+
   return {
-    revenueRepository:
-      overrides.revenueRepository ??
-      new HttpRevenueRepository(undefined, sessionAwareFetch, tokenProvider),
+    revenueRepository,
     opsRepository:
       overrides.opsRepository ??
-      new HttpOpsRepository(undefined, sessionAwareFetch, tokenProvider),
+      new HttpOpsRepository(undefined, writeAwareFetch, tokenProvider),
     aiAdvisor:
       overrides.aiAdvisor ??
       new HttpAiAdvisorService(
@@ -89,7 +99,7 @@ export function createDefaultAppServices(
       overrides.consentWriter ??
       new HttpConsentWriter(
         undefined,
-        sessionAwareFetch,
+        writeAwareFetch,
         tokenProvider,
         consentStorage,
       ),

@@ -253,6 +253,7 @@ function App() {
   }, [activeNav, activeOrderId, selectedId])
 
   const clearExpiredSession = () => {
+    revenueRepo.clearCache?.()
     clearLocalAudits()
     sessionStorage.writeSession(null)
     setSession(null)
@@ -489,6 +490,7 @@ function App() {
   }, [bellOpen])
 
   const handleAuthenticated = (nextSession: AuthSession) => {
+    revenueRepo.clearCache?.()
     clearLocalAudits()
     sessionStorage.writeSession(nextSession)
     if (
@@ -926,10 +928,10 @@ function App() {
           </div>
 
           {/* Persistent Header Row */}
-          <header className="relative z-40 mb-3.5 flex shrink-0 flex-wrap items-start justify-between gap-3 print:hidden">
-            <div className="min-w-0">
+          <header className="relative z-40 mb-3.5 flex shrink-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 print:hidden">
+            <div className="min-w-0 basis-full min-[90rem]:flex-1 min-[90rem]:basis-[14rem]">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[1.375rem] leading-tight font-bold tracking-tight text-ink sm:text-[1.5rem]">
+                <h1 className="min-w-0 break-words text-[1.375rem] leading-tight font-bold tracking-tight text-ink sm:text-[1.5rem]">
                   {selectedMerchant
                     ? t(locale, 'shell.greetingMerchant', {
                         name: selectedMerchant.trade_name,
@@ -938,7 +940,7 @@ function App() {
                 </h1>
                 <Badge
                   variant="outline"
-                  className="border-surface-border bg-status-success-bg text-[0.6875rem] font-semibold text-status-success-fg"
+                  className="shrink-0 border-surface-border bg-status-success-bg text-[0.6875rem] font-semibold text-status-success-fg"
                 >
                   {t(locale, roleBadgeKey(session))}
                 </Badge>
@@ -955,7 +957,11 @@ function App() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+              className={`flex max-w-full flex-wrap items-center gap-1.5 min-[90rem]:shrink-0 ${
+                assistantOpen ? '' : 'min-[90rem]:flex-nowrap'
+              }`}
+            >
               {/* Dynamic Data Cut-off Label */}
               <span className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-ink-subtle tabular-nums">
                 <Calendar
@@ -973,7 +979,7 @@ function App() {
               <div
                 role="group"
                 aria-label="Language"
-                className="inline-flex h-8 items-center rounded-full border border-surface-border bg-card p-0.5 shadow-xs"
+                className="inline-flex h-8 shrink-0 items-center rounded-full border border-surface-border bg-card p-0.5 shadow-xs"
               >
                 <Languages
                   className="mx-1.5 size-3.5 text-ink-muted"
@@ -1001,7 +1007,7 @@ function App() {
                 type="button"
                 onClick={handleReplayTour}
                 aria-label={t(locale, 'shell.replayTourAria')}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[0.75rem] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[0.75rem] font-medium whitespace-nowrap text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 <Compass className="size-3.5 text-brand" aria-hidden="true" />
                 <span>{t(locale, 'shell.replayTour')}</span>
@@ -1013,7 +1019,7 @@ function App() {
                 onClick={handleSignOut}
                 aria-label={t(locale, 'shell.signOut')}
                 title={t(locale, 'shell.signOut')}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[0.75rem] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[0.75rem] font-medium whitespace-nowrap text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 <LogOut className="size-3.5 text-ink-muted" aria-hidden="true" />
                 <span>{t(locale, 'shell.signOut')}</span>
@@ -1204,6 +1210,7 @@ function App() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
+                      revenueRepo.clearCache?.()
                       setLoading(true)
                       setError(null)
                       setRetryCount((n) => n + 1)
@@ -1248,43 +1255,49 @@ function App() {
                   </Alert>
                 )}
                 {effectiveNav === 'overview' && !isRm && (
-                  <Overview
-                    key={selectedMerchant.merchant_id}
-                    merchant={selectedMerchant}
-                    locale={locale}
-                    asOfDate={asOfDate}
-                    onAsOfDateChange={setAsOfDate}
-                    onNavigate={handleNavigate}
-                    onOpenOrder={handleOpenOrder}
-                  />
+                  <div className="dosana-tab-enter">
+                    <Overview
+                      key={selectedMerchant.merchant_id}
+                      merchant={selectedMerchant}
+                      locale={locale}
+                      asOfDate={asOfDate}
+                      onAsOfDateChange={setAsOfDate}
+                      onNavigate={handleNavigate}
+                      onOpenOrder={handleOpenOrder}
+                    />
+                  </div>
                 )}
                 {effectiveNav === 'orders' && !isRm && (
-                  <Orders
-                    key={selectedMerchant.merchant_id}
-                    merchant={selectedMerchant}
-                    actorRole={actorRole}
-                    actorDisplayName={session.display_name}
-                    locale={locale}
-                    orderOpenRequest={orderOpenRequest}
-                    orderFilterRequest={orderFilterRequest}
-                    navResetNonce={navResetNonce}
-                    onSelectedOrderChange={setActiveOrderId}
-                    onClearOrderFilterRequest={() => setOrderFilterRequest(null)}
-                    onOpenConsent={() => handleNavigate('documents')}
-                  />
+                  <div className="dosana-tab-enter">
+                    <Orders
+                      key={selectedMerchant.merchant_id}
+                      merchant={selectedMerchant}
+                      actorRole={actorRole}
+                      actorDisplayName={session.display_name}
+                      locale={locale}
+                      orderOpenRequest={orderOpenRequest}
+                      orderFilterRequest={orderFilterRequest}
+                      navResetNonce={navResetNonce}
+                      onSelectedOrderChange={setActiveOrderId}
+                      onClearOrderFilterRequest={() => setOrderFilterRequest(null)}
+                      onOpenConsent={() => handleNavigate('documents')}
+                    />
+                  </div>
                 )}
                 {effectiveNav === 'cashflow' && (
-                  <CashflowHealth
-                    key={selectedMerchant.merchant_id}
-                    merchant={selectedMerchant}
-                    actorRole={actorRole}
-                    asOfDate={asOfDate}
-                    locale={locale}
-                    onOpenConsent={() => handleNavigate('documents')}
-                  />
+                  <div className="dosana-tab-enter">
+                    <CashflowHealth
+                      key={selectedMerchant.merchant_id}
+                      merchant={selectedMerchant}
+                      actorRole={actorRole}
+                      asOfDate={asOfDate}
+                      locale={locale}
+                      onOpenConsent={() => handleNavigate('documents')}
+                    />
+                  </div>
                 )}
                 {effectiveNav === 'reports' && (
-                  <div className="space-y-4">
+                  <div className="dosana-tab-enter space-y-4">
                     <PeriodReport
                       key={`${selectedMerchant.merchant_id}-report`}
                       merchant={selectedMerchant}
@@ -1303,45 +1316,55 @@ function App() {
                   </div>
                 )}
                 {effectiveNav === 'tasks' && !isRm && (
-                  <Home
-                    key={`${selectedMerchant.merchant_id}-${navResetNonce}`}
-                    merchant={selectedMerchant}
-                    actorRole={actorRole}
-                    actorDisplayName={session.display_name}
-                    locale={locale}
-                    onOpenConsent={() => handleNavigate('documents')}
-                  />
+                  <div className="dosana-tab-enter">
+                    <Home
+                      key={`${selectedMerchant.merchant_id}-${navResetNonce}`}
+                      merchant={selectedMerchant}
+                      actorRole={actorRole}
+                      actorDisplayName={session.display_name}
+                      locale={locale}
+                      onOpenConsent={() => handleNavigate('documents')}
+                    />
+                  </div>
                 )}
                 {effectiveNav === 'documents' && (
-                  <AuditConsent
-                    key={selectedMerchant.merchant_id}
-                    merchant={selectedMerchant}
-                    locale={locale}
-                    actorRole={actorRole}
-                    representativeName={session.display_name}
-                    onConsentChanged={() => setConsentVersion((v) => v + 1)}
-                  />
+                  <div className="dosana-tab-enter">
+                    <AuditConsent
+                      key={selectedMerchant.merchant_id}
+                      merchant={selectedMerchant}
+                      locale={locale}
+                      actorRole={actorRole}
+                      representativeName={session.display_name}
+                      onConsentChanged={() => {
+                        setConsentVersion((v) => v + 1)
+                      }}
+                    />
+                  </div>
                 )}
                 {effectiveNav === 'channels' && !isRm && (
-                  <ImportData
-                    key={selectedMerchant.merchant_id}
-                    merchant={selectedMerchant}
-                    locale={locale}
-                    asOfDate={asOfDate}
-                    consentVersion={consentVersion}
-                    onAsOfDateChange={setAsOfDate}
-                    onRequestDataConsent={(onUnlocked) =>
-                      openConsentGate('data_processing', onUnlocked)
-                    }
-                  />
+                  <div className="dosana-tab-enter">
+                    <ImportData
+                      key={selectedMerchant.merchant_id}
+                      merchant={selectedMerchant}
+                      locale={locale}
+                      asOfDate={asOfDate}
+                      consentVersion={consentVersion}
+                      onAsOfDateChange={setAsOfDate}
+                      onRequestDataConsent={(onUnlocked) =>
+                        openConsentGate('data_processing', onUnlocked)
+                      }
+                    />
+                  </div>
                 )}
                 {effectiveNav === 'audit' && !isRm && (
-                  <AuditLogs
-                    key={`${selectedMerchant.merchant_id}-${actorRole}`}
-                    merchant={selectedMerchant}
-                    locale={locale}
-                    actorRole={actorRole}
-                  />
+                  <div className="dosana-tab-enter">
+                    <AuditLogs
+                      key={`${selectedMerchant.merchant_id}-${actorRole}`}
+                      merchant={selectedMerchant}
+                      locale={locale}
+                      actorRole={actorRole}
+                    />
+                  </div>
                 )}
               </>
             )}

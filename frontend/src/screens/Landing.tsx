@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  ArrowDown,
   ArrowRight,
   Building2,
   Calculator,
   ChevronDown,
   CircleAlert,
   Clock,
+  EyeOff,
   Landmark,
   Languages,
+  Lock,
   Menu,
   ShieldCheck,
   Store,
   TriangleAlert,
+  UserCheck,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -21,7 +25,10 @@ import { Button } from '@/components/ui/button'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import {
   getLandingCopy,
+  WORKED_EXAMPLE_NUMBERS,
+  type LandingFeatureTone,
   type LandingRoleIcon,
+  type LandingSafetyIcon,
   type LandingStatusKind,
 } from '@/domain/landingCopy'
 import { formatVnd } from '@/domain/rootCauses'
@@ -39,6 +46,13 @@ const ROLE_ICONS: Record<LandingRoleIcon, LucideIcon> = {
   building: Building2,
   calculator: Calculator,
   landmark: Landmark,
+}
+
+const SAFETY_ICONS: Record<LandingSafetyIcon, LucideIcon> = {
+  advisory: ShieldCheck,
+  approval: UserCheck,
+  privacy: EyeOff,
+  consent: Lock,
 }
 
 function StatusTag({
@@ -82,6 +96,28 @@ function StatusTag({
           {label}
         </span>
       )
+  }
+}
+
+function statusCardBorderClass(kind: LandingStatusKind): string {
+  switch (kind) {
+    case 'overpaid':
+      return 'border-status-danger-fg/20 bg-status-danger-bg/40'
+    case 'underpaid':
+      return 'border-status-warning-fg/20 bg-status-warning-bg/50'
+    case 'in_transit':
+      return 'border-status-info-fg/20 bg-status-info-bg/50'
+  }
+}
+
+function featureTileBackdropClass(tone: LandingFeatureTone): string {
+  switch (tone) {
+    case 'mint':
+      return 'border-surface-border bg-surface-mint'
+    case 'danger':
+      return 'border-status-danger-fg/15 bg-status-danger-bg'
+    case 'warning':
+      return 'border-status-warning-fg/15 bg-status-warning-bg'
   }
 }
 
@@ -182,6 +218,63 @@ export function Landing({
   const activeSample =
     copy.assistant.samples.find((s) => s.id === selectedSampleId) ??
     copy.assistant.samples[0]
+
+  const grossBase = WORKED_EXAMPLE_NUMBERS.grossVnd
+  const pctOfGross = (amount: number): string =>
+    `${(amount / grossBase) * 100}%`
+
+  const moneyFlowSteps = [
+    {
+      key: 'gross',
+      label: worked.grossLabel,
+      amountText: formatVnd(WORKED_EXAMPLE_NUMBERS.grossVnd),
+      offsetPct: '0%',
+      barPct: pctOfGross(WORKED_EXAMPLE_NUMBERS.grossVnd),
+      barClass: 'bg-brand-deep',
+      amountClass: 'text-ink',
+      rowClass: 'bg-card',
+    },
+    {
+      key: 'fees',
+      label: worked.totalDeductionsLabel,
+      amountText: formatVnd(-WORKED_EXAMPLE_NUMBERS.totalDeductionsVnd),
+      offsetPct: pctOfGross(WORKED_EXAMPLE_NUMBERS.expectedNetVnd),
+      barPct: pctOfGross(WORKED_EXAMPLE_NUMBERS.totalDeductionsVnd),
+      barClass: 'bg-ink-muted/45',
+      amountClass: 'text-ink-secondary',
+      rowClass: 'bg-card',
+    },
+    {
+      key: 'expected',
+      label: worked.expectedNetLabel,
+      amountText: formatVnd(WORKED_EXAMPLE_NUMBERS.expectedNetVnd),
+      offsetPct: '0%',
+      barPct: pctOfGross(WORKED_EXAMPLE_NUMBERS.expectedNetVnd),
+      barClass: 'bg-brand',
+      amountClass: 'text-brand-dark',
+      rowClass: 'bg-card',
+    },
+    {
+      key: 'actual',
+      label: worked.actualReceivedLabel,
+      amountText: formatVnd(WORKED_EXAMPLE_NUMBERS.actualReceivedVnd),
+      offsetPct: '0%',
+      barPct: pctOfGross(WORKED_EXAMPLE_NUMBERS.actualReceivedVnd),
+      barClass: 'bg-chart-3',
+      amountClass: 'text-ink',
+      rowClass: 'bg-card',
+    },
+    {
+      key: 'gap',
+      label: worked.discrepancyLabel,
+      amountText: formatVnd(WORKED_EXAMPLE_NUMBERS.discrepancyVnd),
+      offsetPct: pctOfGross(WORKED_EXAMPLE_NUMBERS.actualReceivedVnd),
+      barPct: pctOfGross(WORKED_EXAMPLE_NUMBERS.discrepancyVnd),
+      barClass: 'min-w-3 bg-status-warning-fg',
+      amountClass: 'text-status-warning-fg',
+      rowClass: 'bg-status-warning-bg/75',
+    },
+  ] as const
 
   return (
     <div className="min-h-screen overflow-x-clip bg-background text-ink">
@@ -452,7 +545,7 @@ export function Landing({
                     />
                     <span>
                       {copy.hero.sampleCardGapPrefix}{' '}
-                      {formatVnd(worked.discrepancyVnd)}
+                      {formatVnd(WORKED_EXAMPLE_NUMBERS.discrepancyVnd)}
                     </span>
                   </div>
                 </a>
@@ -461,74 +554,158 @@ export function Landing({
           </div>
         </section>
 
-        {/* Section 2: The Problem (Multi-Channel Settlement Ledger) */}
+        {/* Section 2: Product Feature Showcase */}
+        <section
+          id="tinh-nang"
+          aria-labelledby="features-heading"
+          className="scroll-mt-20 border-b border-surface-border-subtle bg-card py-14 sm:py-20"
+        >
+          <div className="mx-auto max-w-6xl space-y-8 px-4 sm:px-6 lg:px-8">
+            <h2
+              id="features-heading"
+              className="max-w-2xl text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
+            >
+              {copy.features.title}
+            </h2>
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              {copy.features.tiles.map((tile) => (
+                <article
+                  key={tile.id}
+                  className={`flex flex-col justify-between gap-5 rounded-[24px] border p-5 sm:p-7 ${featureTileBackdropClass(tile.tone)} ${
+                    tile.span === 'full' ? 'md:col-span-2' : ''
+                  }`}
+                >
+                  <div className="max-w-xl space-y-1.5">
+                    <h3 className="text-lg leading-snug font-bold text-ink sm:text-[20px]">
+                      {tile.title}
+                    </h3>
+                    <p className="text-[14.5px] leading-relaxed text-ink-secondary sm:text-[15px]">
+                      {tile.body}
+                    </p>
+                  </div>
+
+                  <div className="dosana-card mt-auto overflow-hidden border border-ink/10 bg-card">
+                    <img
+                      src={tile.imageSrc}
+                      alt={tile.imageAlt}
+                      width={tile.width}
+                      height={tile.height}
+                      loading="lazy"
+                      decoding="async"
+                      className="block h-auto w-full"
+                    />
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <p className="text-[13px] text-ink-muted">
+              {copy.features.sampleNote}
+            </p>
+          </div>
+        </section>
+
+        {/* Section 3: Multi-Channel Visual Flow -> DOSANA Hub -> 3 Status Chips */}
         <section
           id="van-de"
           aria-labelledby="problem-heading"
           className="scroll-mt-20 py-14 sm:py-20"
         >
           <div className="mx-auto max-w-6xl space-y-8 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl space-y-3">
-              <h2
-                id="problem-heading"
-                className="text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
-              >
-                {copy.problem.title}
-              </h2>
-              <p className="text-[15.5px] leading-relaxed text-ink-secondary">
-                {copy.problem.lead}
-              </p>
-            </div>
+            <h2
+              id="problem-heading"
+              className="max-w-2xl text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
+            >
+              {copy.problem.title}
+            </h2>
 
-            <div className="overflow-hidden rounded-[22px] border border-surface-border bg-card">
-              <div className="hidden grid-cols-12 gap-4 border-b border-surface-border-subtle bg-surface-tint px-6 py-3.5 text-xs font-semibold text-ink-muted md:grid">
-                <div className="col-span-3">{copy.problem.channelColHeading}</div>
-                <div className="col-span-4">{copy.problem.cadenceColHeading}</div>
-                <div className="col-span-5">{copy.problem.gapColHeading}</div>
-              </div>
-
-              <ul className="divide-y divide-surface-border-subtle">
-                {copy.problem.channels.map((ch) => (
+            <div className="rounded-[24px] border border-surface-border bg-card p-4 sm:p-7">
+              {/* Stage 1: 7 Channel Tiles (2-col grid on mobile, centered 4+3 funnel on desktop) */}
+              <ul className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:justify-center sm:gap-3">
+                {copy.problem.channels.map((ch, idx) => (
                   <li
                     key={ch.code}
-                    className="grid grid-cols-1 gap-2 px-5 py-4 transition-colors hover:bg-surface-hover/60 sm:px-6 md:grid-cols-12 md:items-start md:gap-4"
+                    className={`flex flex-col gap-2 rounded-2xl border border-surface-border-subtle bg-surface-tint p-3.5 transition-colors hover:border-surface-border-hover hover:bg-surface-hover/70 sm:w-[calc(33.333%-0.5rem)] sm:p-4 lg:w-[calc(25%-0.6rem)] ${
+                      idx === copy.problem.channels.length - 1
+                        ? 'col-span-2 sm:col-span-1'
+                        : ''
+                    }`}
                   >
-                    <div className="flex items-center gap-2.5 md:col-span-3">
-                      <ChannelBadge channelCode={ch.code} />
-                      <span className="text-[14.5px] font-semibold text-ink">
-                        {ch.name}
+                    <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-2.5">
+                      <span className="inline-flex shrink-0 [&>span]:size-9 [&>span]:rounded-xl [&>span>svg]:size-5">
+                        <ChannelBadge channelCode={ch.code} />
                       </span>
+                      <h3 className="min-w-0 text-[13.5px] leading-tight font-bold text-ink sm:text-[14px]">
+                        {ch.name}
+                      </h3>
                     </div>
-                    <p className="text-[14px] leading-relaxed text-ink-secondary md:col-span-4">
-                      {ch.settlementPattern}
-                    </p>
-                    <p className="text-[14px] leading-relaxed text-ink-muted md:col-span-5">
-                      {ch.commonGap}
+                    <p className="text-[12.5px] leading-snug text-ink-secondary sm:text-[13px]">
+                      {ch.painPoint}
                     </p>
                   </li>
                 ))}
               </ul>
 
-              <div className="border-t border-surface-border bg-surface-tint px-5 py-5 sm:px-6">
-                <h3 className="text-[14px] font-semibold text-ink">
-                  {copy.problem.statusesHeading}
-                </h3>
-                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-                  {copy.problem.statuses.map((st) => (
-                    <div key={st.kind} className="space-y-1.5">
-                      <StatusTag kind={st.kind} label={st.label} />
-                      <p className="text-[13.5px] leading-relaxed text-ink-secondary">
-                        {st.detail}
-                      </p>
-                    </div>
-                  ))}
-                </div>
+              {/* Flow Connector into DOSANA Hub */}
+              <div
+                aria-hidden="true"
+                className="flex flex-col items-center py-2.5"
+              >
+                <div className="h-5 w-px bg-brand/35" />
+                <ArrowDown
+                  className="size-4 text-brand"
+                  strokeWidth={2.2}
+                />
               </div>
+
+              {/* Stage 2: One Central DOSANA Hub Block */}
+              <div className="mx-auto flex max-w-md flex-col items-center justify-center gap-2 rounded-2xl bg-brand-deep px-6 py-4 text-center text-white shadow-sm sm:flex-row sm:gap-4 sm:py-3.5">
+                <BrandLogo
+                  variant="dark"
+                  decorative
+                  className="h-6 sm:h-6"
+                />
+                <span
+                  aria-hidden="true"
+                  className="hidden h-5 w-px bg-white/25 sm:block"
+                />
+                <p className="text-[13.5px] font-medium text-white/90">
+                  {copy.problem.hubSubtitle}
+                </p>
+              </div>
+
+              {/* Flow Connector out to Three Statuses */}
+              <div
+                aria-hidden="true"
+                className="flex flex-col items-center py-2.5"
+              >
+                <div className="h-5 w-px bg-brand/35" />
+                <ArrowDown
+                  className="size-4 text-brand"
+                  strokeWidth={2.2}
+                />
+              </div>
+
+              {/* Stage 3: Three Coloured Status Chips */}
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {copy.problem.statuses.map((st) => (
+                  <li
+                    key={st.kind}
+                    className={`flex flex-col items-start gap-2 rounded-2xl border p-4 ${statusCardBorderClass(st.kind)}`}
+                  >
+                    <StatusTag kind={st.kind} label={st.label} />
+                    <p className="text-[13.5px] leading-snug text-ink">
+                      {st.detail}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </section>
 
-        {/* Section 3: Worked Example in Integer VND */}
+        {/* Section 3: Worked Example Money Flow Picture */}
         <section
           id="vi-du"
           aria-labelledby="worked-example-heading"
@@ -537,165 +714,135 @@ export function Landing({
           <div
             ref={workedReveal.ref}
             data-visible={workedReveal.visible}
-            className="landing-reveal mx-auto max-w-6xl space-y-8 px-4 sm:px-6 lg:px-8"
+            className="landing-reveal mx-auto max-w-5xl space-y-8 px-4 sm:px-6 lg:px-8"
           >
-            <div className="max-w-2xl space-y-3">
-              <h2
-                id="worked-example-heading"
-                className="text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
-              >
-                {worked.sectionTitle}
-              </h2>
-              <p className="text-[15.5px] leading-relaxed text-ink-secondary">
-                {worked.sectionLead}
-              </p>
-            </div>
+            <h2
+              id="worked-example-heading"
+              className="max-w-2xl text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
+            >
+              {worked.sectionTitle}
+            </h2>
 
-            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-              {/* Left: Exact Integer-VND Reconciliation Sheet */}
-              <div className="overflow-hidden rounded-[22px] border border-surface-border bg-card lg:col-span-7">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border-subtle bg-surface-subtle px-5 py-4 sm:px-6">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="rounded-md bg-status-success-bg px-2.5 py-1 text-xs font-semibold text-status-success-fg">
-                      {worked.sampleLabel}
-                    </span>
-                    <span className="font-mono text-sm font-semibold text-ink tabular-nums">
-                      {worked.orderCode}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
-                      <ChannelBadge channelCode={worked.channelCode} />
-                      {worked.channelName}
-                    </span>
-                    <span className="text-xs text-ink-muted tabular-nums">
-                      {worked.orderDate}
-                    </span>
-                  </div>
-                  <StatusTag kind="underpaid" label={worked.statusLabel} />
+            <div className="overflow-hidden rounded-[24px] border border-surface-border bg-card">
+              {/* Order Header Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border-subtle bg-surface-subtle px-5 py-4 sm:px-6">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="rounded-md bg-status-success-bg px-2.5 py-1 text-xs font-semibold text-status-success-fg">
+                    {worked.sampleLabel}
+                  </span>
+                  <span className="font-mono text-sm font-semibold text-ink tabular-nums">
+                    {worked.orderCode}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+                    <ChannelBadge channelCode={worked.channelCode} />
+                    {worked.channelName}
+                  </span>
+                  <span className="text-xs text-ink-muted tabular-nums">
+                    {worked.orderDate}
+                  </span>
                 </div>
+                <StatusTag kind="underpaid" label={worked.statusLabel} />
+              </div>
 
-                <div className="divide-y divide-surface-border-subtle px-5 sm:px-6">
-                  {/* Gross Customer Paid */}
-                  <div className="flex items-baseline justify-between gap-4 py-4">
-                    <span className="text-[15px] font-semibold text-ink">
-                      {worked.grossLabel}
-                    </span>
-                    <span className="shrink-0 text-[16px] font-bold whitespace-nowrap text-ink tabular-nums">
-                      {formatVnd(worked.grossVnd)}
-                    </span>
-                  </div>
-
-                  {/* Contractual Deductions */}
-                  <div className="space-y-2.5 py-4">
-                    <p className="text-xs font-semibold text-ink-muted">
-                      {worked.deductionsHeading}
-                    </p>
-                    <dl className="space-y-2">
-                      {worked.deductions.map((item) => (
-                        <div
-                          key={item.label}
-                          className="flex items-baseline justify-between gap-4 text-[14px]"
+              {/* Proportional Waterfall Bars */}
+              <div className="divide-y divide-surface-border-subtle">
+                {moneyFlowSteps.map((step, index) => (
+                  <div
+                    key={step.key}
+                    className={`grid grid-cols-1 gap-2 px-5 py-3.5 sm:grid-cols-12 sm:items-center sm:gap-4 sm:px-6 ${step.rowClass}`}
+                  >
+                    <div className="flex items-center justify-between gap-3 sm:col-span-5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+                            step.key === 'gap'
+                              ? 'bg-status-warning-fg text-white'
+                              : 'bg-surface-mint text-brand-dark'
+                          }`}
                         >
-                          <dt className="text-ink-secondary">{item.label}</dt>
-                          <dd className="shrink-0 font-medium whitespace-nowrap text-ink tabular-nums">
-                            {formatVnd(-item.amountVnd)}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                    <div className="flex items-baseline justify-between gap-4 border-t border-surface-border-subtle pt-2.5 text-[14px]">
-                      <span className="font-medium text-ink-secondary">
-                        {worked.totalDeductionsLabel}
-                      </span>
-                      <span className="shrink-0 font-semibold whitespace-nowrap text-ink tabular-nums">
-                        {formatVnd(-worked.totalDeductionsVnd)}
+                          {index + 1}
+                        </span>
+                        <span
+                          className={`text-[14.5px] ${
+                            step.key === 'gap' || step.key === 'expected'
+                              ? 'font-bold text-ink'
+                              : 'font-medium text-ink'
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                      </div>
+                      <span
+                        className={`shrink-0 text-[15px] font-bold whitespace-nowrap tabular-nums ${step.amountClass}`}
+                      >
+                        {step.amountText}
                       </span>
                     </div>
-                  </div>
 
-                  {/* Expected vs Actual */}
-                  <div className="space-y-2.5 py-4">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <span className="text-[15px] font-semibold text-ink">
-                        {worked.expectedNetLabel}
-                      </span>
-                      <span className="shrink-0 text-[16px] font-bold whitespace-nowrap text-brand-dark tabular-nums">
-                        {formatVnd(worked.expectedNetVnd)}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-4">
-                      <span className="text-[14.5px] text-ink-secondary">
-                        {worked.actualReceivedLabel}
-                      </span>
-                      <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-ink tabular-nums">
-                        {formatVnd(worked.actualReceivedVnd)}
-                      </span>
+                    <div
+                      aria-hidden="true"
+                      className="flex h-3.5 w-full overflow-hidden rounded-full bg-surface-subtle sm:col-span-7"
+                    >
+                      <div style={{ width: step.offsetPct }} />
+                      <div
+                        className={`h-full rounded-full ${step.barClass}`}
+                        style={{ width: step.barPct }}
+                      />
                     </div>
                   </div>
-                </div>
+                ))}
+              </div>
 
-                {/* Open Discrepancy Footer */}
-                <div className="border-t border-surface-border bg-status-warning-bg px-5 py-4 sm:px-6">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <span className="text-[15px] font-bold text-status-warning-fg">
-                      {worked.discrepancyLabel}
+              {/* One-Sentence Cause Highlight */}
+              <div className="flex flex-col items-start gap-3 border-t border-surface-border bg-surface-tint px-5 py-4 sm:flex-row sm:items-center sm:gap-4 sm:px-6">
+                <DosaMascot mood="analyze" className="w-14 shrink-0" />
+                <p className="text-[14.5px] leading-relaxed font-medium text-ink tabular-nums">
+                  {worked.causeSentence}
+                </p>
+              </div>
+
+              {/* Closed <details>: Full Contractual Fee Breakdown */}
+              <details className="landing-faq-item border-t border-surface-border">
+                <summary className="flex min-h-[52px] cursor-pointer items-center justify-between gap-4 px-5 py-3.5 text-left text-[14px] font-semibold text-brand-dark transition-colors hover:bg-surface-hover/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:px-6">
+                  <span>{worked.breakdownSummaryLabel}</span>
+                  <ChevronDown
+                    className="landing-faq-chevron size-4 shrink-0 text-brand-dark"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="space-y-3 border-t border-surface-border-subtle bg-surface-subtle/60 px-5 py-4 sm:px-6">
+                  <dl className="space-y-2">
+                    {worked.deductions.map((item) => (
+                      <div
+                        key={item.label}
+                        className="flex items-baseline justify-between gap-4 text-[14px]"
+                      >
+                        <dt className="text-ink-secondary">{item.label}</dt>
+                        <dd className="shrink-0 font-medium whitespace-nowrap text-ink tabular-nums">
+                          {formatVnd(-item.amountVnd)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="flex items-baseline justify-between gap-4 border-t border-surface-border-subtle pt-2.5 text-[14px]">
+                    <span className="font-semibold text-ink">
+                      {worked.totalDeductionsLabel}
                     </span>
-                    <span className="shrink-0 text-lg font-bold whitespace-nowrap text-status-warning-fg tabular-nums">
-                      +{formatVnd(worked.discrepancyVnd)}
+                    <span className="shrink-0 font-bold whitespace-nowrap text-ink tabular-nums">
+                      {formatVnd(-WORKED_EXAMPLE_NUMBERS.totalDeductionsVnd)}
                     </span>
                   </div>
-                  <p className="mt-1.5 font-mono text-xs text-status-warning-fg/90 tabular-nums">
+                  <p className="font-mono text-xs text-ink-muted tabular-nums">
                     {worked.formulaNote}
                   </p>
                 </div>
-              </div>
-
-              {/* Right: Finding & Decision Summary */}
-              <div className="space-y-5 rounded-[22px] border border-surface-border bg-card p-5 sm:p-6 lg:col-span-5">
-                <div className="flex items-center gap-3.5">
-                  <DosaMascot mood="analyze" className="w-16" />
-                  <h3 className="text-[17px] font-bold text-ink">
-                    {worked.findingHeading}
-                  </h3>
-                </div>
-
-                <dl className="space-y-4">
-                  <div className="space-y-1">
-                    <dt className="text-xs font-semibold text-ink-muted">
-                      {worked.causeLabel}
-                    </dt>
-                    <dd className="text-[14px] leading-relaxed text-ink">
-                      {worked.causeDetail}
-                    </dd>
-                  </div>
-
-                  <div className="space-y-1 border-t border-surface-border-subtle pt-3.5">
-                    <dt className="text-xs font-semibold text-ink-muted">
-                      {worked.approvalLabel}
-                    </dt>
-                    <dd className="text-[14px] leading-relaxed text-ink">
-                      {worked.approvalDetail}
-                    </dd>
-                  </div>
-
-                  <div className="space-y-1 border-t border-surface-border-subtle pt-3.5">
-                    <dt className="text-xs font-semibold text-ink-muted">
-                      {worked.actionLabel}
-                    </dt>
-                    <dd className="text-[14px] leading-relaxed text-ink">
-                      {worked.actionDetail}
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="rounded-xl border border-surface-border-subtle bg-status-info-bg px-4 py-3 text-[13px] leading-relaxed text-status-info-fg">
-                  {worked.inTransitNote}
-                </div>
-              </div>
+              </details>
             </div>
           </div>
         </section>
 
-        {/* Section 4: How It Works (4 Connected Steps — No 01/02 Numbering, No Card Trio) */}
+        {/* Section 4: How It Works (4 Cards in a Row, 2x2 Tablet, 1 Col Phone) */}
         <section
           id="cach-hoat-dong"
           aria-labelledby="how-heading"
@@ -704,37 +851,33 @@ export function Landing({
           <div
             ref={stepsReveal.ref}
             data-visible={stepsReveal.visible}
-            className="landing-reveal mx-auto max-w-5xl space-y-10 px-4 sm:px-6 lg:px-8"
+            className="landing-reveal mx-auto max-w-6xl space-y-8 px-4 sm:px-6 lg:px-8"
           >
-            <div className="max-w-2xl space-y-3">
-              <h2
-                id="how-heading"
-                className="text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
-              >
-                {copy.howItWorks.title}
-              </h2>
-              <p className="text-[15.5px] leading-relaxed text-ink-secondary">
-                {copy.howItWorks.lead}
-              </p>
-            </div>
+            <h2
+              id="how-heading"
+              className="max-w-2xl text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
+            >
+              {copy.howItWorks.title}
+            </h2>
 
-            <ol className="divide-y divide-surface-border rounded-[22px] border border-surface-border bg-card">
-              {copy.howItWorks.steps.map((step) => (
+            <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {copy.howItWorks.steps.map((step, index) => (
                 <li
                   key={step.title}
-                  className="flex flex-col gap-4 px-5 py-6 sm:flex-row sm:items-center sm:gap-6 sm:px-7"
+                  className="flex flex-col rounded-[22px] border border-surface-border bg-card p-5"
                 >
-                  <div className="flex shrink-0 items-center justify-center rounded-2xl bg-surface-tint p-2.5 sm:w-28">
-                    <DosaMascot mood={step.mood} className="w-20" />
+                  <div className="relative flex items-center justify-center rounded-2xl bg-surface-tint px-4 py-5">
+                    <span className="absolute top-2.5 left-2.5 inline-flex size-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-white tabular-nums">
+                      {index + 1}
+                    </span>
+                    <DosaMascot mood={step.mood} className="w-32" />
                   </div>
-                  <div className="space-y-1.5">
-                    <h3 className="text-[17px] font-bold text-ink">
-                      {step.title}
-                    </h3>
-                    <p className="max-w-2xl text-[14.5px] leading-relaxed text-ink-secondary">
-                      {step.body}
-                    </p>
-                  </div>
+                  <h3 className="mt-4 text-[16px] font-bold text-ink">
+                    {step.title}
+                  </h3>
+                  <p className="mt-1.5 text-[14px] leading-relaxed text-ink-secondary">
+                    {step.body}
+                  </p>
                 </li>
               ))}
             </ol>
@@ -820,7 +963,7 @@ export function Landing({
 
                 {/* Sample Assistant Reply */}
                 <div className="space-y-3 rounded-2xl border border-surface-border-subtle bg-surface-subtle p-4 sm:p-5">
-                  <p className="text-[14.5px] leading-relaxed text-ink">
+                  <p className="text-[14.5px] leading-relaxed text-ink tabular-nums">
                     {activeSample.answer}
                   </p>
 
@@ -855,52 +998,66 @@ export function Landing({
           </div>
         </section>
 
-        {/* Section 6: Who It Is For (2x2 Role Matrix — 4 Roles) */}
+        {/* Section 6: Roles (4 Compact Cards with Permission Chips) */}
         <section
           id="doi-tuong"
           aria-labelledby="audiences-heading"
           className="scroll-mt-20 py-14 sm:py-20"
         >
           <div className="mx-auto max-w-6xl space-y-8 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl space-y-3">
-              <h2
-                id="audiences-heading"
-                className="text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
-              >
-                {copy.audiences.title}
-              </h2>
-              <p className="text-[15.5px] leading-relaxed text-ink-secondary">
-                {copy.audiences.lead}
-              </p>
-            </div>
+            <h2
+              id="audiences-heading"
+              className="max-w-2xl text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
+            >
+              {copy.audiences.title}
+            </h2>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {copy.audiences.roles.map((role) => {
                 const Icon = ROLE_ICONS[role.icon]
+                const isRestricted = Boolean(role.restricted)
                 return (
                   <article
                     key={role.title}
-                    className="flex flex-col gap-3 rounded-[20px] border border-surface-border bg-card p-5 sm:p-6"
+                    className={`flex flex-col justify-between gap-4 rounded-[20px] border border-surface-border p-5 ${
+                      isRestricted ? 'bg-surface-tint' : 'bg-card'
+                    }`}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-start gap-3.5">
                       <span
                         aria-hidden="true"
-                        className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-status-success-bg text-brand-dark"
+                        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${
+                          isRestricted
+                            ? 'bg-status-info-bg text-status-info-fg'
+                            : 'bg-status-success-bg text-brand-dark'
+                        }`}
                       >
                         <Icon className="size-5" strokeWidth={1.9} />
                       </span>
-                      <div>
+                      <div className="min-w-0 space-y-1">
                         <h3 className="text-[16px] font-bold text-ink">
                           {role.title}
                         </h3>
-                        <p className="text-xs font-medium text-brand-dark">
-                          {role.scope}
+                        <p className="text-[14px] leading-snug text-ink-secondary tabular-nums">
+                          {role.body}
                         </p>
                       </div>
                     </div>
-                    <p className="text-[14.5px] leading-relaxed text-ink-secondary">
-                      {role.body}
-                    </p>
+
+                    <ul className="flex flex-wrap gap-1.5 border-t border-surface-border-subtle pt-3">
+                      {role.permissions.map((perm) => (
+                        <li
+                          key={perm}
+                          className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap ${
+                            isRestricted
+                              ? 'bg-status-info-bg text-status-info-fg'
+                              : 'bg-status-success-bg text-status-success-fg'
+                          }`}
+                        >
+                          {perm}
+                        </li>
+                      ))}
+                    </ul>
                   </article>
                 )
               })}
@@ -908,7 +1065,7 @@ export function Landing({
           </div>
         </section>
 
-        {/* Section 7: Safety & Data Governance (Deep Emerald Band) */}
+        {/* Section 7: Safety & Data Governance (Deep Emerald Band + 2x2 Grid) */}
         <section
           id="an-toan"
           aria-labelledby="safety-heading"
@@ -917,15 +1074,15 @@ export function Landing({
           <div
             ref={safetyReveal.ref}
             data-visible={safetyReveal.visible}
-            className="landing-reveal mx-auto grid max-w-6xl grid-cols-1 items-start gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8"
+            className="landing-reveal mx-auto grid max-w-6xl grid-cols-1 items-start gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-8"
           >
-            <div className="space-y-5 lg:col-span-5">
+            <div className="space-y-4 lg:col-span-4">
               <span
                 role="img"
                 aria-label={copy.safety.mascotAlt}
                 className="inline-flex rounded-2xl bg-card p-3"
               >
-                <DosaMascot mood="protect" className="w-20" />
+                <DosaMascot mood="protect" className="w-24" />
               </span>
               <h2
                 id="safety-heading"
@@ -933,25 +1090,34 @@ export function Landing({
               >
                 {copy.safety.title}
               </h2>
-              <p className="text-[15.5px] leading-relaxed text-white/85">
+              <p className="text-[15px] leading-relaxed text-white/85">
                 {copy.safety.lead}
               </p>
             </div>
 
-            <ul className="divide-y divide-white/15 lg:col-span-7">
-              {copy.safety.points.map((point) => (
-                <li
-                  key={point.title}
-                  className="py-5 first:pt-0 last:pb-0"
-                >
-                  <h3 className="text-[17px] font-bold text-white">
-                    {point.title}
-                  </h3>
-                  <p className="mt-1.5 text-[14.5px] leading-relaxed text-white/85">
-                    {point.body}
-                  </p>
-                </li>
-              ))}
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-8">
+              {copy.safety.points.map((point) => {
+                const Icon = SAFETY_ICONS[point.icon]
+                return (
+                  <li
+                    key={point.title}
+                    className="flex flex-col gap-2.5 rounded-2xl border border-white/15 bg-white/10 p-5"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex size-9 items-center justify-center rounded-xl bg-white/15 text-white"
+                    >
+                      <Icon className="size-5" strokeWidth={2} />
+                    </span>
+                    <h3 className="text-[16px] font-bold text-white">
+                      {point.title}
+                    </h3>
+                    <p className="text-[14px] leading-snug text-white/85 tabular-nums">
+                      {point.body}
+                    </p>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         </section>
@@ -963,24 +1129,16 @@ export function Landing({
           className="scroll-mt-20 py-14 sm:py-20"
         >
           <div className="mx-auto max-w-3xl space-y-8 px-4 sm:px-6">
-            <div className="space-y-2.5">
-              <h2
-                id="faq-heading"
-                className="text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
-              >
-                {copy.faq.title}
-              </h2>
-              <p className="text-[15px] leading-relaxed text-ink-secondary">
-                {copy.faq.lead}
-              </p>
-            </div>
+            <h2
+              id="faq-heading"
+              className="text-2xl leading-snug font-bold tracking-tight text-ink sm:text-[32px]"
+            >
+              {copy.faq.title}
+            </h2>
 
             <div className="divide-y divide-surface-border rounded-[20px] border border-surface-border bg-card">
               {copy.faq.items.map((item) => (
-                <details
-                  key={item.question}
-                  className="landing-faq-item"
-                >
+                <details key={item.question} className="landing-faq-item">
                   <summary className="flex min-h-[56px] cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left text-[15.5px] font-semibold text-ink transition-colors hover:bg-surface-hover/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand sm:px-6">
                     <span>{item.question}</span>
                     <ChevronDown
@@ -998,10 +1156,7 @@ export function Landing({
         </section>
 
         {/* Section 9: Closing Call to Action */}
-        <section
-          aria-labelledby="closing-heading"
-          className="pb-16 sm:pb-24"
-        >
+        <section aria-labelledby="closing-heading" className="pb-16 sm:pb-24">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <div className="flex flex-col items-start justify-between gap-6 rounded-[24px] border border-surface-border bg-card p-6 sm:flex-row sm:items-center sm:p-10">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">

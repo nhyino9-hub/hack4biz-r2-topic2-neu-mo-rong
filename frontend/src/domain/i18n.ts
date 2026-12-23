@@ -179,13 +179,13 @@ export const MESSAGES = {
     'consent.persistedMockBadge': 'Chế độ Demo ngoại tuyến (lưu cục bộ)',
 
     // Package 3: Daily Summary & Alerts
-    'dailySummary.title': 'Tóm tắt đối soát chủ động',
+    'dailySummary.title': 'AI Agent tóm tắt việc cần xử lý',
     'dailySummary.badgeSimulated': 'Có dữ liệu MCP giả lập',
     'dailySummary.refresh': 'Làm mới',
-    'dailySummary.p1Overpaid': 'Ưu tiên P1 — Thu thừa của khách',
-    'dailySummary.overdue': 'Quá hạn & Sai lệch mở',
-    'dailySummary.inTransit': 'Đang về trong hạn SLA',
-    'dailySummary.inTransitSub': 'Tách riêng khỏi thất thoát',
+    'dailySummary.p1Overpaid': 'Thu thừa của khách',
+    'dailySummary.overdue': 'Quá hạn & lệch mở',
+    'dailySummary.inTransit': 'Đang về trong hạn',
+    'dailySummary.inTransitSub': 'không phải thất thoát',
     'dailySummary.matchRate': 'Tỷ lệ khớp',
     'dailySummary.noOrders': 'Chưa có đơn hàng',
     'dailySummary.topActions': 'Đơn cần xử lý ngay:',
@@ -193,7 +193,7 @@ export const MESSAGES = {
     'dailySummary.sending': 'Đang gửi...',
     'dailySummary.alertDeduped': 'Cảnh báo đã được gửi trước đó (bỏ qua trùng lặp).',
     'dailySummary.alertSent': 'Đã gửi cảnh báo đã ẩn PII ({status}).',
-    'dailySummary.advisory': 'Tóm tắt chỉ mang tính tham khảo, không chứa thông tin cá nhân khách hàng.',
+    'dailySummary.advisory': 'Số liệu và nguyên nhân lấy từ quy tắc đối soát, chỉ để tham khảo — quyết định xử lý thuộc về bạn.',
 
     // Package 3: Sole-Owner 2-Step, Dual Control & Manual Close
     'ops.policyLabel': 'Chế độ phê duyệt',
@@ -402,13 +402,13 @@ export const MESSAGES = {
     'consent.persistedMockBadge': 'Offline Demo Mode (local storage)',
 
     // Package 3: Daily Summary & Alerts
-    'dailySummary.title': 'Proactive Daily Summary',
+    'dailySummary.title': 'AI Agent briefing',
     'dailySummary.badgeSimulated': 'Includes isolated MCP data',
     'dailySummary.refresh': 'Refresh',
-    'dailySummary.p1Overpaid': 'P1 Priority — Customer Overpaid',
-    'dailySummary.overdue': 'Overdue & Open Discrepancies',
-    'dailySummary.inTransit': 'In-Transit Within SLA',
-    'dailySummary.inTransitSub': 'Strictly separated from losses',
+    'dailySummary.p1Overpaid': 'Customer overpaid',
+    'dailySummary.overdue': 'Overdue & open',
+    'dailySummary.inTransit': 'In transit (SLA)',
+    'dailySummary.inTransitSub': 'not a loss',
     'dailySummary.matchRate': 'Match rate',
     'dailySummary.noOrders': 'No orders yet',
     'dailySummary.topActions': 'Top actions:',
@@ -416,7 +416,7 @@ export const MESSAGES = {
     'dailySummary.sending': 'Sending...',
     'dailySummary.alertDeduped': 'Alert already sent for this summary (deduplicated).',
     'dailySummary.alertSent': 'PII-masked alert dispatched ({status}).',
-    'dailySummary.advisory': 'Advisory summary only — strictly zero customer PII.',
+    'dailySummary.advisory': 'Figures and causes come from reconciliation rules for reference only — you decide all actions.',
 
     // Package 3: Sole-Owner 2-Step, Dual Control & Manual Close
     'ops.policyLabel': 'Approval policy',

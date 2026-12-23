@@ -1,3 +1,4 @@
+import { formatVnd } from './rootCauses.ts'
 import type { Locale } from './types.ts'
 
 export type LandingDosaMood =
@@ -14,16 +15,31 @@ export type LandingStatusKind = 'overpaid' | 'underpaid' | 'in_transit'
 
 export type LandingRoleIcon = 'store' | 'building' | 'calculator' | 'landmark'
 
+export type LandingSafetyIcon = 'advisory' | 'approval' | 'privacy' | 'consent'
+
+export type LandingFeatureTone = 'mint' | 'danger' | 'warning'
+
+export interface LandingFeatureTile {
+  id: 'summary' | 'flow' | 'orders'
+  span: 'full' | 'half'
+  tone: LandingFeatureTone
+  title: string
+  body: string
+  imageSrc: string
+  imageAlt: string
+  width: number
+  height: number
+}
+
 export interface LandingNavLink {
   id: string
   label: string
 }
 
-export interface LandingChannelRow {
+export interface LandingChannelTile {
   code: string
   name: string
-  settlementPattern: string
-  commonGap: string
+  painPoint: string
 }
 
 export interface LandingStatusNote {
@@ -39,7 +55,6 @@ export interface WorkedExampleDeduction {
 
 export interface WorkedExampleData {
   sectionTitle: string
-  sectionLead: string
   sampleLabel: string
   orderCode: string
   channelCode: string
@@ -48,8 +63,6 @@ export interface WorkedExampleData {
   statusLabel: string
   grossLabel: string
   grossVnd: number
-  deductionsHeading: string
-  deductions: readonly WorkedExampleDeduction[]
   totalDeductionsLabel: string
   totalDeductionsVnd: number
   expectedNetLabel: string
@@ -58,15 +71,10 @@ export interface WorkedExampleData {
   actualReceivedVnd: number
   discrepancyLabel: string
   discrepancyVnd: number
+  causeSentence: string
+  breakdownSummaryLabel: string
+  deductions: readonly WorkedExampleDeduction[]
   formulaNote: string
-  findingHeading: string
-  causeLabel: string
-  causeDetail: string
-  approvalLabel: string
-  approvalDetail: string
-  actionLabel: string
-  actionDetail: string
-  inTransitNote: string
 }
 
 export interface LandingStepItem {
@@ -88,11 +96,13 @@ export interface AssistantSampleItem {
 export interface LandingRoleItem {
   icon: LandingRoleIcon
   title: string
-  scope: string
   body: string
+  permissions: readonly string[]
+  restricted?: boolean
 }
 
 export interface LandingSafetyPoint {
+  icon: LandingSafetyIcon
   title: string
   body: string
 }
@@ -124,20 +134,20 @@ export interface LandingCopy {
     sampleCardOrderPrefix: string
     sampleCardGapPrefix: string
   }
+  features: {
+    title: string
+    sampleNote: string
+    tiles: readonly LandingFeatureTile[]
+  }
   problem: {
     title: string
-    lead: string
-    channelColHeading: string
-    cadenceColHeading: string
-    gapColHeading: string
-    channels: readonly LandingChannelRow[]
-    statusesHeading: string
+    hubSubtitle: string
+    channels: readonly LandingChannelTile[]
     statuses: readonly LandingStatusNote[]
   }
   workedExample: WorkedExampleData
   howItWorks: {
     title: string
-    lead: string
     steps: readonly LandingStepItem[]
   }
   assistant: {
@@ -152,7 +162,6 @@ export interface LandingCopy {
   }
   audiences: {
     title: string
-    lead: string
     roles: readonly LandingRoleItem[]
   }
   safety: {
@@ -163,7 +172,6 @@ export interface LandingCopy {
   }
   faq: {
     title: string
-    lead: string
     items: readonly LandingFaqItem[]
   }
   closing: {
@@ -182,6 +190,7 @@ export interface LandingCopy {
 export const WORKED_EXAMPLE_NUMBERS = {
   grossVnd: 650_000,
   processingFeeVnd: 16_250,
+  actualProcessingFeeVnd: 36_250,
   commissionVnd: 39_000,
   shippingVnd: 18_500,
   withholdingVnd: 9_750,
@@ -190,6 +199,8 @@ export const WORKED_EXAMPLE_NUMBERS = {
   actualReceivedVnd: 546_500,
   discrepancyVnd: 20_000,
 } as const
+
+const WORKED_FORMULA_NOTE = `${formatVnd(WORKED_EXAMPLE_NUMBERS.grossVnd)} − ${formatVnd(WORKED_EXAMPLE_NUMBERS.totalDeductionsVnd)} = ${formatVnd(WORKED_EXAMPLE_NUMBERS.expectedNetVnd)} · ${formatVnd(WORKED_EXAMPLE_NUMBERS.expectedNetVnd)} − ${formatVnd(WORKED_EXAMPLE_NUMBERS.actualReceivedVnd)} = ${formatVnd(WORKED_EXAMPLE_NUMBERS.discrepancyVnd)}`
 
 const VI_COPY: LandingCopy = {
   skipToContent: 'Bỏ qua đến nội dung chính',
@@ -223,252 +234,293 @@ const VI_COPY: LandingCopy = {
     sampleCardOrderPrefix: 'Đơn mẫu',
     sampleCardGapPrefix: 'Còn thiếu',
   },
+  features: {
+    title: 'Mở lên là thấy việc cần làm',
+    sampleNote: 'Ảnh chụp từ ứng dụng với dữ liệu mẫu.',
+    tiles: [
+      {
+        id: 'summary',
+        span: 'full',
+        tone: 'mint',
+        title: 'Tóm tắt việc cần xử lý',
+        body: 'Nguyên nhân, số tiền và nút vào thẳng đơn.',
+        imageSrc: '/brand/feature-summary-vi.webp',
+        imageAlt:
+          'Ảnh chụp màn hình tóm tắt việc cần xử lý trên DOSANA hiển thị nguyên nhân lệch, số tiền và nút vào thẳng đơn',
+        width: 1840,
+        height: 860,
+      },
+      {
+        id: 'flow',
+        span: 'half',
+        tone: 'danger',
+        title: 'Nhìn là hiểu đường đi của tiền',
+        body: 'Mỗi đơn lệch có một sơ đồ vẽ từ số liệu thật của đơn.',
+        imageSrc: '/brand/feature-flow-vi.webp',
+        imageAlt:
+          'Ảnh chụp sơ đồ dòng tiền của một đơn lệch trên DOSANA vẽ từ số liệu thật của đơn',
+        width: 1400,
+        height: 1000,
+      },
+      {
+        id: 'orders',
+        span: 'half',
+        tone: 'warning',
+        title: 'Màu nào, việc đó',
+        body: 'Đỏ: hoàn khách. Cam: truy thu. Xanh: đang về hoặc sửa sổ.',
+        imageSrc: '/brand/feature-orders-vi.webp',
+        imageAlt:
+          'Màn Việc cần làm: tổng tiền hoàn khách màu đỏ, truy thu màu cam, đang về màu xanh dương, bên dưới là từng đơn cần xử lý',
+        width: 1400,
+        height: 1000,
+      },
+    ],
+  },
   problem: {
-    title: 'Tiền từ nhiều kênh về khác ngày, khác số tiền',
-    lead: 'Mỗi sàn, cổng thanh toán và hãng giao hàng trừ phí và quyết toán theo chu kỳ riêng. Đối chiếu thủ công dễ bỏ sót đơn quá hạn, hoàn chậm cho khách hoặc đòi nhầm khoản đang trên đường về.',
-    channelColHeading: 'Kênh bán hàng',
-    cadenceColHeading: 'Cách tiền về',
-    gapColHeading: 'Điểm dễ lệch khi đối soát',
+    title: 'Tiền từ nhiều kênh về khác nhau',
+    hubSubtitle: 'Đối soát theo hợp đồng',
     channels: [
       {
         code: 'SHOPEE',
         name: 'Shopee & ShopeeFood',
-        settlementPattern: 'Quyết toán gộp theo đợt sau khi trừ hoa hồng, phí thanh toán và thuế.',
-        commonGap: 'Phí thực trừ khác biểu phí hiệu lực hoặc tiền về thiếu phí vận chuyển.',
+        painPoint: 'Phí khác hợp đồng, thiếu phí ship',
       },
       {
         code: 'TIKTOK',
         name: 'TikTok Shop',
-        settlementPattern: 'Thanh toán gộp theo từng đợt sau khi trừ phí và các khoản hoàn trả phát sinh.',
-        commonGap: 'Biểu phí thay đổi theo từng giai đoạn hoặc khoản trừ đơn hoàn khó khớp với sổ nội bộ.',
+        painPoint: 'Phí đổi theo kỳ, lệch khoản hoàn',
       },
       {
         code: 'LAZADA',
         name: 'Lazada',
-        settlementPattern: 'Chuyển tiền theo lô định kỳ kèm nhiều dòng phí áp dụng theo từng kỳ và khấu trừ hoàn trả.',
-        commonGap: 'Biểu phí thay đổi theo giai đoạn hoặc khoản khấu trừ hoàn trả chưa đối chiếu kịp.',
+        painPoint: 'Phí nhiều dòng, khoản hoàn khó khớp',
       },
       {
         code: 'GRAB',
         name: 'Grab',
-        settlementPattern: 'Quyết toán theo đợt, khấu trừ phí dịch vụ theo kỳ và các khoản hoàn trả trước khi chuyển.',
-        commonGap: 'Khoản trừ phí theo kỳ hoặc đơn hoàn trả không khớp với số ghi nhận tại cửa hàng.',
+        painPoint: 'Phí dịch vụ, đơn hoàn lệch sổ',
       },
       {
         code: 'WEB',
         name: 'Website',
-        settlementPattern: 'Thu qua cổng thanh toán hoặc chuyển khoản ngân hàng có mã tham chiếu.',
-        commonGap: 'Khách bị trừ tiền hai lần, hoặc báo có ngân hàng thiếu mã đơn.',
+        painPoint: 'Trừ hai lần, báo có thiếu mã',
       },
       {
         code: 'POS',
         name: 'POS tại quầy',
-        settlementPattern: 'Quẹt thẻ và QR tại cửa hàng, đối chiếu theo lô chốt ca và sao kê.',
-        commonGap: 'Máy báo thành công nhưng chưa có tiền về, hoặc thiếu tiền cuối ca.',
+        painPoint: 'POS báo xong nhưng tiền chưa về',
       },
       {
         code: 'COD',
         name: 'Thu hộ COD',
-        settlementPattern: 'Hãng vận chuyển thu tiền từ khách rồi đối soát và nộp lại theo phiên.',
-        commonGap: 'Đã giao thành công và thu hộ nhưng quá hạn vẫn chưa nộp về tài khoản.',
+        painPoint: 'Thu hộ xong nhưng quá hạn nộp',
       },
     ],
-    statusesHeading: 'Ba nhóm trạng thái DOSANA luôn tách bạch',
     statuses: [
       {
         kind: 'overpaid',
         label: 'Thu thừa của khách',
-        detail: 'Đẩy lên ưu tiên cao nhất để kiểm tra hoàn tiền kịp thời, tránh ảnh hưởng uy tín cửa hàng.',
+        detail: 'Ưu tiên cao nhất để kiểm tra và hoàn kịp thời.',
       },
       {
         kind: 'underpaid',
         label: 'Chưa nhận đủ / Quá hạn',
-        detail: 'Chỉ rõ nguyên nhân lệch và số tiền chênh lệch mở theo hợp đồng hiệu lực tại ngày đơn.',
+        detail: 'Chỉ rõ nguyên nhân và số tiền lệch theo hợp đồng.',
       },
       {
         kind: 'in_transit',
         label: 'Đang về đúng hạn',
-        detail: 'Tách riêng khỏi thất thoát và khóa tạo khiếu nại để cửa hàng không đòi nhầm đối tác.',
+        detail: 'Không tính thất thoát và khóa tạo khiếu nại sớm.',
       },
     ],
   },
   workedExample: {
-    sectionTitle: 'Một đơn hàng được đối soát theo số nguyên đồng như thế nào',
-    sectionLead:
-      'Mọi số tiền trong DOSANA được tính theo số nguyên đồng dựa trên hợp đồng còn hiệu lực tại ngày đặt đơn.',
+    sectionTitle: 'Một đơn hàng đối soát ra sao',
     sampleLabel: 'Ví dụ minh họa',
     orderCode: 'ORD-M-1042',
     channelCode: 'SHOPEE',
     channelName: 'Shopee',
     orderDate: '18/11/2026',
     statusLabel: 'Chưa nhận đủ',
-    grossLabel: 'Khách đã trả',
+    grossLabel: 'Khách trả',
     grossVnd: WORKED_EXAMPLE_NUMBERS.grossVnd,
-    deductionsHeading: 'Khấu trừ theo hợp đồng hiệu lực',
-    deductions: [
-      { label: 'Phí thanh toán (2,5%)', amountVnd: WORKED_EXAMPLE_NUMBERS.processingFeeVnd },
-      { label: 'Hoa hồng sàn (6%)', amountVnd: WORKED_EXAMPLE_NUMBERS.commissionVnd },
-      { label: 'Phí vận chuyển người bán chịu', amountVnd: WORKED_EXAMPLE_NUMBERS.shippingVnd },
-      { label: 'Thuế khấu trừ tại nguồn (1,5%)', amountVnd: WORKED_EXAMPLE_NUMBERS.withholdingVnd },
-    ],
-    totalDeductionsLabel: 'Tổng khấu trừ theo hợp đồng',
+    totalDeductionsLabel: 'Trừ phí theo hợp đồng',
     totalDeductionsVnd: WORKED_EXAMPLE_NUMBERS.totalDeductionsVnd,
-    expectedNetLabel: 'Tiền ròng dự kiến theo hợp đồng',
+    expectedNetLabel: 'Đáng lẽ nhận',
     expectedNetVnd: WORKED_EXAMPLE_NUMBERS.expectedNetVnd,
-    actualReceivedLabel: 'Thực nhận trên sao kê ngân hàng',
+    actualReceivedLabel: 'Thực nhận',
     actualReceivedVnd: WORKED_EXAMPLE_NUMBERS.actualReceivedVnd,
-    discrepancyLabel: 'Chênh lệch mở cần xử lý',
+    discrepancyLabel: 'Thiếu',
     discrepancyVnd: WORKED_EXAMPLE_NUMBERS.discrepancyVnd,
-    formulaNote:
-      '650.000 ₫ − 83.500 ₫ = 566.500 ₫ · 566.500 ₫ − 546.500 ₫ = 20.000 ₫',
-    findingHeading: 'Kết quả đối soát & đề xuất xử lý',
-    causeLabel: 'Nguyên nhân xác định',
-    causeDetail:
-      'Phí cao hơn hợp đồng: sàn trừ phí thanh toán 36.250 ₫ thay vì 16.250 ₫ theo biểu phí hiệu lực, chênh lệch 20.000 ₫.',
-    approvalLabel: 'Mức phê duyệt áp dụng',
-    approvalDetail:
-      'Duyệt 1 cấp vì khoản chênh lệch không vượt 1.000.000 ₫ và không làm thay đổi sổ sách kế toán.',
-    actionLabel: 'Bản nháp chuẩn bị sẵn',
-    actionDetail:
-      'DOSANA soạn sẵn nội dung tra soát gửi sàn kèm mã đơn và chứng từ đối chiếu. Chủ cửa hàng kiểm tra và tự quyết định gửi.',
-    inTransitNote:
-      'Nếu đơn vẫn còn trong hạn tiền về theo hợp đồng, hệ thống giữ trạng thái Đang về và khóa nút tạo khiếu nại.',
+    causeSentence: `Nguyên nhân: sàn trừ phí thanh toán ${formatVnd(WORKED_EXAMPLE_NUMBERS.actualProcessingFeeVnd)} thay vì ${formatVnd(WORKED_EXAMPLE_NUMBERS.processingFeeVnd)} theo hợp đồng.`,
+    breakdownSummaryLabel: 'Xem chi tiết khấu trừ theo hợp đồng',
+    deductions: [
+      {
+        label: 'Phí thanh toán (2,5%)',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.processingFeeVnd,
+      },
+      {
+        label: 'Hoa hồng sàn (6%)',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.commissionVnd,
+      },
+      {
+        label: 'Phí vận chuyển người bán chịu',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.shippingVnd,
+      },
+      {
+        label: 'Thuế khấu trừ tại nguồn (1,5%)',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.withholdingVnd,
+      },
+    ],
+    formulaNote: WORKED_FORMULA_NOTE,
   },
   howItWorks: {
-    title: 'Từ tệp dữ liệu đến quyết định duyệt trong bốn bước',
-    lead: 'Bộ luật tính mọi con số trước; AI chỉ giải thích và soạn bản nháp từ kết quả đã đối soát; người có quyền đưa ra quyết định cuối cùng.',
+    title: 'Đối soát gọn trong bốn bước',
     steps: [
       {
         mood: 'greet',
-        title: 'Kiểm tra tệp CSV đơn hàng và sao kê',
-        body: 'Kiểm tra tệp CSV đơn hàng, đối soát sàn, vận đơn COD và sao kê ngân hàng ngay trên trình duyệt để phát hiện sớm cột thiếu hoặc sai định dạng.',
+        title: 'Kiểm tra tệp CSV',
+        body: 'Kiểm tra cột và định dạng CSV đơn hàng ngay trên trình duyệt.',
       },
       {
         mood: 'analyze',
-        title: 'Đối soát theo số nguyên đồng',
-        body: 'Khớp đơn theo hợp đồng hiệu lực tại ngày giao dịch, phân loại 20 nguyên nhân gốc và tách tiền đang về đúng hạn khỏi khoản lệch thật.',
+        title: 'Đối soát số nguyên đồng',
+        body: 'Khớp hợp đồng ngày đơn, gom 20 nguyên nhân, tách tiền đang về.',
       },
       {
         mood: 'suggest',
-        title: 'Giải thích nguyên nhân và tạo bản nháp',
-        body: 'Ưu tiên cảnh báo đơn thu thừa của khách, đính kèm mã chứng từ liên quan và chuẩn bị nháp tra soát, hoàn tiền hoặc bút toán điều chỉnh.',
+        title: 'Giải thích và tạo nháp',
+        body: 'Ưu tiên thu thừa, đính mã chứng từ, soạn sẵn nháp tra soát.',
       },
       {
         mood: 'done',
-        title: 'Người có quyền duyệt và lưu nhật ký',
-        body: 'Khoản lệch trên 1.000.000 ₫ hoặc có thay đổi sổ sách bắt buộc duyệt 2 cấp. Mọi xác nhận đều ghi vào nhật ký kiểm toán.',
+        title: 'Duyệt và lưu nhật ký',
+        body: 'Trên 1.000.000 ₫ hoặc đổi sổ cần duyệt 2 cấp, lưu nhật ký.',
       },
     ],
   },
   assistant: {
-    title: 'Hỏi trợ lý về từng đơn lệch và hồ sơ trong kỳ',
-    lead: 'Trợ lý Hỏi AI đọc dữ liệu đơn hàng đã đối soát sau khi loại bỏ hoặc che tên khách hàng, số điện thoại và số tài khoản, trả lời song ngữ Việt – Anh kèm chứng từ. Không nên nhập thông tin cá nhân vào khung chat.',
+    title: 'Hỏi trợ lý về từng đơn lệch',
+    lead: 'Hỏi song ngữ về đơn lệch đã che dữ liệu cá nhân, kèm mã chứng từ.',
     sampleLabel: 'Câu hỏi & trả lời mẫu',
     promptGroupLabel: 'Chọn một câu hỏi mẫu để xem cách trả lời',
     userLabel: 'Câu hỏi mẫu',
     assistantLabel: 'Trả lời mẫu từ DOSANA AI',
     advisoryDisclaimer:
-      'Nội dung mang tính tham khảo. Trợ lý AI không tự động hoàn tiền, ghi sổ hay gửi khiếu nại.',
+      'Chỉ đề xuất tham khảo — AI không tự hoàn tiền, ghi sổ hay gửi khiếu nại; không nhập dữ liệu cá nhân vào chat.',
     samples: [
       {
         id: 'fee-gap',
         buttonLabel: 'Vì sao đơn lệch phí?',
-        question: 'Vì sao đơn mẫu ORD-M-1042 bị lệch 20.000 ₫?',
-        answer:
-          'Đơn ORD-M-1042 trên kênh Shopee có tiền ròng dự kiến 566.500 ₫ theo hợp đồng hiệu lực, nhưng sao kê ngân hàng ghi nhận 546.500 ₫. Phần chênh 20.000 ₫ đến từ phí thanh toán thực trừ là 36.250 ₫ thay vì 16.250 ₫.',
+        question: `Vì sao đơn mẫu ORD-M-1042 bị lệch ${formatVnd(WORKED_EXAMPLE_NUMBERS.discrepancyVnd)}?`,
+        answer: `Đơn ORD-M-1042 đáng lẽ nhận ${formatVnd(WORKED_EXAMPLE_NUMBERS.expectedNetVnd)} nhưng chỉ về ${formatVnd(WORKED_EXAMPLE_NUMBERS.actualReceivedVnd)}. Sàn trừ phí thanh toán ${formatVnd(WORKED_EXAMPLE_NUMBERS.actualProcessingFeeVnd)} thay vì ${formatVnd(WORKED_EXAMPLE_NUMBERS.processingFeeVnd)} theo hợp đồng.`,
         evidenceLabel: 'Chứng từ tham chiếu mẫu',
         evidenceIds: ['OMS-M-1042', 'SET-M-1042', 'BNK-M-1042'],
         nextStep:
-          'Đề xuất: kiểm tra bản nháp tra soát phí gửi sàn và xác nhận duyệt 1 cấp.',
+          'Đề xuất: kiểm tra bản nháp tra soát phí và xác nhận duyệt 1 cấp.',
       },
       {
         id: 'in-transit',
         buttonLabel: 'Đơn đang về có đòi không?',
-        question: 'Đơn mới giao xong nhưng chưa thấy tiền về tài khoản có cần gửi khiếu nại không?',
+        question:
+          'Đơn mới giao xong nhưng chưa thấy tiền về tài khoản có cần gửi khiếu nại không?',
         answer:
-          'Chưa nên gửi khiếu nại nếu đơn vẫn nằm trong hạn tiền về theo hợp đồng. DOSANA xếp đơn này vào nhóm Đang về, không cộng vào thất thoát và tạm khóa bản nháp khiếu nại cho đến khi quá hạn.',
+          'Chưa cần khiếu nại nếu còn hạn tiền về theo hợp đồng. DOSANA xếp nhóm Đang về, không tính thất thoát và tạm khóa nháp khiếu nại.',
         evidenceLabel: 'Căn cứ kiểm soát',
-        evidenceIds: ['Hạn tiền về theo hợp đồng', 'Khóa khiếu nại khi đang về'],
+        evidenceIds: [
+          'Hạn tiền về theo hợp đồng',
+          'Khóa khiếu nại khi đang về',
+        ],
         nextStep:
-          'Đề xuất: tiếp tục theo dõi đến ngày tiền về dự kiến; trạng thái đơn sẽ chuyển sang nhóm quá hạn ở lần đối soát tiếp theo sau ngày đến hạn.',
+          'Đề xuất: theo dõi đến ngày hẹn về; quá hạn mới chuyển nhóm cần xử lý.',
       },
       {
         id: 'approval-rule',
         buttonLabel: 'Khi nào cần duyệt 2 cấp?',
-        question: 'Khoản thu thừa của khách hoặc đơn lệch trên 1.000.000 ₫ cần duyệt thế nào?',
+        question:
+          'Khoản thu thừa của khách hoặc đơn lệch trên 1.000.000 ₫ cần duyệt thế nào?',
         answer:
-          'Mọi hồ sơ có chênh lệch mở lớn hơn 1.000.000 ₫ hoặc làm thay đổi sổ sách kế toán đều bắt buộc duyệt 2 cấp. Với hộ kinh doanh, chỉ chủ hộ xác nhận theo 2 bước; với doanh nghiệp SME, cần hai tên người duyệt khác nhau và kế toán có thể tham gia (hệ thống đối chiếu hai tên chứ không xác minh hai tài khoản đăng nhập riêng).',
+          'Lệch trên 1.000.000 ₫ hoặc đổi sổ cần duyệt 2 cấp. Hộ kinh doanh: chủ hộ xác nhận 2 bước; SME: cần hai tên người duyệt khác nhau.',
         evidenceLabel: 'Quy tắc áp dụng',
         evidenceIds: ['Ngưỡng 1.000.000 ₫', 'Duyệt 2 cấp'],
         nextStep:
-          'Đề xuất: kiểm tra số tiền hoàn gộp so với chênh lệch ròng trước khi xác nhận bước 2.',
+          'Đề xuất: kiểm tra số tiền hoàn gộp so với chênh lệch ròng trước bước 2.',
       },
     ],
   },
   audiences: {
-    title: 'Vai trò làm việc và quy tắc duyệt rõ ràng',
-    lead: 'Chủ cửa hàng và kế toán dùng chung các màn hình đối soát; điểm khác nhau là quyền xác nhận ở hộ kinh doanh, quyền đóng hồ sơ thủ công và cơ chế cần hai tên người duyệt khác nhau ở SME. Chỉ chuyên viên QHKH VPBank (RM) bị giới hạn ở số liệu tổng hợp.',
+    title: 'Bốn vai trò, quyền hạn rõ ràng',
     roles: [
       {
         icon: 'store',
         title: 'Chủ hộ kinh doanh (HKD)',
-        scope: 'Toàn bộ màn hình · chủ hộ xác nhận 2 bước',
-        body: 'Dùng chung toàn bộ màn hình đối soát với kế toán. Ở hộ kinh doanh, chỉ chủ hộ xác nhận — thực hiện 2 bước với hồ sơ vượt 1.000.000 ₫ hoặc có đổi sổ sách — và chỉ chủ cửa hàng mới được đóng hồ sơ thủ công.',
+        body: 'Quản lý toàn bộ đối soát; tự xác nhận 2 bước khi cần.',
+        permissions: ['Xem mọi màn hình', 'Xác nhận 2 bước', 'Đóng hồ sơ'],
       },
       {
         icon: 'building',
         title: 'Giám đốc doanh nghiệp SME',
-        scope: 'Toàn bộ màn hình · duyệt theo hai tên',
-        body: 'Dùng chung không gian đối soát với kế toán và có quyền đóng hồ sơ thủ công. Với chế độ kiểm soát kép SME cho hồ sơ vượt 1.000.000 ₫ hoặc có đổi sổ sách, hệ thống cần hai tên người duyệt khác nhau và kế toán có thể tham gia; hệ thống đối chiếu hai tên này chứ không xác minh hai tài khoản đăng nhập riêng.',
+        body: 'Cần hai người duyệt khác tên khi lệch trên 1.000.000 ₫ hoặc đổi sổ.',
+        permissions: ['Xem mọi màn hình', 'Duyệt hai tên', 'Đóng hồ sơ'],
       },
       {
         icon: 'calculator',
         title: 'Kế toán viên / Kế toán trưởng',
-        scope: 'Cùng màn hình · rà soát & tham gia duyệt ở SME',
-        body: 'Truy cập cùng các màn hình đối soát, kiểm tra tệp CSV trên trình duyệt, rà soát nháp bút toán và nhật ký kiểm toán. Ở hộ kinh doanh, chỉ chủ hộ xác nhận; ở doanh nghiệp SME, kế toán có thể tham gia duyệt theo hai tên người duyệt khác nhau; chỉ chủ cửa hàng mới được đóng hồ sơ thủ công.',
+        body: 'Kiểm tra CSV, rà soát nháp bút toán và tham gia duyệt tại SME.',
+        permissions: [
+          'Xem mọi màn hình',
+          'Kiểm tra CSV',
+          'Tham gia duyệt SME',
+        ],
       },
       {
         icon: 'landmark',
         title: 'Chuyên viên QHKH VPBank (RM)',
-        scope: 'Chỉ xem số liệu dòng tiền tổng hợp',
-        body: 'Vai trò duy nhất bị giới hạn màn hình: chỉ xem chỉ số sức khỏe dòng tiền tổng hợp khi cửa hàng cấp quyền chia sẻ, không mở được chi tiết đơn hàng hay nhật ký nội bộ.',
+        body: 'Chỉ xem dòng tiền tổng hợp khi cửa hàng bật chia sẻ.',
+        permissions: ['Chỉ số tổng hợp', 'Không xem từng đơn'],
+        restricted: true,
       },
     ],
   },
   safety: {
-    title: 'Kiểm soát rủi ro chặt chẽ ngay từ đầu',
-    lead: 'DOSANA không thay mặt cửa hàng chuyển tiền hay sửa sổ kế toán. Các kiểm soát phê duyệt, đồng ý dùng AI và chia sẻ với VPBank được khóa từ máy chủ với phiên đã đăng nhập.',
+    title: 'Kiểm soát rủi ro ngay từ đầu',
+    lead: 'DOSANA không tự chuyển tiền hay sửa sổ; quyền duyệt và chia sẻ khóa ở máy chủ.',
     mascotAlt: 'Linh vật Dosa cầm khiên bảo vệ dữ liệu',
     points: [
       {
+        icon: 'advisory',
         title: 'Chỉ đề xuất, không tự thực thi',
-        body: 'Hệ thống và trợ lý AI chỉ tính toán, giải thích và tạo bản nháp tham khảo; tuyệt đối không tự động hoàn tiền, ghi sổ hay gửi khiếu nại.',
+        body: 'AI chỉ giải thích và tạo nháp; không tự hoàn tiền hay ghi sổ.',
       },
       {
-        title: 'Con người duyệt mọi quyết định',
-        body: 'Áp dụng duyệt 2 cấp cho khoản chênh lệch trên 1.000.000 ₫ hoặc có đổi sổ sách: ở hộ kinh doanh chỉ chủ hộ xác nhận 2 bước; ở SME cần hai tên người duyệt khác nhau (hệ thống đối chiếu hai tên, không xác minh hai tài khoản đăng nhập riêng).',
+        icon: 'approval',
+        title: 'Người duyệt mọi quyết định',
+        body: 'Trên 1.000.000 ₫, đổi sổ: chủ hộ 2 bước; SME 2 tên khác nhau.',
       },
       {
-        title: 'Loại bỏ và che dữ liệu cá nhân trong dữ liệu đơn hàng',
-        body: 'Tên khách hàng, số điện thoại và số tài khoản ngân hàng trong dữ liệu đơn hàng được loại bỏ hoặc che trước khi trả qua API, ghi nhật ký hoặc gửi tới AI. Không nên nhập thông tin cá nhân vào khung chat.',
+        icon: 'privacy',
+        title: 'Che dữ liệu cá nhân trong đơn',
+        body: 'Tên, số điện thoại và số tài khoản được che trước API và AI.',
       },
       {
-        title: 'Chia sẻ phải có đồng ý tách biệt',
-        body: 'Ba công tắc độc lập cho kiểm tra tệp CSV trên trình duyệt, AI giải thích và chia sẻ với VPBank. Quyền AI giải thích và chia sẻ với VPBank được kiểm tra từ máy chủ với phiên đã đăng nhập.',
+        icon: 'consent',
+        title: 'Ba công tắc đồng ý tách biệt',
+        body: 'Bật tắt riêng kiểm tra CSV, AI giải thích và chia sẻ VPBank.',
       },
     ],
   },
   faq: {
     title: 'Câu hỏi thường gặp',
-    lead: 'Những điểm quan trọng về phạm vi hoạt động và bảo vệ dữ liệu của DOSANA.',
     items: [
       {
-        question: 'DOSANA có tự động hoàn tiền cho khách hoặc tự ghi sổ kế toán không?',
+        question:
+          'DOSANA có tự động hoàn tiền cho khách hoặc tự ghi sổ kế toán không?',
         answer:
-          'Không. DOSANA chỉ đối soát dữ liệu, chỉ ra nguyên nhân chênh lệch và soạn sẵn bản nháp tham khảo. Mọi quyết định hoàn tiền, tra soát hay ghi sổ đều do người có quyền trong cửa hàng tự thực hiện.',
+          'Không. DOSANA chỉ đối soát dữ liệu, chỉ ra nguyên nhân chênh lệch và soạn sẵn bản nháp tham khảo. Mọi quyết định hoàn tiền, tra soát hay ghi sổ đều do người có quyền trong cửa hàng tự thực hiện. Ở SME, hệ thống đối chiếu hai tên người duyệt khác nhau, chưa xác minh hai tài khoản đăng nhập riêng.',
       },
       {
-        question: 'Đơn hàng mới giao xong chưa thấy tiền về có bị báo là thất thoát không?',
+        question:
+          'Đơn hàng mới giao xong chưa thấy tiền về có bị báo là thất thoát không?',
         answer:
           'Không. Các đơn còn trong thời hạn tiền về theo hợp đồng được xếp riêng vào nhóm Đang về. Hệ thống không tính vào thất thoát và khóa tạo khiếu nại để tránh đòi nhầm đối tác.',
       },
@@ -478,7 +530,8 @@ const VI_COPY: LandingCopy = {
           'Tên khách hàng, số điện thoại và số tài khoản ngân hàng trong dữ liệu đơn hàng được loại bỏ hoặc che trước khi đưa vào ngữ cảnh AI, trả API hay ghi nhật ký. Tuy nhiên, bạn không nên tự nhập thông tin cá nhân vào khung chat.',
       },
       {
-        question: 'Chuyên viên VPBank có xem được chi tiết từng đơn hàng của cửa hàng không?',
+        question:
+          'Chuyên viên VPBank có xem được chi tiết từng đơn hàng của cửa hàng không?',
         answer:
           'Không. Khi cửa hàng bật quyền chia sẻ dòng tiền, chuyên viên VPBank chỉ xem được chỉ số sức khỏe dòng tiền tổng hợp. Mọi yêu cầu mở chi tiết từng đơn hàng hoặc nhật ký nội bộ đều bị chặn ở máy chủ với phiên đã đăng nhập.',
       },
@@ -535,79 +588,109 @@ const EN_COPY: LandingCopy = {
     sampleCardOrderPrefix: 'Sample',
     sampleCardGapPrefix: 'Short by',
   },
+  features: {
+    title: 'Open it and see what needs doing',
+    sampleNote: 'Screenshots from the app with sample data.',
+    tiles: [
+      {
+        id: 'summary',
+        span: 'full',
+        tone: 'mint',
+        title: 'A summary of what needs action',
+        body: 'Cause, amount and a button straight to the order.',
+        imageSrc: '/brand/feature-summary-en.webp',
+        imageAlt:
+          'Screenshot of the DOSANA action summary showing discrepancy causes, amounts, and buttons to open each order',
+        width: 1840,
+        height: 860,
+      },
+      {
+        id: 'flow',
+        span: 'half',
+        tone: 'danger',
+        title: 'See where the money went',
+        body: 'Every mismatched order gets a diagram drawn from its own figures.',
+        imageSrc: '/brand/feature-flow-en.webp',
+        imageAlt:
+          'Screenshot of a mismatched order money-flow diagram in DOSANA drawn from the order figures',
+        width: 1400,
+        height: 1000,
+      },
+      {
+        id: 'orders',
+        span: 'half',
+        tone: 'warning',
+        title: 'Colour tells you what to do',
+        body: 'Red: refund. Amber: to recover. Blue: incoming or a book fix.',
+        imageSrc: '/brand/feature-orders-en.webp',
+        imageAlt:
+          'Action queue: customer refunds in red, money to recover in amber, payouts in transit in blue, with each order to handle below',
+        width: 1400,
+        height: 1000,
+      },
+    ],
+  },
   problem: {
-    title: 'Money from every channel arrives on different days and amounts',
-    lead: 'Each marketplace, payment gateway, and COD carrier deducts fees and settles on its own schedule. Manual checks miss overdue transfers, delay customer refunds, or chase money that is still on the way.',
-    channelColHeading: 'Sales channel',
-    cadenceColHeading: 'How money arrives',
-    gapColHeading: 'Where discrepancies happen',
+    title: 'Sales revenue arrives differently across channels',
+    hubSubtitle: 'Contract reconciliation',
     channels: [
       {
         code: 'SHOPEE',
         name: 'Shopee & ShopeeFood',
-        settlementPattern: 'Batched settlements after deducting commission, payment fees, and tax.',
-        commonGap: 'Charged fees differ from active contracts or shipping amounts are omitted.',
+        painPoint: 'Fees differ from contract or shipping omitted',
       },
       {
         code: 'TIKTOK',
         name: 'TikTok Shop',
-        settlementPattern: 'Paid in batches net of fees and deductions for returned or refunded orders.',
-        commonGap: 'Fees that change across periods or return deductions are hard to match to internal records.',
+        painPoint: 'Period fee shifts and return deductions',
       },
       {
         code: 'LAZADA',
         name: 'Lazada',
-        settlementPattern: 'Batched payouts with fee rates that vary by period and deductions for returns.',
-        commonGap: 'Period-by-period fee changes or return deductions do not line up with store books.',
+        painPoint: 'Multi-line period fees and return deductions',
       },
       {
         code: 'GRAB',
         name: 'Grab',
-        settlementPattern: 'Settled in batches after deducting service fees by period and return or refund adjustments.',
-        commonGap: 'Fee changes across periods or deducted returns differ from what the store recorded.',
+        painPoint: 'Service fees and refunds miss store books',
       },
       {
         code: 'WEB',
         name: 'Website',
-        settlementPattern: 'Paid through gateways or bank transfers using reference codes.',
-        commonGap: 'Duplicate customer charges or bank credits missing an order reference.',
+        painPoint: 'Double charges or credits missing order ID',
       },
       {
         code: 'POS',
         name: 'In-store POS',
-        settlementPattern: 'Card and QR payments settled by shift batch and bank statement.',
-        commonGap: 'Terminal shows paid with no bank credit, or end-of-shift cash drawer short.',
+        painPoint: 'Terminal shows paid but no bank credit',
       },
       {
         code: 'COD',
         name: 'Cash on delivery (COD)',
-        settlementPattern: 'Carriers collect cash from buyers and remit on scheduled cycles.',
-        commonGap: 'Delivered and collected orders remain unpaid past the agreed schedule.',
+        painPoint: 'Cash collected but not remitted by due date',
       },
     ],
-    statusesHeading: 'Three states DOSANA always keeps separate',
     statuses: [
       {
         kind: 'overpaid',
         label: 'Customer overpaid',
-        detail: 'Ranked top priority so your team can verify and prepare a refund quickly.',
+        detail: 'Ranked top priority so your team can prepare refunds quickly.',
       },
       {
         kind: 'underpaid',
         label: 'Shortpaid / Overdue',
-        detail: 'Pinpoints the root cause and open exposure under the effective contract.',
+        detail:
+          'Shows the exact root cause and shortfall under the active contract.',
       },
       {
         kind: 'in_transit',
         label: 'In transit on time',
-        detail: 'Kept out of realized losses with claim drafts locked so you never chase early.',
+        detail: 'Excluded from losses with claims locked until overdue.',
       },
     ],
   },
   workedExample: {
-    sectionTitle: 'How one order is reconciled in whole đồng',
-    sectionLead:
-      'All amounts in DOSANA are calculated in whole đồng based on the contract effective on the order date.',
+    sectionTitle: 'How one order reconciles in whole đồng',
     sampleLabel: 'Illustrative example',
     orderCode: 'ORD-M-1042',
     channelCode: 'SHOPEE',
@@ -616,171 +699,179 @@ const EN_COPY: LandingCopy = {
     statusLabel: 'Shortpaid',
     grossLabel: 'Customer paid',
     grossVnd: WORKED_EXAMPLE_NUMBERS.grossVnd,
-    deductionsHeading: 'Deductions per effective contract',
-    deductions: [
-      { label: 'Processing fee (2.5%)', amountVnd: WORKED_EXAMPLE_NUMBERS.processingFeeVnd },
-      { label: 'Platform commission (6%)', amountVnd: WORKED_EXAMPLE_NUMBERS.commissionVnd },
-      { label: 'Merchant-borne shipping', amountVnd: WORKED_EXAMPLE_NUMBERS.shippingVnd },
-      { label: 'Withholding tax (1.5%)', amountVnd: WORKED_EXAMPLE_NUMBERS.withholdingVnd },
-    ],
-    totalDeductionsLabel: 'Total contractual deductions',
+    totalDeductionsLabel: 'Contractual fees',
     totalDeductionsVnd: WORKED_EXAMPLE_NUMBERS.totalDeductionsVnd,
-    expectedNetLabel: 'Expected contractual net',
+    expectedNetLabel: 'Expected net',
     expectedNetVnd: WORKED_EXAMPLE_NUMBERS.expectedNetVnd,
-    actualReceivedLabel: 'Actual bank statement credit',
+    actualReceivedLabel: 'Actual received',
     actualReceivedVnd: WORKED_EXAMPLE_NUMBERS.actualReceivedVnd,
-    discrepancyLabel: 'Open discrepancy to review',
+    discrepancyLabel: 'Short by',
     discrepancyVnd: WORKED_EXAMPLE_NUMBERS.discrepancyVnd,
-    formulaNote:
-      '650.000 ₫ − 83.500 ₫ = 566.500 ₫ · 566.500 ₫ − 546.500 ₫ = 20.000 ₫',
-    findingHeading: 'Reconciliation finding & prepared draft',
-    causeLabel: 'Identified root cause',
-    causeDetail:
-      'Fee overcharge: the settlement deducted 36.250 ₫ for processing instead of 16.250 ₫ under the active contract, leaving a 20.000 ₫ gap.',
-    approvalLabel: 'Approval rule applied',
-    approvalDetail:
-      'Level-1 approval because the open discrepancy is at or below 1.000.000 ₫ and does not alter accounting books.',
-    actionLabel: 'Advisory draft ready',
-    actionDetail:
-      'DOSANA drafts a fee inquiry citing the order and evidence records. Your team reviews and decides whether to send it.',
-    inTransitNote:
-      'If an order is still within its contractual payment window, DOSANA marks it In transit and keeps claim actions locked.',
+    causeSentence: `Cause: the platform charged ${formatVnd(WORKED_EXAMPLE_NUMBERS.actualProcessingFeeVnd)} in processing fees instead of ${formatVnd(WORKED_EXAMPLE_NUMBERS.processingFeeVnd)} under contract.`,
+    breakdownSummaryLabel: 'View full contractual fee breakdown',
+    deductions: [
+      {
+        label: 'Processing fee (2.5%)',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.processingFeeVnd,
+      },
+      {
+        label: 'Platform commission (6%)',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.commissionVnd,
+      },
+      {
+        label: 'Merchant-borne shipping',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.shippingVnd,
+      },
+      {
+        label: 'Withholding tax (1.5%)',
+        amountVnd: WORKED_EXAMPLE_NUMBERS.withholdingVnd,
+      },
+    ],
+    formulaNote: WORKED_FORMULA_NOTE,
   },
   howItWorks: {
-    title: 'From raw records to reviewed decisions in four steps',
-    lead: 'Deterministic rules calculate every figure first; AI explains and drafts from verified records; an authorized person approves.',
+    title: 'From CSV to approval in four steps',
     steps: [
       {
         mood: 'greet',
-        title: 'Check sales and bank statement CSV files',
-        body: 'Check the structure of order, marketplace settlement, COD waybill, and bank statement CSV files right in the browser to spot missing columns or format issues early.',
+        title: 'Check CSV files',
+        body: 'Validate order, marketplace, COD, and bank CSV files directly in the browser.',
       },
       {
         mood: 'analyze',
         title: 'Reconcile in whole đồng',
-        body: 'Match orders against contracts effective on the order date, classify 20 root causes, and keep on-time incoming funds separate from realized losses.',
+        body: 'Match active contracts, classify 20 root causes, and separate on-time incoming funds.',
       },
       {
         mood: 'suggest',
-        title: 'Explain root causes and prepare drafts',
-        body: 'Flag customer overpayments first, link supporting evidence IDs, and draft claim, refund, or journal adjustment proposals.',
+        title: 'Explain and draft actions',
+        body: 'Flag customer overpayments first, attach evidence IDs, and draft reference claims.',
       },
       {
         mood: 'done',
-        title: 'Approve with controls and keep an audit log',
-        body: 'Discrepancies above 1.000.000 ₫ or affecting accounting books require 2-level approval. Every action is written to the audit log.',
+        title: 'Approve and log',
+        body: 'Discrepancies over 1.000.000 ₫ or book changes need 2-level approval and logging.',
       },
     ],
   },
   assistant: {
-    title: 'Ask the assistant about discrepancies and period cases',
-    lead: 'The bilingual VI/EN AI assistant reads reconciled order data with customer names, phone numbers, and bank account numbers removed or masked, and cites supporting evidence. Do not type personal data into chat.',
+    title: 'Ask the assistant about any discrepancy',
+    lead: 'Ask in Vietnamese or English about masked order discrepancies with linked evidence IDs.',
     sampleLabel: 'Sample question & answer',
     promptGroupLabel: 'Pick a sample question to preview the answer',
     userLabel: 'Sample question',
     assistantLabel: 'Sample reply from DOSANA AI',
     advisoryDisclaimer:
-      'Advisory-only response. The AI assistant never executes refunds, ledger postings, or claims.',
+      'Advisory-only — AI never executes refunds, postings, or claims; do not enter personal data in chat.',
     samples: [
       {
         id: 'fee-gap',
         buttonLabel: 'Why is the fee off?',
-        question: 'Why does sample order ORD-M-1042 have a 20.000 ₫ discrepancy?',
-        answer:
-          'Sample Shopee order ORD-M-1042 has an expected contractual net of 566.500 ₫, while the bank statement received 546.500 ₫. The 20.000 ₫ gap comes from a 36.250 ₫ processing fee charged instead of the contracted 16.250 ₫.',
+        question: `Why does sample order ORD-M-1042 have a ${formatVnd(WORKED_EXAMPLE_NUMBERS.discrepancyVnd)} discrepancy?`,
+        answer: `Order ORD-M-1042 expected ${formatVnd(WORKED_EXAMPLE_NUMBERS.expectedNetVnd)} net but received ${formatVnd(WORKED_EXAMPLE_NUMBERS.actualReceivedVnd)}. The platform charged ${formatVnd(WORKED_EXAMPLE_NUMBERS.actualProcessingFeeVnd)} for processing instead of ${formatVnd(WORKED_EXAMPLE_NUMBERS.processingFeeVnd)} under contract.`,
         evidenceLabel: 'Sample evidence IDs',
         evidenceIds: ['OMS-M-1042', 'SET-M-1042', 'BNK-M-1042'],
         nextStep:
-          'Suggested next step: review the prepared fee claim draft and confirm Level-1 approval.',
+          'Suggested next step: review the fee claim draft and confirm Level-1 approval.',
       },
       {
         id: 'in-transit',
         buttonLabel: 'Should I claim in-transit?',
-        question: 'An order was delivered recently and has not hit the bank yet. Should I file a claim?',
+        question:
+          'An order was delivered recently and has not hit the bank yet. Should I file a claim?',
         answer:
-          'Not while it is still within the contractual payment window. DOSANA places the order in In transit, excludes it from losses, and keeps claim drafts locked until it becomes overdue.',
+          'Not while inside the contractual settlement window. DOSANA marks it In transit, excludes it from losses, and keeps claim drafts locked until overdue.',
         evidenceLabel: 'Control references',
-        evidenceIds: ['Contractual settlement window', 'Claim locked while in transit'],
+        evidenceIds: [
+          'Contractual settlement window',
+          'Claim locked while in transit',
+        ],
         nextStep:
-          'Suggested next step: wait until the expected settlement date; the order moves to the overdue group at the next reconciliation run after the due date.',
+          'Suggested next step: wait for the due date; overdue orders move to the overdue group at the next reconciliation run.',
       },
       {
         id: 'approval-rule',
         buttonLabel: 'When is 2-level needed?',
-        question: 'How are customer overpayments or exposures above 1.000.000 ₫ approved?',
+        question:
+          'How are customer overpayments or exposures above 1.000.000 ₫ approved?',
         answer:
-          'Any case with open exposure above 1.000.000 ₫ or requiring accounting book changes triggers Level-2 approval. In a household shop, only the owner confirms in 2 steps; in an SME, dual control requires two different approver names and the accountant can take part (the system compares the two names and does not verify two separate logins).',
+          'Exposure over 1.000.000 ₫ or book changes need 2-level approval. Sole owners confirm in 2 steps; SMEs require two different approver names.',
         evidenceLabel: 'Governance rules',
         evidenceIds: ['Threshold 1.000.000 ₫', '2-level approval'],
         nextStep:
-          'Suggested next step: verify gross refund amount against net exposure before Step-2 confirmation.',
+          'Suggested next step: verify gross refund against net exposure before Step-2 confirmation.',
       },
     ],
   },
   audiences: {
-    title: 'Clear workspace scope and approval rules',
-    lead: 'Owners and accountants share the same reconciliation screens; they differ in household confirmation, manual case closure (owner only), and SME approval requiring two different approver names where the accountant can take part. Only the VPBank RM role is restricted to aggregate totals.',
+    title: 'Four roles with clear permissions',
     roles: [
       {
         icon: 'store',
         title: 'Household business owner',
-        scope: 'Full screens · 2-step owner confirmation',
-        body: 'Uses the same reconciliation screens as the accountant. In a household shop, only the owner confirms — in 2 steps for cases above 1.000.000 ₫ or book changes — and only the owner can close a case manually.',
+        body: 'Manages all reconciliation screens and confirms high-risk cases in 2 steps.',
+        permissions: ['All screens', '2-step confirm', 'Manual close'],
       },
       {
         icon: 'building',
         title: 'SME business director',
-        scope: 'Full screens · two-name approval',
-        body: 'Shares the reconciliation workspace with accounting and can close cases manually. Under SME dual control for cases above 1.000.000 ₫ or book changes, approval requires two different approver names and the accountant can take part; the system compares the two names and does not verify two separate logins.',
+        body: 'Cases over 1.000.000 ₫ or book changes need two differently named approvers.',
+        permissions: ['All screens', 'Two-name approval', 'Manual close'],
       },
       {
         icon: 'calculator',
         title: 'Accountant / Finance Ops',
-        scope: 'Same screens · review & SME approval',
-        body: 'Sees the same reconciliation screens, checks CSV files in the browser, and reviews adjustment drafts and audit logs. In a household shop, only the owner confirms; in an SME, the accountant can take part in the two-name approval; only the owner can close a case manually.',
+        body: 'Checks CSV files, reviews journal drafts, and joins two-name SME approvals.',
+        permissions: ['All screens', 'CSV check', 'SME co-approval'],
       },
       {
         icon: 'landmark',
         title: 'VPBank RM (Bank view)',
-        scope: 'Aggregate totals only',
-        body: 'The only role limited in screen scope: sees aggregate cashflow health totals when the merchant enables sharing, with individual orders and internal audit logs blocked.',
+        body: 'Sees aggregate cashflow totals only when sharing is enabled; no order details.',
+        permissions: ['Aggregate totals only', 'No order details'],
+        restricted: true,
       },
     ],
   },
   safety: {
     title: 'Built to control risk from the start',
-    lead: 'DOSANA never moves money or posts to your ledger on its own. Approval controls, AI consent, and VPBank sharing limits are enforced at the server for signed-in sessions.',
+    lead: 'DOSANA never moves money or edits books; approval and sharing limits are checked at the server.',
     mascotAlt: 'Dosa mascot holding a shield to protect data',
     points: [
       {
+        icon: 'advisory',
         title: 'Advisory-only suggestions',
-        body: 'Rules and AI only calculate, explain, and draft. The system never triggers refunds, ledger entries, or external claims automatically.',
+        body: 'AI only explains and drafts; it never executes refunds, postings, or claims.',
       },
       {
+        icon: 'approval',
         title: 'A person always approves',
-        body: 'Exposures above 1.000.000 ₫ or book-changing actions require 2-level approval: in a household shop only the owner confirms in 2 steps; in an SME, dual control requires two different approver names (the system compares the two names and does not verify two separate logins).',
+        body: 'Over 1.000.000 ₫, book changes: 2-step owner; SME needs two different approver names.',
       },
       {
-        title: 'Personal data removed from order data',
-        body: 'Customer names, phone numbers, and bank account numbers are removed or masked from order data before API responses, logs, or AI prompts. Do not type personal data into chat.',
+        icon: 'privacy',
+        title: 'Personal data masked in orders',
+        body: 'Buyer names, phones, and bank numbers are masked before API, logs, or AI.',
       },
       {
-        title: 'Purpose-separated consent',
-        body: 'Three independent switches cover in-browser CSV checks, AI explanations, and VPBank sharing. AI explanation and VPBank sharing consent are checked by the server for signed-in sessions.',
+        icon: 'consent',
+        title: 'Three separate consent switches',
+        body: 'Separate controls for CSV checks, AI explanations, and server-checked VPBank sharing.',
       },
     ],
   },
   faq: {
     title: 'Frequently asked questions',
-    lead: 'Key details on how DOSANA handles approvals, on-time incoming funds, and privacy.',
     items: [
       {
-        question: 'Does DOSANA automatically issue customer refunds or post accounting entries?',
+        question:
+          'Does DOSANA automatically issue customer refunds or post accounting entries?',
         answer:
-          'No. DOSANA reconciles your records, explains root causes, and drafts reference actions. Authorized people in your business always review and execute the final action.',
+          'No. DOSANA reconciles your records, explains root causes, and drafts reference actions. Authorized people in your business always review and execute the final action. For SMEs, the system compares two different approver names; it does not verify two separate logins.',
       },
       {
-        question: 'Are recently delivered orders counted as lost revenue before the money arrives?',
+        question:
+          'Are recently delivered orders counted as lost revenue before the money arrives?',
         answer:
           'No. Orders still inside their contractual settlement window are grouped under In transit, excluded from losses, and locked against premature claims.',
       },
