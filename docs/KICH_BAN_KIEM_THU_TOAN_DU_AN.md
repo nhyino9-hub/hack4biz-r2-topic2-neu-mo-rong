@@ -44,7 +44,7 @@ cd frontend; $env:VITE_API_URL='http://127.0.0.1:8000/api'; npm run dev -- --hos
 
 | Mã TC | Kịch bản kiểm thử | Thao tác thực hiện | Kết quả mong đợi | Đạt |
 |---|---|---|---|---|
-| `TC-AUTH-01` | Đăng nhập Demo 1 chạm (4 vai trò) | Lần lượt chọn `Chủ hộ (HKD)`, `Giám đốc SME`, `Kế toán`, `VPBank RM` → bấm **Vào Demo ngay (1 chạm)** | Vào đúng màn hình mặc định (`SC-1` cho 3 vai trò cửa hàng; `SC-7` cho `VPBank RM`); góc trên hiển thị đúng vai trò & nhãn `Phiên ký HMAC-SHA256 từ Backend`. | [ ] |
+| `TC-AUTH-01` | Đăng nhập Demo 1 chạm (4 vai trò) | Lần lượt chọn `Chủ hộ (HKD)`, `Giám đốc SME`, `Kế toán`, `VPBank RM` → bấm **Vào dùng thử** | Vào đúng màn hình mặc định (`SC-1` cho 3 vai trò cửa hàng; `SC-7` cho `VPBank RM`); góc trên hiển thị đúng vai trò & nhãn `Phiên ký HMAC-SHA256 từ Backend`. | [ ] |
 | `TC-AUTH-02` | Đăng nhập bằng nút Google thật | Chọn vai trò bất kỳ → bấm nút **"Tiếp tục với Google"** → chọn tài khoản Gmail trên popup Google | Popup Google hoàn tất → tự gọi `POST /api/auth/google` → Backend xác thực với Google `tokeninfo` → đăng nhập thành công; tên hiển thị không lộ email gốc (`@`). | [ ] |
 | `TC-AUTH-03` | Từ chối JWT giả / sai định dạng | Mở mục **Nhập Google ID Token thủ công** → dán chuỗi `abc.def` hoặc JWT hết hạn → bấm **Đăng nhập Google** | Trả lỗi `401` hiển thị cảnh báo đỏ rõ ràng, không cho vào hệ thống. | [ ] |
 | `TC-AUTH-04` | Chặn truy cập API không có phiên (`401`) | Dùng trình duyệt/curl gọi trực tiếp `GET /api/merchants/MCH-018/daily-summary`, `/policy`, `/simulated-orders`, `/orders/ORD-00047/approvals` không kèm `X-Session-Token` | Cả 4 endpoint đều trả `401 Unauthorized` (fail-closed). | [ ] |
