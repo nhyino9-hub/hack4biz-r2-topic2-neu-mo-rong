@@ -67,7 +67,10 @@ export interface AiAdvisorService {
     draftType: DraftType,
     signal?: AbortSignal,
   ): Promise<string>
-  getVpbankSuggestion(order: OrderDetail): VpbankSuggestionData | null
+  getVpbankSuggestion(
+    order: OrderDetail,
+    locale?: Locale,
+  ): VpbankSuggestionData | null
 }
 
 export interface ConsentStorage {

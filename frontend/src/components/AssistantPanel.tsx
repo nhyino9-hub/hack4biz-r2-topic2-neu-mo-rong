@@ -20,7 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import {
   useAssistantService,
   useChatHistoryStorage,
@@ -59,6 +59,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
+
+const ASSISTANT_ERROR_FALLBACK = 'Không thể nhận phản hồi từ Trợ lý AI lúc này.'
 
 export interface AssistantPanelProps {
   open: boolean
@@ -584,11 +586,7 @@ export function AssistantPanel({
       }
     } catch (err: unknown) {
       if (controller.signal.aborted) return
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể nhận phản hồi từ Trợ lý AI lúc này.',
-      )
+      setError(err instanceof Error ? err.message : ASSISTANT_ERROR_FALLBACK)
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null
@@ -609,6 +607,13 @@ export function AssistantPanel({
     }
   }
 
+  const displayError =
+    error === null
+      ? null
+      : error === ASSISTANT_ERROR_FALLBACK && locale === 'en'
+        ? 'Unable to get a response from the AI Assistant right now.'
+        : errorText(error, locale)
+
   return (
     <>
       {!isDocked && (
@@ -622,7 +627,11 @@ export function AssistantPanel({
         id="dosana-assistant-panel"
         role={isDocked ? 'complementary' : 'dialog'}
         aria-modal={isDocked ? undefined : true}
-        aria-label="Trợ lý AI hiểu ngữ cảnh DOSANA"
+        aria-label={
+          locale === 'en'
+            ? 'DOSANA context-aware AI assistant'
+            : 'Trợ lý AI hiểu ngữ cảnh DOSANA'
+        }
         className="fixed inset-y-2.5 right-2.5 z-50 flex w-[calc(100vw-1.25rem)] max-w-[400px] flex-col overflow-hidden rounded-[22px] border border-surface-border bg-card shadow-xl print:hidden xl:static xl:inset-auto xl:z-auto xl:h-full xl:w-[380px] xl:max-w-none xl:shrink-0 xl:shadow-sm"
       >
         {/* Header */}
@@ -1014,17 +1023,20 @@ export function AssistantPanel({
                       <div className="flex flex-wrap gap-2 font-mono text-[11px] text-ink tabular-nums">
                         {typeof proof.backend_value_vnd === 'number' && (
                           <span>
-                            Quan sát: {formatVnd(proof.backend_value_vnd)}
+                            {locale === 'en' ? 'Observed:' : 'Quan sát:'}{' '}
+                            {formatVnd(proof.backend_value_vnd)}
                           </span>
                         )}
                         {typeof proof.recomputed_value_vnd === 'number' && (
                           <span>
-                            Tái tính: {formatVnd(proof.recomputed_value_vnd)}
+                            {locale === 'en' ? 'Recomputed:' : 'Tái tính:'}{' '}
+                            {formatVnd(proof.recomputed_value_vnd)}
                           </span>
                         )}
                         {typeof proof.delta_vnd === 'number' && (
                           <span className="font-semibold text-status-warning-fg">
-                            Lệch: {formatVnd(proof.delta_vnd)}
+                            {locale === 'en' ? 'Difference:' : 'Lệch:'}{' '}
+                            {formatVnd(proof.delta_vnd)}
                           </span>
                         )}
                       </div>
@@ -1154,11 +1166,13 @@ export function AssistantPanel({
           </div>
         )}
 
-        {error && (
+        {displayError && (
           <div className="space-y-2">
             <Alert variant="destructive">
               <CircleAlert aria-hidden="true" />
-              <AlertDescription className="text-xs">{error}</AlertDescription>
+              <AlertDescription className="text-xs">
+                {displayError}
+              </AlertDescription>
             </Alert>
             <div className="space-y-1.5 rounded-2xl border border-surface-border bg-card p-3">
               <span className="block text-[10.5px] font-semibold text-ink-muted">
@@ -1230,7 +1244,7 @@ export function AssistantPanel({
             <Send className="size-3.5" aria-hidden="true" />
           </Button>
         </form>
-        <AiBanner />
+        <AiBanner locale={locale} />
       </div>
     </aside>
     </>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CircleAlert, TriangleAlert } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import type {
   ActorRole,
@@ -41,6 +41,106 @@ const EVIDENCE_SOURCE_LABEL: Record<EvidenceSource, string> = {
   Ticket: 'Phiếu hỗ trợ',
 }
 
+const EVIDENCE_SOURCE_LABEL_EN: Record<EvidenceSource, string> = {
+  OMS: 'Order (OMS)',
+  Payment: 'Payment',
+  Refund: 'Refund',
+  COD: 'COD collection',
+  Settlement: 'Settlement',
+  BankStatement: 'Bank statement',
+  GL: 'General ledger',
+  Ticket: 'Support ticket',
+}
+
+function evidenceSourceLabel(source: EvidenceSource, locale: Locale): string {
+  return locale === 'en'
+    ? (EVIDENCE_SOURCE_LABEL_EN[source] ?? source)
+    : (EVIDENCE_SOURCE_LABEL[source] ?? source)
+}
+
+const LOAD_ERROR_FALLBACK = 'Không thể tải chi tiết đơn hàng.'
+
+const COPY = {
+  vi: {
+    loadError: LOAD_ERROR_FALLBACK,
+    back: 'Quay lại',
+    loading: (orderId: string) => `Đang tải chi tiết đơn hàng ${orderId}...`,
+    notFoundLive: (orderId: string) =>
+      `Không tìm thấy dữ liệu đơn hàng ${orderId}.`,
+    notFoundMock: (orderId: string) =>
+      `Chưa có dữ liệu mock cho đơn hàng ${orderId}.`,
+    retry: 'Thử lại',
+    srOrderSuffix: (orderId: string) => ` — đơn ${orderId}`,
+    inTransitSubtitle: 'Tiền đang về trong hạn quyết toán — chưa cần hành động',
+    overpaidSubtitle: 'Shop đang giữ thừa tiền của khách',
+    unreceivedSubtitle: 'Shop chưa nhận được',
+    zeroExposureSubtitle: 'Không lệch tiền (điều chỉnh sổ / kiểm tra)',
+    moneyFlowTitle: 'Đường đi của tiền',
+    emptyEvidence: 'Chưa có bản ghi bằng chứng cho đơn hàng này.',
+    mismatchBadge: 'Lệch',
+    contractualNetLabel: 'Thực nhận theo hợp đồng',
+    notDetermined: 'Chưa xác định',
+    colLineItem: 'Khoản mục',
+    colAmount: 'Số tiền (VND)',
+    rowGmv: 'GMV đơn hàng',
+    rowSellerBasis: 'Cơ sở tính phí người bán',
+    rowCustomerPayable: 'Khách hàng phải trả',
+    rowProcessingFee: 'Phí xử lý thanh toán',
+    rowCommission: 'Phí hoa hồng sàn',
+    rowWithholding: 'Thuế khấu trừ tại nguồn',
+    rowShippingMerchant: 'Phí vận chuyển người bán chịu',
+    rowTotalFees: 'Tổng các khoản phí & khấu trừ',
+    rowOpenExposure: 'Giá trị sai lệch mở',
+    proposalTitle: 'Đề xuất xử lý',
+    metaApprovalLevel: 'Cấp duyệt',
+    metaChangesBooks: 'Sửa sổ kế toán',
+    yes: 'Có',
+    no: 'Không',
+    metaOwnerTeam: 'Phụ trách',
+    metaExpectedPayout: 'Dự kiến chi trả',
+    metaRootCauseCode: 'Mã lỗi',
+  },
+  en: {
+    loadError: 'Unable to load order details.',
+    back: 'Back',
+    loading: (orderId: string) => `Loading order ${orderId}...`,
+    notFoundLive: (orderId: string) => `Order ${orderId} was not found.`,
+    notFoundMock: (orderId: string) =>
+      `No sample data for order ${orderId} yet.`,
+    retry: 'Retry',
+    srOrderSuffix: (orderId: string) => ` — order ${orderId}`,
+    inTransitSubtitle:
+      'Funds in transit within the settlement window — no action needed',
+    overpaidSubtitle: 'Shop is holding customer overpayment',
+    unreceivedSubtitle: 'Not yet received by shop',
+    zeroExposureSubtitle: 'No cash discrepancy (ledger adjustment / review)',
+    moneyFlowTitle: 'Money flow',
+    emptyEvidence: 'No evidence records for this order yet.',
+    mismatchBadge: 'Mismatch',
+    contractualNetLabel: 'Contractual net payout',
+    notDetermined: 'Not determined',
+    colLineItem: 'Line item',
+    colAmount: 'Amount (VND)',
+    rowGmv: 'Order GMV',
+    rowSellerBasis: 'Seller fee basis',
+    rowCustomerPayable: 'Customer payable',
+    rowProcessingFee: 'Payment processing fee',
+    rowCommission: 'Marketplace commission',
+    rowWithholding: 'Withholding tax',
+    rowShippingMerchant: 'Seller-paid shipping fee',
+    rowTotalFees: 'Total fees & deductions',
+    rowOpenExposure: 'Open discrepancy',
+    proposalTitle: 'Recommended action',
+    metaApprovalLevel: 'Approval level',
+    metaChangesBooks: 'Affects accounting books',
+    yes: 'Yes',
+    no: 'No',
+    metaOwnerTeam: 'Owner team',
+    metaExpectedPayout: 'Expected payout date',
+    metaRootCauseCode: 'Root cause code',
+  },
+} as const
+
 interface OrderDetailProps {
   orderId: string
   businessType?: BusinessType
@@ -63,6 +163,7 @@ export function OrderDetail({
   onOrderMutated,
 }: OrderDetailProps) {
   const revenueRepo = useRevenueRepository()
+  const c = COPY[locale]
   const [order, setOrder] = useState<OrderDetailData | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -92,9 +193,7 @@ export function OrderDetail({
         setOrder(null)
         setNotFound(false)
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải chi tiết đơn hàng.',
+          err instanceof Error ? err.message : LOAD_ERROR_FALLBACK,
         )
       })
       .finally(() => {
@@ -119,20 +218,26 @@ export function OrderDetail({
       order.fees.shipping_merchant_vnd
     : 0
 
+  const displayError = error
+    ? error === LOAD_ERROR_FALLBACK
+      ? c.loadError
+      : errorText(error, locale)
+    : null
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button type="button" variant="outline" size="sm" onClick={onBack}>
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Quay lại
+          {c.back}
         </Button>
-        <MockNotice />
+        <MockNotice locale={locale} />
       </div>
 
       {loading && (
         <Card role="status" aria-live="polite">
           <CardContent className="text-sm text-muted-foreground">
-            Đang tải chi tiết đơn hàng {orderId}...
+            {c.loading(orderId)}
           </CardContent>
         </Card>
       )}
@@ -141,20 +246,20 @@ export function OrderDetail({
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
             {revenueRepo.isLiveMode()
-              ? `Không tìm thấy dữ liệu đơn hàng ${orderId}.`
-              : `Chưa có dữ liệu mock cho đơn hàng ${orderId}.`}
+              ? c.notFoundLive(orderId)
+              : c.notFoundMock(orderId)}
           </CardContent>
         </Card>
       )}
 
-      {!loading && error && (
+      {!loading && displayError && (
         <Alert
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
           <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>{error}</span>
+            <span>{displayError}</span>
             <Button
               type="button"
               variant="outline"
@@ -166,7 +271,7 @@ export function OrderDetail({
                 setRetryCount((n) => n + 1)
               }}
             >
-              Thử lại
+              {c.retry}
             </Button>
           </AlertDescription>
         </Alert>
@@ -185,8 +290,8 @@ export function OrderDetail({
               tabIndex={-1}
               className="mt-1 rounded-sm text-xl font-semibold sm:text-2xl"
             >
-              {rootCauseName(order.root_cause_code)}
-              <span className="sr-only"> — đơn {order.order_id}</span>
+              {rootCauseName(order.root_cause_code, locale)}
+              <span className="sr-only">{c.srOrderSuffix(order.order_id)}</span>
             </h2>
             <p className="mt-2 text-3xl font-semibold tracking-tight whitespace-nowrap tabular-nums">
               {order.root_cause_code === 'IN_TRANSIT'
@@ -195,12 +300,12 @@ export function OrderDetail({
             </p>
             <p className="text-sm text-muted-foreground">
               {order.root_cause_code === 'IN_TRANSIT'
-                ? 'Tiền đang về trong hạn quyết toán — chưa cần hành động'
+                ? c.inTransitSubtitle
                 : order.open_exposure_vnd < 0
-                  ? 'Shop đang giữ thừa tiền của khách'
+                  ? c.overpaidSubtitle
                   : order.open_exposure_vnd > 0
-                    ? 'Shop chưa nhận được'
-                    : 'Không lệch tiền (điều chỉnh sổ / kiểm tra)'}
+                    ? c.unreceivedSubtitle
+                    : c.zeroExposureSubtitle}
             </p>
             </div>
           </header>
@@ -210,12 +315,12 @@ export function OrderDetail({
               <Card>
                 <CardHeader>
                   <CardTitle>
-                    <h3 className="text-base font-semibold">Đường đi của tiền</h3>
+                    <h3 className="text-base font-semibold">{c.moneyFlowTitle}</h3>
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   {order.evidence.length === 0 ? (
-                    <p className="text-muted-foreground">Chưa có bản ghi bằng chứng cho đơn hàng này.</p>
+                    <p className="text-muted-foreground">{c.emptyEvidence}</p>
                   ) : (
                     <ol>
                       {order.evidence.map((item) => (
@@ -230,11 +335,11 @@ export function OrderDetail({
                           <div className={`rounded-lg border p-3 ${item.mismatch ? 'border-destructive/50 bg-[#fdf3f2]' : 'border-border'}`}>
                             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                               <p className="font-semibold">
-                                {EVIDENCE_SOURCE_LABEL[item.source] ?? item.source}
+                                {evidenceSourceLabel(item.source, locale)}
                                 {item.mismatch && (
                                   <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs text-white">
                                     <TriangleAlert className="size-3" aria-hidden="true" />
-                                    Lệch
+                                    {c.mismatchBadge}
                                   </span>
                                 )}
                               </p>
@@ -254,25 +359,25 @@ export function OrderDetail({
 
               <details className="surface p-4">
                 <summary className="cursor-pointer font-semibold">
-                  Thực nhận theo hợp đồng:{' '}
+                  {c.contractualNetLabel}:{' '}
                   {typeof order.contractual_net_vnd === 'number'
                     ? formatVnd(order.contractual_net_vnd)
-                    : 'Chưa xác định'}
+                    : c.notDetermined}
                 </summary>
                 <div className="mt-3">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead scope="col">Khoản mục</TableHead>
+                      <TableHead scope="col">{c.colLineItem}</TableHead>
                       <TableHead scope="col" className="text-right">
-                        Số tiền (VND)
+                        {c.colAmount}
                       </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        GMV đơn hàng
+                        {c.rowGmv}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(order.gmv_vnd)}
@@ -280,7 +385,7 @@ export function OrderDetail({
                     </TableRow>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        Cơ sở tính phí người bán
+                        {c.rowSellerBasis}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(order.seller_basis_vnd)}
@@ -288,7 +393,7 @@ export function OrderDetail({
                     </TableRow>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        Khách hàng phải trả
+                        {c.rowCustomerPayable}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(order.customer_payable_vnd)}
@@ -296,7 +401,7 @@ export function OrderDetail({
                     </TableRow>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        Phí xử lý thanh toán
+                        {c.rowProcessingFee}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(order.fees.processing_fee_vnd)}
@@ -304,7 +409,7 @@ export function OrderDetail({
                     </TableRow>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        Phí hoa hồng sàn
+                        {c.rowCommission}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(order.fees.commission_vnd)}
@@ -312,7 +417,7 @@ export function OrderDetail({
                     </TableRow>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        Thuế khấu trừ tại nguồn
+                        {c.rowWithholding}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(order.fees.withholding_vnd)}
@@ -320,7 +425,7 @@ export function OrderDetail({
                     </TableRow>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        Phí vận chuyển người bán chịu
+                        {c.rowShippingMerchant}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(order.fees.shipping_merchant_vnd)}
@@ -328,7 +433,7 @@ export function OrderDetail({
                     </TableRow>
                     <TableRow>
                       <TableCell className="whitespace-normal">
-                        Tổng các khoản phí &amp; khấu trừ
+                        {c.rowTotalFees}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatVnd(totalFeesVnd)}
@@ -338,17 +443,17 @@ export function OrderDetail({
                   <TableFooter>
                     <TableRow>
                       <th scope="row" className="p-2 text-left font-semibold">
-                        Thực nhận theo hợp đồng
+                        {c.contractualNetLabel}
                       </th>
                       <TableCell className="text-right font-semibold tabular-nums">
                         {typeof order.contractual_net_vnd === 'number'
                           ? formatVnd(order.contractual_net_vnd)
-                          : 'Chưa xác định'}
+                          : c.notDetermined}
                       </TableCell>
                     </TableRow>
                     <TableRow>
                       <th scope="row" className="p-2 text-left font-semibold">
-                        Giá trị sai lệch mở
+                        {c.rowOpenExposure}
                       </th>
                       <TableCell className="text-right font-semibold tabular-nums">
                         {formatVnd(order.open_exposure_vnd)}
@@ -362,34 +467,35 @@ export function OrderDetail({
               <AiAssist
                 key={order.order_id}
                 order={order}
+                locale={locale}
                 onOpenConsent={onOpenConsent}
               />
-              <VpbankSuggestion key={order.order_id} order={order} />
+              <VpbankSuggestion locale={locale} key={order.order_id} order={order} />
             </div>
 
-            <section aria-label="Đề xuất xử lý" className="min-w-0 space-y-4 lg:sticky lg:top-4">
+            <section aria-label={c.proposalTitle} className="min-w-0 space-y-4 lg:sticky lg:top-4">
               <Card>
                 <CardHeader>
                   <CardTitle>
-                    <h3 className="text-base font-semibold">Đề xuất xử lý</h3>
+                    <h3 className="text-base font-semibold">{c.proposalTitle}</h3>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                    <dt className="text-muted-foreground">Cấp duyệt</dt>
+                    <dt className="text-muted-foreground">{c.metaApprovalLevel}</dt>
                     <dd className="text-right font-semibold">{order.approval_level}</dd>
-                    <dt className="text-muted-foreground">Sửa sổ kế toán</dt>
-                    <dd className="text-right font-semibold">{order.changes_books ? 'Có' : 'Không'}</dd>
-                    <dt className="text-muted-foreground">Phụ trách</dt>
+                    <dt className="text-muted-foreground">{c.metaChangesBooks}</dt>
+                    <dd className="text-right font-semibold">{order.changes_books ? c.yes : c.no}</dd>
+                    <dt className="text-muted-foreground">{c.metaOwnerTeam}</dt>
                     <dd className="text-right font-semibold break-words">
-                      {ownerTeamLabel(order.owner_team)}
+                      {ownerTeamLabel(order.owner_team, locale)}
                     </dd>
-                    <dt className="text-muted-foreground">Dự kiến chi trả</dt>
-                    <dd className="text-right font-semibold">{order.expected_payout_date ?? 'Chưa xác định'}</dd>
-                    <dt className="text-muted-foreground">Mã lỗi</dt>
+                    <dt className="text-muted-foreground">{c.metaExpectedPayout}</dt>
+                    <dd className="text-right font-semibold">{order.expected_payout_date ?? c.notDetermined}</dd>
+                    <dt className="text-muted-foreground">{c.metaRootCauseCode}</dt>
                     <dd className="text-right font-mono text-xs break-all">{order.root_cause_code}</dd>
                   </dl>
-                  <AiBanner />
+                  <AiBanner locale={locale} />
                   <ApprovalForm
                     key={order.order_id}
                     orderId={order.order_id}

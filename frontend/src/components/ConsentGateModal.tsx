@@ -7,6 +7,7 @@ import {
   ShieldOff,
   X,
 } from 'lucide-react'
+import { errorText } from '@/application/errors'
 import { useConsentWriter } from '@/di/context'
 import { t, type MessageKey } from '@/domain/i18n'
 import type {
@@ -196,7 +197,7 @@ export function ConsentGateModal({
             >
               <CircleAlert className="size-4" aria-hidden="true" />
               <AlertDescription className="text-xs font-medium">
-                {error}
+                {errorText(error, locale)}
               </AlertDescription>
             </Alert>
           )}

@@ -1,3 +1,5 @@
+import type { Locale } from './types.ts'
+
 export interface CsvErrorRow {
   lineNumber: number
   recordId: string
@@ -22,7 +24,10 @@ export interface CsvLineParseResult {
   error: string | null
 }
 
-export function parseCsvLine(line: string): CsvLineParseResult {
+export function parseCsvLine(
+  line: string,
+  locale: Locale = 'vi',
+): CsvLineParseResult {
   const fields: string[] = []
   let current = ''
   let inQuotes = false
@@ -54,7 +59,10 @@ export function parseCsvLine(line: string): CsvLineParseResult {
       } else {
         return {
           fields,
-          error: 'Ký tự không hợp lệ ngay sau dấu ngoặc kép đóng',
+          error:
+            locale === 'en'
+              ? 'Invalid character right after closing quote'
+              : 'Ký tự không hợp lệ ngay sau dấu ngoặc kép đóng',
         }
       }
     } else if (ch === '"' && atFieldStart) {
@@ -71,7 +79,11 @@ export function parseCsvLine(line: string): CsvLineParseResult {
   }
 
   if (inQuotes) {
-    return { fields, error: 'Dấu ngoặc kép chưa được đóng' }
+    return {
+      fields,
+      error:
+        locale === 'en' ? 'Unclosed quote' : 'Dấu ngoặc kép chưa được đóng',
+    }
   }
 
   fields.push(current)
@@ -84,6 +96,7 @@ export function parseCsvContent(
   fileSizeBytes: number,
   fileKindLabel: string,
   duplicateFileWarning: boolean,
+  locale: Locale = 'vi',
 ): CsvCheckResult | { error: string } {
   const cleaned = rawText.replace(/^\uFEFF/, '')
   const rawLines = cleaned.split(/\r\n|\r|\n/)
@@ -97,12 +110,22 @@ export function parseCsvContent(
   }
 
   if (headerIndex === -1) {
-    return { error: 'File CSV trống — không có dòng tiêu đề hay dữ liệu.' }
+    return {
+      error:
+        locale === 'en'
+          ? 'CSV file is empty — no header or data rows.'
+          : 'File CSV trống — không có dòng tiêu đề hay dữ liệu.',
+    }
   }
 
-  const parsedHeader = parseCsvLine(rawLines[headerIndex])
+  const parsedHeader = parseCsvLine(rawLines[headerIndex], locale)
   if (parsedHeader.error) {
-    return { error: `Lỗi cú pháp dòng tiêu đề: ${parsedHeader.error}.` }
+    return {
+      error:
+        locale === 'en'
+          ? `Header row syntax error: ${parsedHeader.error}.`
+          : `Lỗi cú pháp dòng tiêu đề: ${parsedHeader.error}.`,
+    }
   }
   const headerColumns = parsedHeader.fields.map((col) => col.trim())
   const expectedColCount = headerColumns.length
@@ -119,7 +142,7 @@ export function parseCsvContent(
     if (line.trim().length === 0) continue
 
     totalRows += 1
-    const parsed = parseCsvLine(line)
+    const parsed = parseCsvLine(line, locale)
     const lineNumber = i + 1
 
     if (parsed.error) {
@@ -145,7 +168,10 @@ export function parseCsvContent(
         firstErrors.push({
           lineNumber,
           recordId,
-          reason: `Sai số cột (có ${cols.length} cột, tiêu đề có ${expectedColCount} cột)`,
+          reason:
+            locale === 'en'
+              ? `Column count mismatch (found ${cols.length}, header has ${expectedColCount})`
+              : `Sai số cột (có ${cols.length} cột, tiêu đề có ${expectedColCount} cột)`,
         })
       }
       continue
@@ -157,7 +183,10 @@ export function parseCsvContent(
         firstErrors.push({
           lineNumber,
           recordId: '',
-          reason: `Cột đầu tiên bị trống (${cols.length}/${expectedColCount} cột)`,
+          reason:
+            locale === 'en'
+              ? `First column is empty (${cols.length}/${expectedColCount} columns)`
+              : `Cột đầu tiên bị trống (${cols.length}/${expectedColCount} cột)`,
         })
       }
       continue

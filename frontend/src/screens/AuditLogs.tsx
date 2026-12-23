@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CircleAlert, ClipboardList, RefreshCw, ShieldCheck } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import type { ActorRole, AuditLogEntry, Locale, Merchant } from '@/domain/types'
 import { getLocalAudits } from '@/lib/localAuditSession'
@@ -87,7 +87,7 @@ export function AuditLogs({
 
   return (
     <div className="space-y-4">
-      <MockNotice />
+      <MockNotice locale={locale} />
 
       <section aria-label={locale === 'en' ? 'Audit timeline' : 'Nhật ký kiểm toán'}>
         <Card>
@@ -111,7 +111,11 @@ export function AuditLogs({
                     className="border-surface-border bg-surface-subtle font-mono text-xs font-semibold text-ink tabular-nums"
                   >
                     {totalAuditCount}{' '}
-                    {locale === 'en' ? 'entries' : 'bản ghi'}
+                    {locale === 'en'
+                      ? totalAuditCount === 1
+                        ? 'entry'
+                        : 'entries'
+                      : 'bản ghi'}
                   </Badge>
                 )}
                 {!isRmReadOnly && (
@@ -174,7 +178,7 @@ export function AuditLogs({
                       ? locale === 'en'
                         ? 'Unable to load audit logs.'
                         : 'Không thể tải nhật ký kiểm toán.'
-                      : logsError}
+                      : errorText(logsError, locale)}
                   </span>
                   <Button
                     type="button"

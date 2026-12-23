@@ -8,14 +8,16 @@ import {
   Lock,
   Sparkles,
 } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import {
   useAiAdvisor,
   useConsentStorage,
   useRevenueRepository,
 } from '@/di/context'
 import type {
+  DraftOption,
   DraftType,
+  Locale,
   MerchantConsent,
   OrderDetail,
   OrderExplanation,
@@ -34,17 +36,142 @@ import {
 
 export interface AiAssistProps {
   order: OrderDetail
+  locale?: Locale
   onOpenConsent?: () => void
 }
+
+const EXPLAIN_ERROR_FALLBACK = 'Không thể tạo giải thích AI lúc này.'
+const DRAFT_ERROR_FALLBACK = 'Không thể soạn bản nháp lúc này.'
+const COPY_ERROR_FALLBACK =
+  'Trình duyệt không cho phép sao chép tự động. Vui lòng chọn nội dung trong ô nháp và nhấn Ctrl+C.'
+
+const DRAFT_LABEL_EN: Record<DraftType, string> = {
+  claim: 'Claim draft (marketplace / carrier)',
+  refund: 'Customer refund draft',
+  journal: 'Ledger adjustment draft',
+}
+
+const KNOWN_DISABLED_REASON_EN: Record<string, string> = {
+  'Đơn đang trong hạn quyết toán — chưa được khiếu nại':
+    'Order is within the settlement window — claims are locked',
+  'Chỉ bật khi shop còn thiếu tiền phải thu (sai lệch mở > 0 ₫).':
+    'Only enabled when the shop is owed funds (open discrepancy > 0 ₫).',
+  'Chỉ bật khi shop đang giữ thừa tiền của khách (sai lệch mở < 0 ₫).':
+    'Only enabled when the shop is holding customer overpayment (open discrepancy < 0 ₫).',
+  'Đơn hàng này không phát sinh điều chỉnh sổ kế toán.':
+    'This order does not require an accounting ledger adjustment.',
+}
+
+function draftOptionLabel(option: DraftOption, locale: Locale): string {
+  return locale === 'en'
+    ? (DRAFT_LABEL_EN[option.type] ?? option.label)
+    : option.label
+}
+
+function draftDisabledReason(
+  reason: string | null,
+  locale: Locale,
+): string | null {
+  if (!reason || locale !== 'en') return reason
+  return KNOWN_DISABLED_REASON_EN[reason] ?? reason
+}
+
+const COPY = {
+  vi: {
+    sectionAria: 'AI giải thích và soạn nháp',
+    title: 'AI giải thích & soạn nháp',
+    simBadge: 'Mô phỏng AI — chưa nối dịch vụ AI',
+    description:
+      'Luật đối soát cung cấp số liệu và phạm vi hành động; AI chỉ tóm tắt lời giải thích và tạo bản nháp để người phụ trách kiểm tra.',
+    consentChecking: 'Đang kiểm tra trạng thái đồng ý sử dụng AI giải thích...',
+    consentFailed:
+      'Không thể xác minh trạng thái đồng ý từ hệ thống — AI giải thích tạm khóa.',
+    consentRevoked:
+      'Đồng ý dữ liệu đã bị thu hồi phía hệ thống — AI giải thích đang khóa.',
+    consentNeeded:
+      'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong mục Hồ sơ & chứng từ trước khi chạy AI.',
+    openConsentBtn: 'Mở Hồ sơ & chứng từ',
+    explaining: 'Đang giải thích...',
+    explainBtn: 'Giải thích đơn này',
+    explainedCaption: (orderId: string) =>
+      `Tổng hợp từ số liệu & bằng chứng của đơn ${orderId}`,
+    explainLoading: (orderId: string) =>
+      `Đang tạo giải thích ngắn gọn từ dữ liệu đối soát của đơn ${orderId}...`,
+    explainError: EXPLAIN_ERROR_FALLBACK,
+    figuresUnchanged: 'Số liệu đối soát trên trang vẫn giữ nguyên.',
+    retry: 'Thử lại',
+    whatHappened: 'Chuyện gì xảy ra:',
+    why: 'Vì sao:',
+    nextStep: 'Nên làm gì:',
+    draftSectionTitle: 'Soạn nháp xử lý',
+    draftSectionHint: 'Không tự gửi — phê duyệt tại cột Đề xuất xử lý',
+    draftGroupAria: 'Chọn loại bản nháp',
+    draftLoading: (label: string, orderId: string) =>
+      `Đang tạo ${label} từ dữ liệu đơn ${orderId}...`,
+    draftFallbackName: 'bản nháp',
+    draftError: DRAFT_ERROR_FALLBACK,
+    draftTextareaLabel: (label: string) => `${label} (chỉ đọc)`,
+    draftDefaultTitle: 'Nội dung bản nháp',
+    copied: 'Đã sao chép',
+    copy: 'Sao chép',
+    copyError: COPY_ERROR_FALLBACK,
+  },
+  en: {
+    sectionAria: 'AI explanation and draft',
+    title: 'AI explanation & draft',
+    simBadge: 'AI simulation — AI service not connected',
+    description:
+      'Reconciliation rules provide the figures and allowed actions; AI only summarizes the explanation and drafts text for review.',
+    consentChecking: 'Checking AI explanation consent status...',
+    consentFailed:
+      'Unable to verify consent status from the server — AI explanation is locked.',
+    consentRevoked:
+      'Data consent was revoked on the server — AI explanation is locked.',
+    consentNeeded:
+      'Enable "Allow AI to read reconciled metrics for explanations (ai_explanation)" in Consent & Privacy before running AI.',
+    openConsentBtn: 'Open Consent & Privacy',
+    explaining: 'Explaining...',
+    explainBtn: 'Explain this order',
+    explainedCaption: (orderId: string) =>
+      `Summarized from figures & evidence for order ${orderId}`,
+    explainLoading: (orderId: string) =>
+      `Generating a brief explanation from reconciliation data for order ${orderId}...`,
+    explainError: 'Unable to generate an AI explanation right now.',
+    figuresUnchanged: 'Reconciliation figures on this page remain unchanged.',
+    retry: 'Retry',
+    whatHappened: 'What happened:',
+    why: 'Why:',
+    nextStep: 'Recommended next step:',
+    draftSectionTitle: 'Draft action message',
+    draftSectionHint:
+      'Never sent automatically — approve in the Recommended action panel',
+    draftGroupAria: 'Choose draft type',
+    draftLoading: (label: string, orderId: string) =>
+      `Generating ${label} from data for order ${orderId}...`,
+    draftFallbackName: 'draft',
+    draftError: 'Unable to generate a draft right now.',
+    draftTextareaLabel: (label: string) => `${label} (read-only)`,
+    draftDefaultTitle: 'Draft content',
+    copied: 'Copied',
+    copy: 'Copy',
+    copyError:
+      'Your browser blocked automatic copying. Please select the draft text and press Ctrl+C.',
+  },
+} as const
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
 }
 
-export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
+export function AiAssist({
+  order,
+  locale = 'vi',
+  onOpenConsent,
+}: AiAssistProps) {
   const revenueRepo = useRevenueRepository()
   const aiAdvisor = useAiAdvisor()
   const consentStorage = useConsentStorage()
+  const c = COPY[locale]
   const idPrefix = useId()
   const [apiConsent, setApiConsent] = useState<MerchantConsent | null>(null)
   const [consentLoaded, setConsentLoaded] = useState<boolean>(false)
@@ -146,9 +273,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
       .catch((err: unknown) => {
         if (controller.signal.aborted || isAbortError(err)) return
         setExplainError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tạo giải thích AI lúc này.',
+          err instanceof Error ? err.message : EXPLAIN_ERROR_FALLBACK,
         )
       })
       .finally(() => {
@@ -180,9 +305,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
         if (controller.signal.aborted || isAbortError(err)) return
         setDraftText(null)
         setDraftError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể soạn bản nháp lúc này.',
+          err instanceof Error ? err.message : DRAFT_ERROR_FALLBACK,
         )
       })
       .finally(() => {
@@ -208,14 +331,34 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
       }, 2500)
     } catch {
       setCopied(false)
-      setCopyError(
-        'Trình duyệt không cho phép sao chép tự động. Vui lòng chọn nội dung trong ô nháp và nhấn Ctrl+C.',
-      )
+      setCopyError(COPY_ERROR_FALLBACK)
     }
   }
 
+  const displayExplainError = explainError
+    ? explainError === EXPLAIN_ERROR_FALLBACK
+      ? c.explainError
+      : errorText(explainError, locale)
+    : null
+
+  const displayDraftError = draftError
+    ? draftError === DRAFT_ERROR_FALLBACK
+      ? c.draftError
+      : errorText(draftError, locale)
+    : null
+
+  const displayCopyError = copyError
+    ? copyError === COPY_ERROR_FALLBACK
+      ? c.copyError
+      : errorText(copyError, locale)
+    : null
+
+  const activeDraftLabel = activeDraftOption
+    ? draftOptionLabel(activeDraftOption, locale)
+    : null
+
   return (
-    <section aria-label="AI giải thích và soạn nháp">
+    <section aria-label={c.sectionAria}>
       <Card className="rounded-[16px] shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)]">
         <CardHeader className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -227,19 +370,18 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                 <Sparkles className="size-4" strokeWidth={2} />
               </span>
               <h3 className="text-base font-semibold text-[#12231d]">
-                AI giải thích &amp; soạn nháp
+                {c.title}
               </h3>
             </CardTitle>
             <Badge
               variant="outline"
               className="border-[#cbe4d8] bg-[#f2fbf7] text-[#0a5a43]"
             >
-              Mô phỏng AI — chưa nối dịch vụ AI
+              {c.simBadge}
             </Badge>
           </div>
           <CardDescription className="text-xs text-[#6b7a74]">
-            Luật đối soát cung cấp số liệu và phạm vi hành động; AI chỉ tóm tắt
-            lời giải thích và tạo bản nháp để người phụ trách kiểm tra.
+            {c.description}
           </CardDescription>
         </CardHeader>
 
@@ -253,12 +395,12 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
               <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-amber-950">
                 <span>
                   {!consentLoaded
-                    ? 'Đang kiểm tra trạng thái đồng ý sử dụng AI giải thích...'
+                    ? c.consentChecking
                     : consentLoadFailed
-                      ? 'Không thể xác minh trạng thái đồng ý từ hệ thống — AI giải thích tạm khóa.'
+                      ? c.consentFailed
                       : apiConsent?.status === 'REVOKED'
-                        ? 'Đồng ý dữ liệu đã bị thu hồi phía hệ thống — AI giải thích đang khóa.'
-                        : 'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong mục Hồ sơ & chứng từ trước khi chạy AI.'}
+                        ? c.consentRevoked
+                        : c.consentNeeded}
                 </span>
                 {onOpenConsent && (
                   <Button
@@ -268,7 +410,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                     onClick={onOpenConsent}
                     className="h-7 border-amber-400 bg-white text-xs text-amber-950 hover:bg-amber-100"
                   >
-                    Mở Hồ sơ &amp; chứng từ
+                    {c.openConsentBtn}
                   </Button>
                 )}
               </AlertDescription>
@@ -290,18 +432,18 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                       className="size-4 animate-spin"
                       aria-hidden="true"
                     />
-                    Đang giải thích...
+                    {c.explaining}
                   </>
                 ) : (
                   <>
                     <Sparkles className="size-4" aria-hidden="true" />
-                    Giải thích đơn này
+                    {c.explainBtn}
                   </>
                 )}
               </Button>
               {explanation && !explainLoading && (
                 <span className="text-xs text-[#6b7a74]">
-                  Tổng hợp từ số liệu &amp; bằng chứng của đơn {order.order_id}
+                  {c.explainedCaption(order.order_id)}
                 </span>
               )}
             </div>
@@ -312,12 +454,11 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                   role="status"
                   className="rounded-xl border border-[#dceae3] bg-[#f7fcfa] px-3.5 py-2.5 text-sm text-[#455650]"
                 >
-                  Đang tạo giải thích ngắn gọn từ dữ liệu đối soát của đơn{' '}
-                  {order.order_id}...
+                  {c.explainLoading(order.order_id)}
                 </p>
               )}
 
-              {!explainLoading && explainError && (
+              {!explainLoading && displayExplainError && (
                 <Alert
                   variant="destructive"
                   className="border-destructive/40 bg-destructive/5"
@@ -325,7 +466,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                   <CircleAlert aria-hidden="true" />
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
                     <span>
-                      {explainError} Số liệu đối soát trên trang vẫn giữ nguyên.
+                      {displayExplainError} {c.figuresUnchanged}
                     </span>
                     <Button
                       type="button"
@@ -333,7 +474,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                       size="sm"
                       onClick={handleExplain}
                     >
-                      Thử lại
+                      {c.retry}
                     </Button>
                   </AlertDescription>
                 </Alert>
@@ -349,7 +490,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                       />
                       <span>
                         <strong className="font-semibold">
-                          Chuyện gì xảy ra:
+                          {c.whatHappened}
                         </strong>{' '}
                         {explanation.whatHappened}
                       </span>
@@ -360,7 +501,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                         aria-hidden="true"
                       />
                       <span>
-                        <strong className="font-semibold">Vì sao:</strong>{' '}
+                        <strong className="font-semibold">{c.why}</strong>{' '}
                         {explanation.why}
                       </span>
                     </li>
@@ -370,12 +511,12 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                         aria-hidden="true"
                       />
                       <span>
-                        <strong className="font-semibold">Nên làm gì:</strong>{' '}
+                        <strong className="font-semibold">{c.nextStep}</strong>{' '}
                         {explanation.nextStep}
                       </span>
                     </li>
                   </ul>
-                  {!draftText && <AiBanner />}
+                  {!draftText && <AiBanner locale={locale} />}
                 </div>
               )}
             </div>
@@ -389,10 +530,10 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                   className="size-4 text-[#0e7a5a]"
                   aria-hidden="true"
                 />
-                Soạn nháp xử lý
+                {c.draftSectionTitle}
               </h4>
               <span className="text-xs text-[#6b7a74]">
-                Không tự gửi — phê duyệt tại cột Đề xuất xử lý
+                {c.draftSectionHint}
               </span>
             </div>
 
@@ -404,14 +545,14 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
               >
                 <Lock className="text-amber-800" aria-hidden="true" />
                 <AlertDescription className="text-sm font-medium text-amber-950">
-                  {aiAdvisor.inTransitLockReason}
+                  {draftDisabledReason(aiAdvisor.inTransitLockReason, locale)}
                 </AlertDescription>
               </Alert>
             )}
 
             <div
               role="group"
-              aria-label="Chọn loại bản nháp"
+              aria-label={c.draftGroupAria}
               className="flex flex-wrap gap-1.5 rounded-xl bg-[#f1f5f3] p-1.5"
             >
               {draftOptions.map((option) => {
@@ -438,7 +579,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                           : 'bg-white text-[#12231d] hover:bg-[#e3f6ee] hover:text-[#0a5a43]'
                     }`}
                   >
-                    {option.label}
+                    {draftOptionLabel(option, locale)}
                   </button>
                 )
               })}
@@ -452,9 +593,9 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                 {disabledOptions.map((option) => (
                   <p key={option.type}>
                     <strong className="font-semibold text-[#12231d]">
-                      {option.label}:
+                      {draftOptionLabel(option, locale)}:
                     </strong>{' '}
-                    {option.disabledReason}
+                    {draftDisabledReason(option.disabledReason, locale)}
                   </p>
                 ))}
               </div>
@@ -471,13 +612,15 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                     aria-hidden="true"
                   />
                   <span>
-                    Đang tạo {activeDraftOption?.label.toLowerCase() ?? 'bản nháp'}{' '}
-                    từ dữ liệu đơn {order.order_id}...
+                    {c.draftLoading(
+                      activeDraftLabel?.toLowerCase() ?? c.draftFallbackName,
+                      order.order_id,
+                    )}
                   </span>
                 </p>
               )}
 
-              {!draftLoading && draftError && selectedDraftType && (
+              {!draftLoading && displayDraftError && selectedDraftType && (
                 <Alert
                   variant="destructive"
                   className="border-destructive/40 bg-destructive/5"
@@ -485,7 +628,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                   <CircleAlert aria-hidden="true" />
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
                     <span>
-                      {draftError} Số liệu đối soát trên trang vẫn giữ nguyên.
+                      {displayDraftError} {c.figuresUnchanged}
                     </span>
                     <Button
                       type="button"
@@ -493,7 +636,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                       size="sm"
                       onClick={() => handleGenerateDraft(selectedDraftType)}
                     >
-                      Thử lại
+                      {c.retry}
                     </Button>
                   </AlertDescription>
                 </Alert>
@@ -506,7 +649,9 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                       htmlFor={draftTextareaId}
                       className="text-xs font-semibold text-[#12231d]"
                     >
-                      {activeDraftOption?.label ?? 'Nội dung bản nháp'} (chỉ đọc)
+                      {c.draftTextareaLabel(
+                        activeDraftLabel ?? c.draftDefaultTitle,
+                      )}
                     </label>
                     <Button
                       type="button"
@@ -518,23 +663,23 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                       {copied ? (
                         <>
                           <Check className="size-3.5" aria-hidden="true" />
-                          Đã sao chép
+                          {c.copied}
                         </>
                       ) : (
                         <>
                           <Copy className="size-3.5" aria-hidden="true" />
-                          Sao chép
+                          {c.copy}
                         </>
                       )}
                     </Button>
                   </div>
 
-                  {copyError && (
+                  {displayCopyError && (
                     <p
                       role="alert"
                       className="text-xs font-medium text-destructive"
                     >
-                      {copyError}
+                      {displayCopyError}
                     </p>
                   )}
 
@@ -546,7 +691,7 @@ export function AiAssist({ order, onOpenConsent }: AiAssistProps) {
                     className="w-full resize-y rounded-xl border border-[#d6e4dd] bg-[#f9fcfa] p-3 font-mono text-xs leading-relaxed text-[#12231d] focus-visible:border-[#0e7a5a] focus-visible:ring-3 focus-visible:ring-[#0e7a5a]/25 focus-visible:outline-none"
                   />
 
-                  <AiBanner />
+                  <AiBanner locale={locale} />
                 </div>
               )}
             </div>

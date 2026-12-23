@@ -1,3 +1,5 @@
+import type { Locale } from './types.ts'
+
 // Tên tiếng Việt lấy từ cột name_vi của reference/root_causes.csv (22 mã của đề).
 const ROOT_CAUSE_NAMES: Record<string, string> = {
   NONE: 'Khớp',
@@ -24,11 +26,39 @@ const ROOT_CAUSE_NAMES: Record<string, string> = {
   PAYOUT_NETTING: 'Bị phạt payout dù giao đúng hạn',
 }
 
+const ROOT_CAUSE_NAMES_EN: Record<string, string> = {
+  NONE: 'Matched',
+  IN_TRANSIT: 'Payout in transit',
+  FEE_NOT_ACCRUED: 'Gateway fee not booked',
+  FEE_OVERCHARGE: 'Fee above contract',
+  STALE_FEE_SCHEDULE: 'Outdated fee schedule',
+  SETTLEMENT_LATE: 'Overdue payout',
+  REFUND_NOT_SYNCED: 'Refund not reversed in books',
+  COD_NOT_REMITTED: 'COD collected, not remitted',
+  TRANSFER_UNMATCHED: 'Unmatched bank credit',
+  DUPLICATE_CAPTURE: 'Charged twice',
+  PARTIAL_PAYMENT: 'Partial customer payment',
+  PLATFORM_SUBSIDY_MISSING: 'Missing marketplace subsidy',
+  COMMISSION_NOT_ACCRUED: 'Marketplace commission not booked',
+  PROVIDER_HOLD: 'Funds held by provider',
+  SHIPPING_OMITTED: 'Shipping fee omitted from payout',
+  CHARGEBACK: 'Card chargeback debit',
+  CANCEL_NOT_REFUNDED: 'Cancelled order not refunded',
+  ORDER_MAPPING_ERROR: 'Wrong order ID mapped',
+  FALSE_PAYMENT_SUCCESS: 'POS showed paid, no funds received',
+  CASH_DRAWER_SHORT: 'End-of-shift cash drawer short',
+  WITHHOLDING_NOT_ACCRUED: 'Payout withholding not booked',
+  PAYOUT_NETTING: 'Payout penalty despite on-time delivery',
+}
+
 export const KNOWN_ROOT_CAUSE_CODES: ReadonlySet<string> = new Set(
   Object.keys(ROOT_CAUSE_NAMES),
 )
 
-export function rootCauseName(code: string): string {
+export function rootCauseName(code: string, locale: Locale = 'vi'): string {
+  if (locale === 'en') {
+    return ROOT_CAUSE_NAMES_EN[code] ?? code
+  }
   return ROOT_CAUSE_NAMES[code] ?? code
 }
 
