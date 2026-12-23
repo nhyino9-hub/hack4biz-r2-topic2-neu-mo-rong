@@ -57,7 +57,6 @@ import type {
 import { AiBanner } from './AiBanner.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
 
 const ASSISTANT_ERROR_FALLBACK = 'Không thể nhận phản hồi từ Trợ lý AI lúc này.'
@@ -640,10 +639,17 @@ export function AssistantPanel({
             <div className="flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-card shadow-2xs ring-1 ring-surface-border-subtle"
+                className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card shadow-2xs ring-1 ring-surface-border-subtle"
               >
-                <BrandLogo variant="icon" decorative className="size-6 rounded-md" />
-                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand-accent-red ring-2 ring-surface-tint" />
+                <img
+                  src="/brand/zalo-bot-avatar-dosa.png"
+                  alt=""
+                  width={512}
+                  height={512}
+                  draggable={false}
+                  className="size-full rounded-full object-cover select-none"
+                />
+                <span className="absolute top-0 right-0 size-2 rounded-full bg-brand-accent-red ring-2 ring-surface-tint" />
               </span>
               <h2 className="truncate whitespace-nowrap text-[0.9375rem] font-semibold text-ink">
                 {t(locale, 'ai.title')}

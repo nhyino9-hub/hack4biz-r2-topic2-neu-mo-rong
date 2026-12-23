@@ -42,6 +42,110 @@ export interface MerchantDashboard {
   non_revenue_credits: DashboardNonRevenueCredit[]
 }
 
+export type ChannelAdvisoryCriterionKey =
+  | 'fee_vs_contract'
+  | 'effective_fee'
+  | 'settlement_speed'
+  | 'match_rate'
+  | 'money_at_risk'
+  | 'ageing'
+  | 'concentration'
+
+export type ChannelAdvisoryVerdict =
+  | 'keep'
+  | 'switch_provider'
+  | 'add_channel'
+  | 'drop_channel'
+
+export interface ChannelFeeChange {
+  rail_code: string
+  old_bps: number
+  new_bps: number
+  effective_date: string
+}
+
+export interface ChannelTerminalRule {
+  advise_against_rental: boolean
+  avg_monthly_volume_vnd: number
+  waiver_threshold_vnd: number
+  monthly_rental_vnd: number
+  softpos_monthly_fee_vnd: number
+  softpos_waiver_threshold_vnd: number
+}
+
+export interface VpbankFlowAlternative {
+  service: string
+  direct_replacement: boolean
+  mapping_code: string
+  published_fee_code: string
+  published_fee_bps: number | null
+  published_fee_fixed_vnd: number | null
+  vpbank_estimated_bps: number | null
+  settlement_sla_code: string
+  fee_comparison_code: string
+  vpbank_costs_more: boolean | null
+  better_choice_code: string
+  schedule_effective_date: string
+  excl_vat: boolean
+  domestic_cards_only: boolean
+}
+
+export interface ChannelAdvisoryFlow {
+  channel_code: string
+  provider_code: string
+  method_code: string
+  orders: number
+  resolved_orders: number
+  in_transit_orders: number
+  matched_orders: number
+  customer_payable_vnd: number
+  total_fees_vnd: number
+  effective_fee_bps: number | null
+  current_contract_bps: number | null
+  current_contract_max_bps: number | null
+  current_contract_fixed_fee_vnd: number | null
+  sla_business_days: number | null
+  at_risk_exposure_vnd: number
+  score: number | null
+  criteria: Record<ChannelAdvisoryCriterionKey, number | null>
+  missing_criteria: ChannelAdvisoryCriterionKey[]
+  verdict: ChannelAdvisoryVerdict
+  reason_code: string
+  evidence_thin: boolean
+  suggested_provider_code: string | null
+  suggested_provider_bps: number | null
+  comparison_provider_code: string | null
+  score_gap: number | null
+  fee_change: ChannelFeeChange | null
+  terminal_rule: ChannelTerminalRule | null
+  vpbank_alternative: VpbankFlowAlternative | null
+}
+
+export interface ChannelAdvisorySummary {
+  total_flows: number
+  non_keep_count: number
+  fee_change_count: number
+  terminal_rule_count: number
+  headline_code: string
+  primary_channel_code: string | null
+  primary_provider_code: string | null
+  primary_method_code: string | null
+  primary_verdict: ChannelAdvisoryVerdict | null
+}
+
+export interface MerchantChannelAdvisory {
+  merchant_id: string
+  as_of_date: string
+  observation_days: number
+  contracts_loaded: boolean
+  weights: Record<ChannelAdvisoryCriterionKey, number>
+  vpbank_schedule_effective_date: string
+  vpbank_schedule_excl_vat: boolean
+  advisory_only: boolean
+  summary: ChannelAdvisorySummary
+  flows: ChannelAdvisoryFlow[]
+}
+
 export type OrderPriority = 'P1' | 'P2' | 'P3' | 'NONE'
 
 export type ApprovalLevel = 0 | 1 | 2

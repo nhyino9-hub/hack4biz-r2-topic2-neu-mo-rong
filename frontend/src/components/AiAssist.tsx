@@ -14,6 +14,7 @@ import {
   useConsentStorage,
   useRevenueRepository,
 } from '@/di/context'
+import { getAiAssistBadgeMode } from '@/domain/storedTextDisplay'
 import type {
   DraftOption,
   DraftType,
@@ -82,6 +83,8 @@ const COPY = {
     sectionAria: 'AI giải thích và soạn nháp',
     title: 'AI giải thích & soạn nháp',
     simBadge: 'Mô phỏng AI — chưa nối dịch vụ AI',
+    liveBadge: 'Đã kết nối dịch vụ AI',
+    ruleBasedBadge: 'Mẫu theo quy tắc, không dùng LLM',
     description:
       'Luật đối soát cung cấp số liệu và phạm vi hành động; AI chỉ viết lời giải thích và bản nháp để người phụ trách kiểm tra. Sơ đồ đường đi của tiền không cần AI.',
     consentChecking: 'Đang kiểm tra trạng thái đồng ý sử dụng AI giải thích...',
@@ -122,6 +125,8 @@ const COPY = {
     sectionAria: 'AI explanation and draft',
     title: 'AI explanation & draft',
     simBadge: 'AI simulation — AI service not connected',
+    liveBadge: 'AI service connected',
+    ruleBasedBadge: 'Rule-based template, no LLM',
     description:
       'Reconciliation rules provide the figures and allowed actions; AI only writes the explanation and drafts for review. The money diagram does not need AI.',
     consentChecking: 'Checking AI explanation consent status...',
@@ -270,7 +275,7 @@ export function AiAssist({
     setExplainError(null)
 
     aiAdvisor
-      .explainOrder(order, controller.signal)
+      .explainOrder(order, controller.signal, locale)
       .then((result) => {
         if (controller.signal.aborted) return
         setExplanation(result)
@@ -301,7 +306,7 @@ export function AiAssist({
     setCopyError(null)
 
     aiAdvisor
-      .generateOrderDraft(order, draftType, controller.signal)
+      .generateOrderDraft(order, draftType, controller.signal, locale)
       .then((content) => {
         if (controller.signal.aborted) return
         setDraftText(content)
@@ -362,6 +367,14 @@ export function AiAssist({
     ? draftOptionLabel(activeDraftOption, locale)
     : null
 
+  const badgeMode = getAiAssistBadgeMode(revenueRepo.isLiveMode(), explanation)
+  const statusBadgeText =
+    badgeMode === 'mock'
+      ? c.simBadge
+      : badgeMode === 'rule_based'
+        ? c.ruleBasedBadge
+        : c.liveBadge
+
   return (
     <section aria-label={c.sectionAria}>
       <Card className="rounded-[1rem] shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)]">
@@ -382,7 +395,7 @@ export function AiAssist({
               variant="outline"
               className="border-[#cbe4d8] bg-[#f2fbf7] text-[#0a5a43]"
             >
-              {c.simBadge}
+              {statusBadgeText}
             </Badge>
           </div>
           <CardDescription className="text-xs text-[#6b7a74]">

@@ -2,11 +2,20 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import defaultdict
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 from app.application.errors import StorageUnavailableError
-from app.domain.kpi import AGEING_BUCKETS, API_NON_REVENUE_KINDS
+from app.domain.calendar import add_business_days, is_overdue
+from app.domain.kpi import (
+    AGEING_BUCKETS,
+    API_NON_REVENUE_KINDS,
+    ageing_bucket,
+    business_days_between,
+)
+from app.domain.root_causes import ROOT_CAUSE_META
 from app.persistence.consent_store import (
     VALID_CONSENT_PURPOSES,
     summarize_consent_rows,
@@ -368,4 +377,160 @@ class ReadQueries:
             ),
             "status": "PENDING",
             "at": latest["at"],
+        }
+
+    def channel_advisory_inputs(self, merchant_id: str) -> dict | None:
+        with closing(self._connect()) as connection:
+            if not self._merchant_exists(connection, merchant_id):
+                return None
+            latest = connection.execute(
+                "SELECT as_of_date, rule_version FROM reconciliation_results "
+                "WHERE merchant_id = ? "
+                "ORDER BY as_of_date DESC, rule_version DESC, computed_at DESC LIMIT 1",
+                (merchant_id,),
+            ).fetchone()
+            if latest is None:
+                return {
+                    "merchant_id": merchant_id,
+                    "as_of_date": None,
+                    "observation_days": 90,
+                    "flows": [],
+                }
+            as_of_iso = str(latest["as_of_date"])
+            as_of_dt = date.fromisoformat(as_of_iso)
+            rule_version = str(latest["rule_version"])
+
+            rows = connection.execute(
+                "SELECT channel_code, provider_code, method_code, rail_code, order_time, "
+                "customer_payable_vnd, processing_fee_vnd, commission_vnd, withholding_vnd, "
+                "expected_payout_date, open_exposure_vnd, root_cause_code, is_exception "
+                "FROM reconciliation_results "
+                "WHERE merchant_id = ? AND as_of_date = ? AND rule_version = ?",
+                (merchant_id, as_of_iso, rule_version),
+            ).fetchall()
+
+        min_order_date: date | None = None
+        grouped: dict[tuple[str, str, str], dict[str, int]] = defaultdict(
+            lambda: {
+                "orders": 0,
+                "matched_orders": 0,
+                "in_transit_orders": 0,
+                "exception_orders": 0,
+                "fee_overcharge_orders": 0,
+                "late_or_hold_orders": 0,
+                "transfer_unmatched_orders": 0,
+                "customer_payable_vnd": 0,
+                "processing_fee_vnd": 0,
+                "commission_vnd": 0,
+                "withholding_vnd": 0,
+                "at_risk_exposure_vnd": 0,
+                "positive_overdue_exposure_vnd": 0,
+                "ageing_0_7_vnd": 0,
+                "ageing_8_14_vnd": 0,
+                "ageing_15_30_vnd": 0,
+                "ageing_gt_30_vnd": 0,
+                "fee_base_vnd": 0,
+                "bookkeeping_only_orders": 0,
+                "domestic_card_orders": 0,
+                "domestic_card_payable_vnd": 0,
+                "domestic_card_fee_vnd": 0,
+                "other_card_orders": 0,
+            }
+        )
+
+        for row in rows:
+            raw_order_time = str(row["order_time"] or "").strip()
+            if len(raw_order_time) >= 10:
+                try:
+                    order_dt = date.fromisoformat(raw_order_time[:10])
+                    if min_order_date is None or order_dt < min_order_date:
+                        min_order_date = order_dt
+                except ValueError:
+                    pass
+
+            key = (
+                str(row["channel_code"] or ""),
+                str(row["provider_code"] or ""),
+                str(row["method_code"] or ""),
+            )
+            cell = grouped[key]
+            rc = str(row["root_cause_code"] or "")
+            is_exc = bool(row["is_exception"])
+            cell["orders"] += 1
+            if rc == "NONE":
+                cell["matched_orders"] += 1
+            if rc == "IN_TRANSIT":
+                cell["in_transit_orders"] += 1
+            if is_exc:
+                cell["exception_orders"] += 1
+            if is_exc and rc in ROOT_CAUSE_META and ROOT_CAUSE_META[rc].loss_stage == "accounting":
+                cell["bookkeeping_only_orders"] += 1
+            if rc == "FEE_OVERCHARGE":
+                cell["fee_overcharge_orders"] += 1
+            if rc in ("SETTLEMENT_LATE", "COD_NOT_REMITTED", "PROVIDER_HOLD"):
+                cell["late_or_hold_orders"] += 1
+            if rc == "TRANSFER_UNMATCHED":
+                cell["transfer_unmatched_orders"] += 1
+
+            cell["customer_payable_vnd"] += int(row["customer_payable_vnd"] or 0)
+            if row["processing_fee_vnd"] is not None:
+                cell["fee_base_vnd"] += int(row["customer_payable_vnd"] or 0)
+            if key[2].upper() == "CARD":
+                if str(row["rail_code"] or "") == "CARD_DOM" and row["processing_fee_vnd"] is not None:
+                    cell["domestic_card_orders"] += 1
+                    cell["domestic_card_payable_vnd"] += int(row["customer_payable_vnd"] or 0)
+                    cell["domestic_card_fee_vnd"] += int(row["processing_fee_vnd"])
+                else:
+                    cell["other_card_orders"] += 1
+            cell["processing_fee_vnd"] += int(row["processing_fee_vnd"] or 0)
+            cell["commission_vnd"] += int(row["commission_vnd"] or 0)
+            cell["withholding_vnd"] += int(row["withholding_vnd"] or 0)
+
+            if is_exc and rc != "IN_TRANSIT":
+                exposure = int(row["open_exposure_vnd"] or 0)
+                cell["at_risk_exposure_vnd"] += abs(exposure)
+                raw_expected = str(row["expected_payout_date"] or "").strip()
+                if exposure > 0 and len(raw_expected) >= 10:
+                    try:
+                        expected_dt = date.fromisoformat(raw_expected[:10])
+                    except ValueError:
+                        expected_dt = None
+                    if expected_dt is not None and is_overdue(as_of_dt, expected_dt, 1):
+                        cell["positive_overdue_exposure_vnd"] += exposure
+                        grace_date = add_business_days(expected_dt, 1)
+                        bucket = ageing_bucket(
+                            business_days_between(grace_date, as_of_dt)
+                        )
+                        if bucket == "0-7":
+                            cell["ageing_0_7_vnd"] += exposure
+                        elif bucket == "8-14":
+                            cell["ageing_8_14_vnd"] += exposure
+                        elif bucket == "15-30":
+                            cell["ageing_15_30_vnd"] += exposure
+                        else:
+                            cell["ageing_gt_30_vnd"] += exposure
+
+        observation_days = (
+            max(30, (as_of_dt - min_order_date).days + 1)
+            if min_order_date is not None
+            else 90
+        )
+
+        flows = [
+            {
+                "channel_code": channel_code,
+                "provider_code": provider_code,
+                "method_code": method_code,
+                **stats,
+            }
+            for (channel_code, provider_code, method_code), stats in sorted(
+                grouped.items()
+            )
+        ]
+
+        return {
+            "merchant_id": merchant_id,
+            "as_of_date": as_of_iso,
+            "observation_days": observation_days,
+            "flows": flows,
         }

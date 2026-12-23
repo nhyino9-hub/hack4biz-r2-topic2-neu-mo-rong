@@ -278,6 +278,7 @@ class OrderContext:
     expected_payout_date: str | None = None
     owner_team: str | None = None
     evidence: tuple[EvidenceItem, ...] = ()
+    locale: Locale = "vi"
 
 
 @dataclass(frozen=True)

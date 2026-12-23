@@ -627,6 +627,20 @@ class Package3OpsAndAlertsTests(unittest.TestCase):
         self.assertEqual(owner_cached.status_code, 200)
         self.assertGreater(len(owner_cached.json()["top_actions"]), 0)
 
+    def test_alert_text_follows_requested_language(self) -> None:
+        hdr = self._login("merchant_owner", ["MCH-HH"], "Chủ Tiệm Minh")
+        texts = {
+            loc: self.client.post(
+                "/api/merchants/MCH-HH/alerts/dispatch",
+                headers=hdr,
+                json={"channel": "zalo", "dedupe_key": f"lang-{loc}", **extra},
+            ).json()["summary_text"]
+            for loc, extra in (("default", {}), ("en", {"locale": "en"}))
+        }
+        self.assertTrue(texts["default"].startswith("Tóm tắt ngày"))
+        self.assertTrue(texts["en"].startswith("Daily Summary"))
+        self.assertIn("no customer personal data", texts["en"])
+
     def test_alert_dedupe_is_merchant_scoped_and_failed_delivery_allows_retry(self) -> None:
         hh_hdr = self._login("merchant_owner", ["MCH-HH"], "Chủ Tiệm Minh")
         sme_hdr = self._login("sme_owner", ["MCH-SME"], "Giám đốc An")

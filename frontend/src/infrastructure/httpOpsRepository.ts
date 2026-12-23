@@ -15,6 +15,7 @@ import type {
   ApprovalPolicy,
   BusinessType,
   DailySummary,
+  Locale,
   ManualClosePayload,
   ManualCloseRecord,
   McpResetResult,
@@ -777,7 +778,12 @@ export class HttpOpsRepository implements OperationsRepository {
 
   async dispatchAlert(
     merchantId: string,
-    payload: { channel: AlertChannel; dedupe_key?: string; custom_note?: string },
+    payload: {
+      channel: AlertChannel
+      dedupe_key?: string
+      custom_note?: string
+      locale?: Locale
+    },
     signal?: AbortSignal,
   ): Promise<AlertDispatchResult> {
     if (this.baseUrl) {

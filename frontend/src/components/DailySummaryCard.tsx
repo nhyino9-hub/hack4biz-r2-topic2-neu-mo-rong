@@ -200,7 +200,10 @@ export function DailySummaryCard({
     setDispatchingChannel(channel)
     setAlertError(null)
     try {
-      const res = await opsRepo.dispatchAlert(merchant.merchant_id, { channel })
+      const res = await opsRepo.dispatchAlert(merchant.merchant_id, {
+        channel,
+        locale,
+      })
       setAlertResult(res)
     } catch (err: unknown) {
       setAlertError(err instanceof Error ? err.message : FALLBACK_ALERT_ERROR)

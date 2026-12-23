@@ -20,6 +20,7 @@ from app.application.pipeline_service import ReconciliationPipelineService
 from app.application.ports import (
     AiAdvisorPort,
     ConsentWriteRepository,
+    ContractSource,
     DatasetSource,
     MerchantReadRepository,
     NotificationPort,
@@ -38,7 +39,7 @@ from app.infrastructure.notifier import (
     HttpNotificationAdapter,
 )
 from app.infrastructure.zalo_bot_client import HttpZaloBotClient
-from app.ingest.loader import DatasetLoader
+from app.ingest.loader import CsvContractSource, DatasetLoader
 from app.persistence.consent_store import SqliteConsentStore
 from app.persistence.ops_store import SqliteOpsStore
 from app.persistence.queries import ReadQueries
@@ -117,6 +118,7 @@ class AppContainer:
     config: Config
     read_repository: MerchantReadRepository | None = None
     consent_writer: ConsentWriteRepository | None = None
+    contract_source: ContractSource | None = None
     dataset_source: DatasetSource | None = None
     writer: ReconciliationWriter | None = None
     ai_advisor: AiAdvisorPort | None = None
@@ -153,8 +155,17 @@ class AppContainer:
             google_verifier=verifier,
         )
 
+    def get_contract_source(self) -> ContractSource:
+        if self.contract_source is not None:
+            return self.contract_source
+        return CsvContractSource(self.config)
+
     def get_query_service(self) -> MerchantQueryService:
-        return MerchantQueryService(repository=self.get_read_repository())
+        return MerchantQueryService(
+            repository=self.get_read_repository(),
+            contract_source=self.get_contract_source(),
+            default_as_of_date=self.config.as_of_date,
+        )
 
     def get_ai_advisor(self) -> AiAdvisorPort:
         if self.ai_advisor is not None:
@@ -277,6 +288,7 @@ def build_container(
     *,
     read_repository: MerchantReadRepository | None = None,
     consent_writer: ConsentWriteRepository | None = None,
+    contract_source: ContractSource | None = None,
     dataset_source: DatasetSource | None = None,
     writer: ReconciliationWriter | None = None,
     ai_advisor: AiAdvisorPort | None = None,
@@ -292,6 +304,7 @@ def build_container(
         config=resolved_config,
         read_repository=read_repository,
         consent_writer=consent_writer,
+        contract_source=contract_source,
         dataset_source=dataset_source,
         writer=writer,
         ai_advisor=ai_advisor,

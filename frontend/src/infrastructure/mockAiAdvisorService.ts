@@ -17,14 +17,34 @@ export const IN_TRANSIT_LOCK_REASON =
   'Đơn đang trong hạn quyết toán — chưa được khiếu nại'
 
 export const VPBANK_SOURCE_FOOTER =
-  'Nguồn: biểu phí VPBank hiệu lực 01/08/2026 (chờ nạp RAG)'
+  'Nguồn: Biểu phí dịch vụ chấp nhận thanh toán VPBank, hiệu lực 01/08/2026 (chưa VAT).'
 
 export const VPBANK_SOURCE_FOOTER_EN =
-  'Source: VPBank fee schedule effective 01/08/2026 (pending RAG import)'
+  'Source: VPBank merchant acquiring fee schedule effective 01/08/2026 (excl. VAT).'
 
 export const VPBANK_CONFIRM_TEXT = 'Cần VPBank xác nhận'
 
 export const VPBANK_CONFIRM_TEXT_EN = 'Needs VPBank confirmation'
+
+// Published fees copied from ai/app/infrastructure/knowledge/vpbank_official_2026_08.json (effective 01/08/2026, excl. VAT)
+export const VPBANK_PUBLISHED_FEES = {
+  MerchantQR: {
+    vi: 'VietQR Pay 0,3%; VietQR Global 0,6%; QR thẻ quốc tế 0,6%–2,2% (trong nước) / 1,5%–3,8% (nước ngoài) — chưa VAT; không phí thuê thiết bị POS.',
+    en: 'VietQR Pay 0.3%; VietQR Global 0.6%; international card QR 0.6%–2.2% (domestic-issued) / 1.5%–3.8% (foreign-issued), excl. VAT; no POS rental fee.',
+  },
+  EcomPay: {
+    vi: 'Thẻ nội địa 0,7% + 1.500 ₫/GD; thẻ quốc tế 1,4%–2,2% (trong nước) / 3,5%–3,8% (nước ngoài) + 2.500 ₫ (MPGS) hoặc 3.000 ₫ (CYBS)/GD; duy trì cổng quốc tế 700.000 ₫/MID/tháng (chưa VAT). Phí ví/QR: Cần VPBank xác nhận.',
+    en: 'Domestic card 0.7% + 1,500 VND/txn; international card 1.4%–2.2% (domestic-issued) / 3.5%–3.8% (foreign-issued) + 2,500 VND (MPGS) or 3,000 VND (CYBS)/txn; intl. gateway 700,000 VND/MID/month (excl. VAT). E-wallet/QR: Needs VPBank confirmation.',
+  },
+  'POS/SmartPOS': {
+    vi: 'Thẻ ghi nợ nội địa 0,7%; thẻ quốc tế 1,2%–2,2% (trong nước) / 3,5%–3,8% (nước ngoài); thuê POS 3G 160.000 ₫/tháng hoặc SmartPOS 200.000 ₫/tháng (miễn nếu doanh số >= 60.000.000 ₫/tháng) — chưa VAT.',
+    en: 'Domestic debit card 0.7%; international card 1.2%–2.2% (domestic-issued) / 3.5%–3.8% (foreign-issued); POS 3G 160,000 VND/mo or SmartPOS 200,000 VND/mo (waived at >= 60,000,000 VND/mo), excl. VAT.',
+  },
+  SoftPOS: {
+    vi: 'Thẻ ghi nợ nội địa 0,7%; thẻ quốc tế 1,2%–2,2% (trong nước) / 3,5%–3,8% (nước ngoài); phí duy trì 50.000 ₫/tháng (miễn nếu doanh số >= 100.000.000 ₫/tháng) — chưa VAT.',
+    en: 'Domestic debit card 0.7%; international card 1.2%–2.2% (domestic-issued) / 3.5%–3.8% (foreign-issued); maintenance fee 50,000 VND/mo (waived at >= 100,000,000 VND/mo), excl. VAT.',
+  },
+} as const
 
 const COD_CHANNELS = new Set([
   'COD',
@@ -362,7 +382,7 @@ export class MockAiAdvisorService implements AiAdvisorService {
         scopeNote: isEn
           ? 'Applies to your shop website, in-store, and bank transfer revenue (does not directly replace carrier COD flows).'
           : 'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng (không thay thế trực tiếp luồng COD của ĐVVC).',
-        feeText: confirmText,
+        feeText: VPBANK_PUBLISHED_FEES.MerchantQR[locale],
         settlementTimeText: confirmText,
         sourceText,
       }
@@ -378,7 +398,7 @@ export class MockAiAdvisorService implements AiAdvisorService {
         scopeNote: isEn
           ? 'Applies to your shop website, in-store, and bank transfer revenue (does not replace marketplace settlement flows).'
           : 'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng (không thay luồng quyết toán trên sàn TMĐT).',
-        feeText: confirmText,
+        feeText: VPBANK_PUBLISHED_FEES.MerchantQR[locale],
         settlementTimeText: confirmText,
         sourceText,
       }
@@ -396,7 +416,7 @@ export class MockAiAdvisorService implements AiAdvisorService {
           ? 'Online website payments fit EcomPay for centralized card and QR transaction management with order-by-order reconciliation.'
           : 'Đơn thanh toán trực tuyến trên kênh website phù hợp dùng EcomPay để quản lý tập trung giao dịch thẻ, QR và đối soát khớp từng đơn hàng.',
         scopeNote: null,
-        feeText: confirmText,
+        feeText: VPBANK_PUBLISHED_FEES.EcomPay[locale],
         settlementTimeText: confirmText,
         sourceText,
       }
@@ -415,7 +435,7 @@ export class MockAiAdvisorService implements AiAdvisorService {
           ? 'Bank transfer and QR orders fit MerchantQR to generate order-linked QR codes and match bank credits automatically.'
           : 'Đơn thanh toán chuyển khoản/QR phù hợp dùng MerchantQR để tạo mã QR gắn mã đơn, hỗ trợ khớp báo có ngân hàng tự động.',
         scopeNote: null,
-        feeText: confirmText,
+        feeText: VPBANK_PUBLISHED_FEES.MerchantQR[locale],
         settlementTimeText: confirmText,
         sourceText,
       }
@@ -428,7 +448,7 @@ export class MockAiAdvisorService implements AiAdvisorService {
           ? 'Mobile and flexible sales channels fit SoftPOS to accept contactless card payments directly on a phone without buying a separate POS terminal.'
           : 'Kênh bán linh hoạt/di động phù hợp dùng SoftPOS để nhận thanh toán thẻ không tiếp xúc ngay trên điện thoại mà không cần đầu tư thiết bị POS rời.',
         scopeNote: null,
-        feeText: confirmText,
+        feeText: VPBANK_PUBLISHED_FEES.SoftPOS[locale],
         settlementTimeText: confirmText,
         sourceText,
       }
@@ -446,7 +466,7 @@ export class MockAiAdvisorService implements AiAdvisorService {
           ? 'In-store counter payments fit POS/SmartPOS to accept cards and QR at the point of sale with clear transaction history and reconciliation evidence.'
           : 'Đơn thanh toán tại quầy phù hợp dùng POS/SmartPOS để chấp nhận thẻ và QR tại điểm bán với lịch sử giao dịch và chứng từ đối soát rõ ràng.',
         scopeNote: null,
-        feeText: confirmText,
+        feeText: VPBANK_PUBLISHED_FEES['POS/SmartPOS'][locale],
         settlementTimeText: confirmText,
         sourceText,
       }
@@ -460,7 +480,7 @@ export class MockAiAdvisorService implements AiAdvisorService {
       scopeNote: isEn
         ? 'Applies to your shop website, in-store, and bank transfer revenue.'
         : 'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng.',
-      feeText: confirmText,
+      feeText: VPBANK_PUBLISHED_FEES.MerchantQR[locale],
       settlementTimeText: confirmText,
       sourceText,
     }

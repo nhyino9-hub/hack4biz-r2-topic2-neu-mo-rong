@@ -25,6 +25,7 @@ import { formatIsoDateToVn } from '@/domain/approval'
 import { summarizePeriodOpenIssues } from '@/domain/periodReport'
 import { formatVnd } from '@/domain/rootCauses'
 import { AiBanner } from '@/components/AiBanner'
+import { ChannelAdvisory } from '@/components/ChannelAdvisory'
 import { MockNotice } from '@/components/MockNotice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -705,6 +706,17 @@ export function PeriodReport({
           </Button>
         </div>
       </div>
+
+      {/* Payment Channel Advisory (first section under page header, above period report tables) */}
+      <ChannelAdvisory
+        key={`${merchant.merchant_id}-${isRm && (rmConsentDenied || !resolvedConsent.vpbank_sharing) ? 'blocked' : 'open'}`}
+        merchant={merchant}
+        actorRole={actorRole}
+        locale={locale}
+        rmConsentBlocked={
+          isRm && (rmConsentDenied || !resolvedConsent.vpbank_sharing)
+        }
+      />
 
       {loading && (
         <Card role="status" aria-live="polite">

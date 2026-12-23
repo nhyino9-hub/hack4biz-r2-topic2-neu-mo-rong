@@ -20,6 +20,7 @@ import {
 } from '@/domain/approval'
 import { t } from '@/domain/i18n'
 import { formatVnd } from '@/domain/rootCauses'
+import { formatActorDisplay } from '@/domain/storedTextDisplay'
 import type {
   ActorRole,
   ApprovalLevel,
@@ -754,7 +755,7 @@ export function ApprovalForm({
                   <SelectContent>
                     {safeApproverOptions.map((item) => (
                       <SelectItem key={item.id} value={item.display_name}>
-                        <span>{item.display_name}</span>
+                        <span>{formatActorDisplay(item.display_name, locale)}</span>
                         <span className="ml-1.5 text-[0.6875rem] text-ink-muted">
                           ({formatApproverRoleLabel(item.role_label, locale)})
                         </span>
@@ -859,7 +860,7 @@ export function ApprovalForm({
                     <SelectContent>
                       {approver1Options.map((item) => (
                         <SelectItem key={item.id} value={item.display_name}>
-                          <span>{item.display_name}</span>
+                          <span>{formatActorDisplay(item.display_name, locale)}</span>
                           <span className="ml-1.5 text-[0.6875rem] text-ink-muted">
                             ({formatApproverRoleLabel(item.role_label, locale)})
                           </span>
@@ -908,7 +909,7 @@ export function ApprovalForm({
                           )
                           .map((item) => (
                             <SelectItem key={item.id} value={item.display_name}>
-                              <span>{item.display_name}</span>
+                              <span>{formatActorDisplay(item.display_name, locale)}</span>
                               <span className="ml-1.5 text-[0.6875rem] text-ink-muted">
                                 ({formatApproverRoleLabel(item.role_label, locale)})
                               </span>
@@ -965,11 +966,14 @@ export function ApprovalForm({
                     {c.stepLabel(record.step)} · {approvalStatusLabel(record.status, locale)}
                   </span>
                   <p className="text-ink-secondary">
-                    {c.approver1Label} <strong>{record.approver_1}</strong>
+                    {c.approver1Label}{' '}
+                    <strong>{formatActorDisplay(record.approver_1, locale)}</strong>
                     {record.approver_2 ? (
                       <>
                         {' · '}{c.approver2Label}{' '}
-                        <strong>{record.approver_2}</strong>
+                        <strong>
+                          {formatActorDisplay(record.approver_2, locale)}
+                        </strong>
                       </>
                     ) : null}
                   </p>
