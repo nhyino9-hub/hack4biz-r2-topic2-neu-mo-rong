@@ -209,7 +209,7 @@ Ghi nhận trong component: `CardTitle` dùng `font-heading text-base leading-sn
 
 | Vị trí | Giá trị | Nguồn |
 |---|---|---|
-| Khung ứng dụng | Container tối đa `max-w-[1680px]`; padding ngoài `p-2.5`; khoảng cách sidebar–panel `gap-2.5`; sidebar `lg:w-[188px]` | `DESIGN_SYSTEM.md:106-107` |
+| Khung ứng dụng | Container tràn hết bề ngang, không giới hạn tối đa; padding ngoài `p-2.5`; khoảng cách sidebar–panel `gap-2.5`; sidebar `lg:w-[188px]` | `DESIGN_SYSTEM.md:106-107` |
 | `Card` | `--card-spacing: --spacing(4)`; `size="sm"` dùng `--spacing(3)`; padding dọc thân `py-(--card-spacing)`; padding ngang `px-(--card-spacing)`; footer `p-(--card-spacing)`; header action/description qua grid | `ui/card.tsx:14,27,75,86` |
 | Bảng | `TableHead`: `h-10 px-2`; `TableCell`: `p-2`; CSS `[data-slot='table-cell']` thêm `padding-block: 0.75rem` | `ui/table.tsx:70,83`, `index.css:249-251`, `DESIGN_SYSTEM.md:130` |
 | `Alert` | Khung `gap-0.5 rounded-lg border px-2.5 py-2 text-sm`; có action thì `pr-18`; `AlertAction` `absolute top-2 right-2`; biến thể màn hình thêm `px-3.5 py-2.5` hoặc `px-4 py-3` | `ui/alert.tsx:6,69`, `ui/AiAssist.tsx:250,269`, `ui/ApprovalForm.tsx:45` |
