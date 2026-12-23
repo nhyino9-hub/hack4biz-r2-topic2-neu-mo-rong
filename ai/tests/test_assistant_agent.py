@@ -584,6 +584,76 @@ class AssistantAgentTests(unittest.TestCase):
         self.assertTrue(res_date.fallback_used)
         self.assertNotIn("15/09/2026", res_date.answer)
 
+    def test_grounding_failure_without_tool_call_falls_back_to_deterministic_period_answer_vi(
+        self,
+    ) -> None:
+        svc, slow, tools, _ = _make_service(
+            [
+                {
+                    "response_type": "answer",
+                    "answer": "Doanh thu tháng 11 là 77.777.000 ₫.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": [],
+                }
+            ]
+        )
+        history = (
+            ConversationTurn(
+                role="assistant",
+                content="Tổng quan trước đó: GMV 77.777.000 ₫.",
+                merchant_id="MCH-018",
+            ),
+        )
+        res = svc.query(_base_ctx("doanh thu tháng 11", history=history, locale="vi"))
+        self.assertEqual(res.status, "answered")
+        self.assertTrue(res.fallback_used)
+        self.assertEqual(len(slow.calls), 1)
+        self.assertNotIn("77.777.000", res.answer)
+        self.assertNotIn("Không thể đối khớp", res.answer)
+        self.assertIn("01/11/2026 - 30/11/2026", res.answer)
+        self.assertIn("54.000.000 ₫", res.answer)
+        self.assertEqual(res.facts.get("period_from"), "2026-11-01")
+        self.assertEqual(res.facts.get("period_to"), "2026-11-30")
+        self.assertTrue(
+            any(name == "get_period_metrics" and mid == "MCH-018" for name, mid in tools.seen_merchants)
+        )
+
+    def test_grounding_failure_without_tool_call_falls_back_to_deterministic_period_answer_en(
+        self,
+    ) -> None:
+        svc, slow, tools, _ = _make_service(
+            [
+                {
+                    "response_type": "answer",
+                    "answer": "November revenue was 77.777.000 ₫.",
+                    "tool_name": None,
+                    "tool_args_json": "{}",
+                    "suggested_questions": [],
+                }
+            ]
+        )
+        history = (
+            ConversationTurn(
+                role="assistant",
+                content="Previous overview: GMV 77.777.000 ₫.",
+                merchant_id="MCH-018",
+            ),
+        )
+        res = svc.query(_base_ctx("November revenue", history=history, locale="en"))
+        self.assertEqual(res.status, "answered")
+        self.assertTrue(res.fallback_used)
+        self.assertEqual(len(slow.calls), 1)
+        self.assertNotIn("77.777.000", res.answer)
+        self.assertNotIn("Unable to verify all figures", res.answer)
+        self.assertIn("01/11/2026 - 30/11/2026", res.answer)
+        self.assertIn("54.000.000 ₫", res.answer)
+        self.assertEqual(res.facts.get("period_from"), "2026-11-01")
+        self.assertEqual(res.facts.get("period_to"), "2026-11-30")
+        self.assertTrue(
+            any(name == "get_period_metrics" and mid == "MCH-018" for name, mid in tools.seen_merchants)
+        )
+
     def test_merchant_scope_forced_from_session_and_history_truncated_and_masked(self) -> None:
         # LLM tries to inject merchant_id="MCH-999" in tool args -> must be stripped and bound to MCH-018
         svc, slow, tools, sandbox = _make_service(

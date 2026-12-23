@@ -3591,19 +3591,15 @@ class AssistantService:
                             fallback_used=True,
                             fallback_reason="grounding_failed",
                         )
-                        if latest_handler_answer:
-                            safe_text = mask_output_text(
-                                f"{prefix}{latest_handler_answer}",
-                                allowlist=allowlist,
+                        if not latest_handler_answer:
+                            raise ProviderCallError(
+                                "Agent answer failed grounding.",
+                                reason="grounding_failed",
                             )
-                        else:
-                            safe_text = (
-                                f"{prefix}Unable to verify all figures against tool outputs for merchant {merchant_id}. "
-                                "Please inspect the reconciliation screen directly before taking action."
-                                if loc == "en"
-                                else f"{prefix}Không thể đối khớp đầy đủ số liệu từ kết quả tra cứu của cửa hàng {merchant_id}. "
-                                "Vui lòng kiểm tra trực tiếp trên màn hình đối soát trước khi thao tác."
-                            )
+                        safe_text = mask_output_text(
+                            f"{prefix}{latest_handler_answer}",
+                            allowlist=allowlist,
+                        )
                         fallback_suggestions = ensure_fallback_suggestions(
                             suggestions,
                             actor_role=ctx.actor_role,
