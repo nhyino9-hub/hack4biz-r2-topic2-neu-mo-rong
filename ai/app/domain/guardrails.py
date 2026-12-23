@@ -25,8 +25,8 @@ from app.domain.pii import mask_text
 
 ZERO_PERCENT_RE = re.compile(r"(?<!\d)0(?:[.,]0+)?\s*%")
 VND_AMOUNT_RE = re.compile(
-    r"(?:(?<!\d)(-?\d{1,3}(?:[.,]\d{3})+|-?\d+)\s*(?:₫|(?:vnđ|vnd|đồng|dong|đ)(?![a-zA-ZÀ-ỹ0-9_]))"
-    r"|\b(?:vnđ|vnd)\s+(-?\d{1,3}(?:[.,]\d{3})+|-?\d+)(?!\d))",
+    r"(?:(?<![\d.,])(-?\d{1,3}(?:[.,]\d{3})+|-?\d+)(?:[.,]\d{1,2})?\s*(?:₫|(?:vnđ|vnd|đồng|dong|đ)(?![a-zA-ZÀ-ỹ0-9_]))"
+    r"|\b(?:vnđ|vnd)\s+(-?\d{1,3}(?:[.,]\d{3})+|-?\d+)(?:[.,]\d{1,2})?(?![\d]|[.,]\d))",
     re.IGNORECASE,
 )
 SCALED_VND_AMOUNT_RE = re.compile(
@@ -415,10 +415,10 @@ def validate_vpbank_r4_output(
             if isinstance(amt, int) and not isinstance(amt, bool):
                 allowed_vnd.add(abs(amt))
 
-    if allowed_vnd:
-        unknown_vnd = sorted(v for v in extract_vnd_integers(combined) if v not in allowed_vnd)
-        if unknown_vnd:
-            failures.append(f"r4_ungrounded_vnd:{unknown_vnd}")
+    mentioned_vnd = extract_vnd_integers(combined)
+    unknown_vnd = sorted(v for v in mentioned_vnd if v not in allowed_vnd)
+    if unknown_vnd:
+        failures.append(f"r4_ungrounded_vnd:{unknown_vnd}")
 
     if requires_scope_note and not (scope_note and scope_note.strip()):
         failures.append("r4_missing_scope_note")
@@ -596,15 +596,20 @@ def extract_normalized_dates(text: str) -> set[str]:
     return dates
 
 
+_RATE_TOKEN_RE = re.compile(r"(?:^|_)rate(?:$|_)")
+
+
 def _is_percentage_or_rate_column(col_name: str) -> bool:
     low = (col_name or "").strip().lower()
+    if low.endswith("_vnd"):
+        return False
     return (
         low.endswith("_rate")
         or low.endswith("_pct")
         or low.endswith("_percent")
         or low.endswith("_ratio")
         or low in {"rate", "pct", "percent", "percentage", "ratio", "share", "ty_le"}
-        or "rate" in low
+        or bool(_RATE_TOKEN_RE.search(low))
         or "percent" in low
         or "pct" in low
         or "ratio" in low

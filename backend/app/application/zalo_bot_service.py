@@ -49,7 +49,7 @@ WEBHOOK_SECRET_RE = re.compile(r"^[A-Za-z0-9_-]{8,256}$")
 LEADING_MENTION_CMD_RE = re.compile(
     r"^@\S+(?:\s+\S+)?\s+("
     r"/(?:id|help|start|trogiup|shops|cuahang|summary|tomtat|reset|moi)\s*$"
-    r"|/(?:shop|cuahang)\s+\S+\s*$"
+    r"|/(?:shop|switch|cuahang)\s+\S+\s*$"
     r")",
     re.IGNORECASE,
 )
@@ -738,7 +738,11 @@ class ZaloBotService:
             lines.append("\nDùng lệnh: /shop <MÃ_CỬA_HÀNG> để chuyển cửa hàng.")
             return "\n".join(lines), None
 
-        if lower.startswith("/shop ") or lower.startswith("/cuahang "):
+        if (
+            lower.startswith("/shop ")
+            or lower.startswith("/switch ")
+            or lower.startswith("/cuahang ")
+        ):
             target = text.split(None, 1)[1].strip().upper()
             valid_ids = {
                 str(m.get("merchant_id") or "").upper(): str(m.get("merchant_id") or "")
@@ -906,7 +910,8 @@ class ZaloBotService:
             }
 
         delivered = bool(delivery.get("ok"))
-        if not delivered:
+        chunks_sent = int(delivery.get("chunks_sent") or 0)
+        if not delivered and chunks_sent == 0:
             self._forget_message_id(incoming.message_id)
 
         return {

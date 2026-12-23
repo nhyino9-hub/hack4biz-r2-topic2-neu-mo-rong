@@ -5,6 +5,7 @@ from __future__ import annotations
 import calendar
 import json
 import re
+import threading
 import time
 import unicodedata
 from collections import OrderedDict
@@ -2803,26 +2804,30 @@ class AssistantService:
         self._rag = knowledge_retriever
         self._sandbox = sandbox_runner
         self._faq_matcher = faq_matcher or FaqMatcher()
+        self._cache_lock = threading.Lock()
         self._investigations: OrderedDict[str, tuple[str, InvestigationReport]] = OrderedDict()
         self._thread_merchants: OrderedDict[str, str] = OrderedDict()
         self._max_cached_threads = 512
 
     def _record_thread_merchant(self, thread_id: str, merchant_id: str) -> None:
-        self._thread_merchants[thread_id] = merchant_id
-        self._thread_merchants.move_to_end(thread_id)
-        while len(self._thread_merchants) > self._max_cached_threads:
-            self._thread_merchants.popitem(last=False)
+        with self._cache_lock:
+            self._thread_merchants[thread_id] = merchant_id
+            self._thread_merchants.move_to_end(thread_id)
+            while len(self._thread_merchants) > self._max_cached_threads:
+                self._thread_merchants.popitem(last=False)
 
     def _record_investigation(self, investigation_id: str, merchant_id: str, report: InvestigationReport) -> None:
-        self._investigations[investigation_id] = (merchant_id, report)
-        self._investigations.move_to_end(investigation_id)
-        while len(self._investigations) > self._max_cached_threads:
-            self._investigations.popitem(last=False)
+        with self._cache_lock:
+            self._investigations[investigation_id] = (merchant_id, report)
+            self._investigations.move_to_end(investigation_id)
+            while len(self._investigations) > self._max_cached_threads:
+                self._investigations.popitem(last=False)
 
     def get_investigation(
         self, investigation_id: str, *, merchant_id: str
     ) -> InvestigationReport | None:
-        record = self._investigations.get(investigation_id)
+        with self._cache_lock:
+            record = self._investigations.get(investigation_id)
         if record is None:
             return None
         owner_merchant_id, report = record

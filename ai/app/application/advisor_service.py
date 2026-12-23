@@ -15,6 +15,7 @@ from app.domain.fallbacks import (
 )
 from app.domain.guardrails import (
     extract_order_consent,
+    has_deterministic_prompt_injection,
     is_ambiguous_order,
     mask_output_text,
     resolve_ai_consent,
@@ -209,7 +210,9 @@ class OrderAdvisorService:
             if conf not in ("high", "medium", "low"):
                 conf = "medium"
 
-            raw_hyps = data.get("hypotheses") or []
+            raw_hyps = data.get("hypotheses")
+            if not isinstance(raw_hyps, list):
+                raw_hyps = []
             hyps: list[HypothesisItem] = []
             hyp_eids: list[str] = []
             for h in raw_hyps:
@@ -273,7 +276,8 @@ class OrderAdvisorService:
                 model=chosen_model,
                 fallback_used=False,
             )
-        except ProviderCallError as exc:
+        except (ProviderCallError, KeyError, TypeError, ValueError, AttributeError) as exc:
+            reason = exc.reason if isinstance(exc, ProviderCallError) else type(exc).__name__
             self._harness.emit_trace(
                 endpoint="/v1/explain",
                 merchant_id=order.merchant_id,
@@ -282,7 +286,7 @@ class OrderAdvisorService:
                 route_taken=route,
                 escalated_to_slow=escalated,
                 fallback_used=True,
-                fallback_reason=exc.reason,
+                fallback_reason=reason,
                 total_latency_ms=int((time.monotonic() - t0) * 1000),
             )
             return build_explain_fallback(order)
@@ -332,6 +336,21 @@ class OrderAdvisorService:
         )
         try:
             prompt = build_draft_prompt(order, draft_type, rag_chunks=rag_chunks)
+            raw_evidence_text = "\n".join(item.summary for item in order.evidence)
+            if has_deterministic_prompt_injection(raw_evidence_text) or self._harness.screen_injection(
+                prompt, remaining_seconds=self._harness.remaining(deadline)
+            ):
+                self._harness.emit_trace(
+                    endpoint="/v1/draft",
+                    merchant_id=order.merchant_id,
+                    order_id=order.order_id,
+                    root_cause_code=order.root_cause_code,
+                    route_taken="injection_blocked",
+                    fallback_used=True,
+                    fallback_reason="prompt_injection",
+                    total_latency_ms=int((time.monotonic() - t0) * 1000),
+                )
+                return build_draft_fallback(order, draft_type)
             data = self._harness.run_slow_json(
                 system_prompt=SYSTEM_PROMPT_BASE,
                 user_prompt=prompt,
@@ -371,7 +390,8 @@ class OrderAdvisorService:
                 model=self._harness.effective_slow_model(),
                 fallback_used=False,
             )
-        except ProviderCallError as exc:
+        except (ProviderCallError, KeyError, TypeError, ValueError, AttributeError) as exc:
+            reason = exc.reason if isinstance(exc, ProviderCallError) else type(exc).__name__
             self._harness.emit_trace(
                 endpoint="/v1/draft",
                 merchant_id=order.merchant_id,
@@ -379,7 +399,7 @@ class OrderAdvisorService:
                 root_cause_code=order.root_cause_code,
                 route_taken="system2_draft",
                 fallback_used=True,
-                fallback_reason=exc.reason,
+                fallback_reason=reason,
                 total_latency_ms=int((time.monotonic() - t0) * 1000),
             )
             return build_draft_fallback(order, draft_type)

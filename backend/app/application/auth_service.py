@@ -233,6 +233,10 @@ class AuthService:
                 allowed = [mid for mid in cleaned if mid in available_ids]
                 if allowed:
                     return tuple(dict.fromkeys(allowed))
+                if cleaned:
+                    pinned = [mid for mid in preferred if mid in available_ids]
+                    if pinned:
+                        return tuple(pinned)
             elif cleaned:
                 return tuple(dict.fromkeys(cleaned))
 

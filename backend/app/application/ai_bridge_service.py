@@ -6,7 +6,11 @@ import re
 from typing import Any
 
 from app.application.auth_service import AuthService, SessionClaims
-from app.application.errors import AiConsentDeniedError, ResourceNotFoundError
+from app.application.errors import (
+    AiConsentDeniedError,
+    AiDraftLockedError,
+    ResourceNotFoundError,
+)
 from app.application.ports import (
     AiAdvisorPort,
     ConsentWriteRepository,
@@ -33,7 +37,9 @@ def _mask_order_payload(order: dict[str, Any], consent_fields: dict[str, Any]) -
         "order_id": order["order_id"],
         "merchant_id": order["merchant_id"],
         "channel_code": order["channel_code"],
+        "method_code": order.get("method_code"),
         "root_cause_code": order["root_cause_code"],
+        "contributing_signals": list(order.get("contributing_signals") or ()),
         "open_exposure_vnd": int(order["open_exposure_vnd"]),
         "changes_books": bool(order["changes_books"]),
         "approval_level": int(order["approval_level"]),
@@ -43,6 +49,8 @@ def _mask_order_payload(order: dict[str, Any], consent_fields: dict[str, Any]) -
         "customer_payable_vnd": order.get("customer_payable_vnd"),
         "fees": order.get("fees"),
         "contractual_net_vnd": order.get("contractual_net_vnd"),
+        "estimated_net_vnd": order.get("estimated_net_vnd"),
+        "rail_assumption": bool(order.get("rail_assumption", False)),
         "expected_payout_date": order.get("expected_payout_date"),
         "owner_team": order.get("owner_team"),
         "evidence": masked_evidence,
@@ -249,6 +257,15 @@ class AiBridgeService:
     ) -> dict[str, Any]:
         order = self._require_order(order_id, session=session)
         consent_fields = self._resolve_merchant_consent(order["merchant_id"])
+        rc = str(order.get("root_cause_code") or "").upper()
+        if rc == "IN_TRANSIT":
+            raise AiDraftLockedError(
+                "Đơn đang trong hạn quyết toán (IN_TRANSIT) — chưa được lập nháp khiếu nại hay xử lý."
+            )
+        if rc == "NONE":
+            raise AiDraftLockedError(
+                "Đơn hàng đã đối soát khớp (NONE) — không phát sinh nháp xử lý."
+            )
         payload = {
             **_mask_order_payload(order, consent_fields),
             "draft_type": draft_type,
