@@ -3,6 +3,7 @@ import type { RevenueRepository } from '../application/ports.ts'
 import type {
   AuditLogEntry,
   Merchant,
+  MerchantChannelAdvisory,
   MerchantConsent,
   MerchantDashboard,
   OrderDetail,
@@ -231,6 +232,16 @@ export class HttpRevenueRepository implements RevenueRepository {
   ): Promise<MerchantDashboard> {
     return this.getCachedJson<MerchantDashboard>(
       `merchants/${encodeURIComponent(merchantId)}/dashboard`,
+      signal,
+    )
+  }
+
+  getChannelAdvisory(
+    merchantId: string,
+    signal?: AbortSignal,
+  ): Promise<MerchantChannelAdvisory> {
+    return this.getCachedJson<MerchantChannelAdvisory>(
+      `merchants/${encodeURIComponent(merchantId)}/channel-advisory`,
       signal,
     )
   }

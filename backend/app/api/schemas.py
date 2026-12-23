@@ -60,6 +60,100 @@ class MerchantDashboard(BaseModel):
     non_revenue_credits: list[DashboardNonRevenueCredit]
 
 
+ChannelAdvisoryVerdict = Literal[
+    "keep", "switch_provider", "add_channel", "drop_channel"
+]
+
+
+class ChannelFeeChange(BaseModel):
+    rail_code: str
+    old_bps: int
+    new_bps: int
+    effective_date: str
+
+
+class ChannelTerminalRule(BaseModel):
+    advise_against_rental: bool
+    avg_monthly_volume_vnd: int
+    waiver_threshold_vnd: int
+    monthly_rental_vnd: int
+    softpos_monthly_fee_vnd: int
+    softpos_waiver_threshold_vnd: int
+
+
+class VpbankFlowAlternative(BaseModel):
+    service: str
+    direct_replacement: bool
+    mapping_code: str
+    published_fee_code: str
+    published_fee_bps: int | None
+    published_fee_fixed_vnd: int | None
+    vpbank_estimated_bps: int | None
+    settlement_sla_code: str
+    fee_comparison_code: str
+    vpbank_costs_more: bool | None
+    better_choice_code: str
+    schedule_effective_date: str
+    excl_vat: bool
+    domestic_cards_only: bool
+
+
+class ChannelAdvisoryFlow(BaseModel):
+    channel_code: str
+    provider_code: str
+    method_code: str
+    orders: int
+    resolved_orders: int
+    in_transit_orders: int
+    matched_orders: int
+    customer_payable_vnd: int
+    total_fees_vnd: int
+    effective_fee_bps: int | None
+    current_contract_bps: int | None
+    current_contract_max_bps: int | None
+    current_contract_fixed_fee_vnd: int | None
+    sla_business_days: int | None
+    at_risk_exposure_vnd: int
+    score: int | None
+    criteria: dict[str, int | None]
+    missing_criteria: list[str]
+    verdict: ChannelAdvisoryVerdict
+    reason_code: str
+    evidence_thin: bool
+    suggested_provider_code: str | None
+    suggested_provider_bps: int | None
+    comparison_provider_code: str | None
+    score_gap: int | None
+    fee_change: ChannelFeeChange | None
+    terminal_rule: ChannelTerminalRule | None
+    vpbank_alternative: VpbankFlowAlternative | None
+
+
+class ChannelAdvisorySummary(BaseModel):
+    total_flows: int
+    non_keep_count: int
+    fee_change_count: int
+    terminal_rule_count: int
+    headline_code: str
+    primary_channel_code: str | None
+    primary_provider_code: str | None
+    primary_method_code: str | None
+    primary_verdict: ChannelAdvisoryVerdict | None
+
+
+class MerchantChannelAdvisory(BaseModel):
+    merchant_id: str
+    as_of_date: str
+    observation_days: int
+    contracts_loaded: bool
+    weights: dict[str, int]
+    vpbank_schedule_effective_date: str
+    vpbank_schedule_excl_vat: bool
+    advisory_only: bool
+    summary: ChannelAdvisorySummary
+    flows: list[ChannelAdvisoryFlow]
+
+
 class OrderFees(BaseModel):
     processing_fee_vnd: int
     commission_vnd: int

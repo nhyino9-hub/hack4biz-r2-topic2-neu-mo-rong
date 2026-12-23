@@ -60,6 +60,7 @@ def to_order_context(req: schemas.OrderAdvisoryRequest) -> OrderContext:
         expected_payout_date=req.expected_payout_date,
         owner_team=req.owner_team,
         evidence=evidence,
+        locale=req.locale,
     )
 
 

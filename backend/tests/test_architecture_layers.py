@@ -90,6 +90,16 @@ class _FakeReadRepository:
             "at": "",
         }
 
+    def channel_advisory_inputs(self, merchant_id: str) -> dict | None:
+        if merchant_id != "MCH-FAKE":
+            return None
+        return {
+            "merchant_id": "MCH-FAKE",
+            "as_of_date": "2026-12-02",
+            "observation_days": 90,
+            "flows": [],
+        }
+
 
 class _FakeDatasetSource:
     def __init__(self, dataset: Dataset) -> None:

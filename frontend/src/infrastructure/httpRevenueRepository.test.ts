@@ -337,4 +337,33 @@ describe('fetchJson & HttpRevenueRepository', () => {
     assert.equal(callCount, 3)
     assert.deepEqual(afterStale, [{ order_id: 'ORD-FRESH' }])
   })
+
+  it('fetches and caches getChannelAdvisory in live mode and resolves mock fixture path offline', async () => {
+    const urls: string[] = []
+    const fakeFetch = (async (url: string | URL | Request) => {
+      urls.push(String(url))
+      return new Response(
+        JSON.stringify({ merchant_id: 'MCH-018', flows: [] }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      )
+    }) as typeof fetch
+
+    const liveRepo = new HttpRevenueRepository(
+      'https://api.example.com/api',
+      fakeFetch,
+      () => 'tok-1',
+    )
+    await liveRepo.getChannelAdvisory('MCH-018')
+    await liveRepo.getChannelAdvisory('MCH-018')
+    assert.deepEqual(urls, [
+      'https://api.example.com/api/merchants/MCH-018/channel-advisory',
+    ])
+
+    const mockRepo = new HttpRevenueRepository('', fakeFetch)
+    await mockRepo.getChannelAdvisory('MCH-018')
+    assert.equal(urls[1], '/mock/merchants/MCH-018/channel-advisory.json')
+  })
 })

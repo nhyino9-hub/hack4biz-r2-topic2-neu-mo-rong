@@ -98,6 +98,9 @@ describe('Frontend DI container', () => {
         ageing: [],
         non_revenue_credits: [],
       }),
+      getChannelAdvisory: async () => {
+        throw new Error('not implemented')
+      },
       getOrders: async () => [],
       getOrder: async () => {
         throw new Error('not implemented')

@@ -69,6 +69,7 @@ export class HttpAiAdvisorService implements AiAdvisorService {
   async explainOrder(
     order: OrderDetail,
     signal?: AbortSignal,
+    locale: Locale = 'vi',
   ): Promise<OrderExplanation> {
     if (!this.baseUrl) {
       return this.fallback.explainOrder(order, signal)
@@ -85,6 +86,7 @@ export class HttpAiAdvisorService implements AiAdvisorService {
         consent_ai_granted: true,
         consent_granted: true,
         consent_status: 'GRANTED',
+        locale,
       }),
       signal,
     })
@@ -110,6 +112,7 @@ export class HttpAiAdvisorService implements AiAdvisorService {
     order: OrderDetail,
     draftType: DraftType,
     signal?: AbortSignal,
+    locale: Locale = 'vi',
   ): Promise<string> {
     if (!this.baseUrl) {
       return this.fallback.generateOrderDraft(order, draftType, signal)
@@ -127,6 +130,7 @@ export class HttpAiAdvisorService implements AiAdvisorService {
         consent_ai_granted: true,
         consent_granted: true,
         consent_status: 'GRANTED',
+        locale,
       }),
       signal,
     })

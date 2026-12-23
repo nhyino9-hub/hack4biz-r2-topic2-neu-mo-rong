@@ -22,6 +22,7 @@ import type {
   McpSyncResult,
   Merchant,
   MerchantApprover,
+  MerchantChannelAdvisory,
   MerchantConsent,
   MerchantDashboard,
   MerchantPolicy,
@@ -44,6 +45,10 @@ export interface RevenueRepository {
     merchantId: string,
     signal?: AbortSignal,
   ): Promise<MerchantDashboard>
+  getChannelAdvisory(
+    merchantId: string,
+    signal?: AbortSignal,
+  ): Promise<MerchantChannelAdvisory>
   getOrders(merchantId: string, signal?: AbortSignal): Promise<OrderSummary[]>
   getOrder(orderId: string, signal?: AbortSignal): Promise<OrderDetail>
   getAuditLogs(
@@ -62,11 +67,13 @@ export interface AiAdvisorService {
   explainOrder(
     order: OrderDetail,
     signal?: AbortSignal,
+    locale?: Locale,
   ): Promise<OrderExplanation>
   generateOrderDraft(
     order: OrderDetail,
     draftType: DraftType,
     signal?: AbortSignal,
+    locale?: Locale,
   ): Promise<string>
   getVpbankSuggestion(
     order: OrderDetail,

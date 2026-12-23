@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from app.domain.models import (
+    ADVISORY_DISCLAIMER_EN,
     CASHFLOW_DATA_LIMITATIONS,
     VPBANK_SLA_ASSUMPTION_TEXT,
     CashflowSummaryContext,
@@ -29,8 +30,105 @@ from app.domain.models import (
 from app.domain.guardrails import is_ambiguous_order
 
 
+def _explanation_en(order: OrderContext, *, model: str, fallback_used: bool) -> ExplanationResult:
+    """English counterpart of the deterministic explanations below (same figures and evidence)."""
+    evidence_ids = tuple(item.record_id for item in order.evidence)
+    evidence_text = ", ".join(evidence_ids) if evidence_ids else "no evidence attached yet"
+    hypotheses: tuple[HypothesisItem, ...] = ()
+    if order.root_cause_code == "IN_TRANSIT":
+        payout = order.expected_payout_date or "date not set"
+        what = (
+            f"Order {order.order_id} is still within its settlement window (funds in transit); "
+            f"open exposure is {format_vnd(order.open_exposure_vnd)}."
+        )
+        why = f"Channel {order.channel_code} is inside its normal payout cycle (expected payout: {payout}). This is not a loss."
+        next_step = f"Do not raise a claim now. Check again after {payout}. No approval is needed."
+    elif order.root_cause_code == "NONE":
+        what = f"Order {order.order_id} is fully matched with open exposure {format_vnd(0)}."
+        why = f"The amount received on channel {order.channel_code} matches the contract rules (root cause: NONE)."
+        next_step = "No proposal or approval is needed for this order."
+    else:
+        if order.open_exposure_vnd < 0:
+            what = f"Order {order.order_id} is holding customer money ({format_vnd(order.open_exposure_vnd)}). Priority #1: review the refund or void."
+            if order.customer_payable_vnd is not None and order.customer_payable_vnd != abs(order.open_exposure_vnd):
+                what += (
+                    f" Gross amount to return to the customer: {format_vnd(order.customer_payable_vnd)}; "
+                    f"net excess held by the shop after fees: {format_vnd(abs(order.open_exposure_vnd))}."
+                )
+        elif order.open_exposure_vnd > 0:
+            what = f"Order {order.order_id} on channel {order.channel_code} is still short by {format_vnd(order.open_exposure_vnd)}."
+        else:
+            what = f"Order {order.order_id} has a reconciliation exception {order.root_cause_code} with open exposure {format_vnd(0)}."
+        why = f"Root cause {order.root_cause_code} on channel {order.channel_code}; evidence: {evidence_text}."
+        if order.contractual_net_vnd is None:
+            why += " Contractual net: not determined by contract"
+            why += (
+                f" (estimated {format_vnd(order.estimated_net_vnd)} under a rail assumption)."
+                if order.rail_assumption and order.estimated_net_vnd is not None
+                else "."
+            )
+        approvers = (
+            "no approval needed"
+            if order.approval_level == 0
+            else "2 independent approvals required" if order.approval_level >= 2 else "1 authorized approver required"
+        )
+        next_step = (
+            f"Ask {order.owner_team or 'the reconciliation team'} to check the evidence ({evidence_text}), "
+            f"prepare the proposal and submit it for review ({approvers})."
+        )
+        if is_ambiguous_order(order):
+            hypotheses = (
+                HypothesisItem(
+                    statement=f"Assumptions or secondary signals for {order.root_cause_code} need further proof beyond the current evidence ({evidence_text}).",
+                    evidence_ids=evidence_ids,
+                    confidence="medium",
+                ),
+            )
+    return ExplanationResult(
+        what_happened=what,
+        why=why,
+        next_step=next_step,
+        confidence="medium" if hypotheses else "high",
+        hypotheses=hypotheses,
+        disclaimer=ADVISORY_DISCLAIMER_EN,
+        model=model,
+        fallback_used=fallback_used,
+    )
+
+
+def _draft_content_en(order: OrderContext, draft_type: DraftType, *, two_approvers: bool) -> str:
+    evidence_ids = ", ".join(item.record_id for item in order.evidence) or "no evidence attached yet"
+    approval = "2 independent approvers" if two_approvers else "1 authorized approver"
+    if draft_type == "refund":
+        title = f"[Priority #1] Refund/void proposal for overpaid order {order.order_id}"
+        amounts = (
+            f"- Gross amount to return to the customer: {format_vnd(order.customer_payable_vnd or abs(order.open_exposure_vnd))}\n"
+            f"- Net excess held by the shop after fees: {format_vnd(abs(order.open_exposure_vnd))}"
+        )
+        if order.fees is not None and order.fees.processing_fee_vnd > 0:
+            amounts += f"\n- Gateway fee to reconcile separately: {format_vnd(order.fees.processing_fee_vnd)}"
+        limit = "no refund has been made"
+    elif draft_type == "journal":
+        title = f"Ledger adjustment proposal for order {order.order_id}"
+        amounts = f"- Open exposure recorded: {format_vnd(order.open_exposure_vnd)}"
+        limit = "nothing has been posted"
+    else:
+        title = f"Reconciliation claim for the shortfall on order {order.order_id}"
+        amounts = f"- Outstanding amount to explain or pay: {format_vnd(abs(order.open_exposure_vnd))}"
+        limit = "no claim has been sent"
+    return (
+        f"Subject: {title}\n"
+        f"- Shop: {order.merchant_id} | Channel: {order.channel_code} | Root cause: {order.root_cause_code}\n"
+        f"{amounts}\n"
+        f"- Evidence attached: {evidence_ids}\n"
+        f"- Approval control: {approval} must confirm before any action. (Draft for review: {limit})."
+    )
+
+
 def build_in_transit_or_none_explanation(order: OrderContext) -> ExplanationResult:
     """Branch 0 (0-LLM) deterministic explanation for IN_TRANSIT and NONE orders."""
+    if order.locale == "en":
+        return _explanation_en(order, model="deterministic-fast-path", fallback_used=False)
     if order.root_cause_code == "IN_TRANSIT":
         payout_text = order.expected_payout_date or "chưa có ngày hẹn cụ thể"
         return ExplanationResult(
@@ -74,6 +172,8 @@ def build_explain_fallback(
     """Deterministic grounded explanation fallback for Flow 1."""
     if order.root_cause_code in ("IN_TRANSIT", "NONE"):
         return build_in_transit_or_none_explanation(order)
+    if order.locale == "en":
+        return _explanation_en(order, model=model, fallback_used=fallback_used)
 
     evidence_ids = tuple(item.record_id for item in order.evidence)
     evidence_text = (
@@ -169,10 +269,21 @@ def build_draft_fallback(
     fallback_used: bool = True,
 ) -> DraftResult:
     """Deterministic grounded draft fallback enforcing refund gross/net split & 2-level approval."""
+    two_approvers = (
+        order.approval_level >= 2 or order.changes_books or abs(order.open_exposure_vnd) > 1_000_000
+    )
+    if order.locale == "en":
+        return DraftResult(
+            draft_type=draft_type,
+            content=_draft_content_en(order, draft_type, two_approvers=two_approvers),
+            disclaimer=ADVISORY_DISCLAIMER_EN,
+            model=model,
+            fallback_used=fallback_used,
+        )
     evidence_ids = ", ".join(item.record_id for item in order.evidence) or "chưa có chứng từ đính kèm"
     approval_note = (
         "Yêu cầu 2 người duyệt độc lập trước khi thực hiện."
-        if order.approval_level >= 2 or order.changes_books or abs(order.open_exposure_vnd) > 1_000_000
+        if two_approvers
         else "Yêu cầu 1 người duyệt có thẩm quyền xác nhận trước khi thực hiện."
     )
 

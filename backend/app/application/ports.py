@@ -11,7 +11,7 @@ from datetime import date
 from typing import Protocol
 
 from app.domain.kpi import KpiBundle
-from app.domain.models import Dataset
+from app.domain.models import Contract, Dataset
 from app.domain.reconciliation import ReconciledOrder, ReconciliationEngine
 
 
@@ -37,6 +37,10 @@ class PersistMeta:
 
 class DatasetSource(Protocol):
     def load(self) -> Dataset: ...
+
+
+class ContractSource(Protocol):
+    def contracts_for_merchant(self, merchant_id: str) -> tuple[Contract, ...]: ...
 
 
 class ReconciliationWriter(Protocol):
@@ -66,6 +70,8 @@ class MerchantReadRepository(Protocol):
     def audit_logs(self, merchant_id: str) -> list[dict] | None: ...
 
     def consent(self, merchant_id: str) -> dict | None: ...
+
+    def channel_advisory_inputs(self, merchant_id: str) -> dict | None: ...
 
 
 class ConsentWriteRepository(Protocol):

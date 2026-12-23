@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import { CircleAlert, ClipboardList, RefreshCw, ShieldCheck } from 'lucide-react'
 import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
+import {
+  formatActorDisplay,
+  formatAuditActionDisplay,
+} from '@/domain/storedTextDisplay'
 import type { ActorRole, AuditLogEntry, Locale, Merchant } from '@/domain/types'
 import { getLocalAudits } from '@/lib/localAuditSession'
 import { MockNotice } from '@/components/MockNotice'
@@ -239,12 +243,12 @@ export function AuditLogs({
                       </div>
                     </div>
                     <p className="text-sm font-semibold text-ink">
-                      {entry.action}
+                      {formatAuditActionDisplay(entry.action, locale)}
                     </p>
                     <p className="text-xs text-ink-muted">
                       {locale === 'en' ? 'Actor:' : 'Người thực hiện:'}{' '}
                       <strong className="font-semibold text-ink">
-                        {entry.actor}
+                        {formatActorDisplay(entry.actor, locale)}
                       </strong>
                     </p>
                   </li>
@@ -269,12 +273,12 @@ export function AuditLogs({
                         </Badge>
                       </div>
                       <p className="text-sm font-semibold text-ink">
-                        {entry.action}
+                        {formatAuditActionDisplay(entry.action, locale)}
                       </p>
                       <p className="text-xs text-ink-muted">
                         {locale === 'en' ? 'Actor:' : 'Người thực hiện:'}{' '}
                         <strong className="font-semibold text-ink">
-                          {entry.actor}
+                          {formatActorDisplay(entry.actor, locale)}
                         </strong>
                       </p>
                       {entry.source_record_ids.length > 0 && (

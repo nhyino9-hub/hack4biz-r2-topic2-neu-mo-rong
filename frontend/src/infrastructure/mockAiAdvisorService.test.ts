@@ -5,6 +5,7 @@ import {
   IN_TRANSIT_LOCK_REASON,
   MockAiAdvisorService,
   VPBANK_CONFIRM_TEXT,
+  VPBANK_PUBLISHED_FEES,
   VPBANK_SOURCE_FOOTER,
 } from './mockAiAdvisorService.ts'
 
@@ -94,9 +95,10 @@ describe('MockAiAdvisorService VPBank suggestions', () => {
     assert.ok(res)
     assert.equal(res.service, 'MerchantQR')
     assert.ok(res.scopeNote)
-    assert.equal(res.feeText, VPBANK_CONFIRM_TEXT)
+    assert.equal(res.feeText, VPBANK_PUBLISHED_FEES.MerchantQR.vi)
     assert.equal(res.settlementTimeText, VPBANK_CONFIRM_TEXT)
     assert.equal(res.sourceText, VPBANK_SOURCE_FOOTER)
+    assert.equal(res.sourceText.includes('chờ nạp RAG'), false)
 
     const nonCodWeb = makeOrder({
       channel_code: 'WEB',
@@ -106,6 +108,7 @@ describe('MockAiAdvisorService VPBank suggestions', () => {
     const webRes = advisor.getVpbankSuggestion(nonCodWeb)
     assert.ok(webRes)
     assert.equal(webRes.service, 'EcomPay')
+    assert.equal(webRes.feeText, VPBANK_PUBLISHED_FEES.EcomPay.vi)
     assert.equal(webRes.scopeNote, null)
   })
 

@@ -88,6 +88,7 @@ class OrderAdvisoryRequest(ConsentFields):
     expected_payout_date: str | None = None
     owner_team: str | None = None
     evidence: list[EvidenceItemDto] = Field(default_factory=list)
+    locale: Locale = "vi"
 
 
 class DraftRequest(OrderAdvisoryRequest):

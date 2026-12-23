@@ -50,6 +50,10 @@ def _mask_order_payload(order: dict[str, Any], consent_fields: dict[str, Any]) -
     }
 
 
+def _locale(client_payload: dict[str, Any]) -> str:
+    return "en" if client_payload.get("locale") == "en" else "vi"
+
+
 def _infer_purposes_from_record(consent_record: dict[str, Any] | None) -> dict[str, bool]:
     if not consent_record or str(consent_record.get("status") or "").upper() != "GRANTED":
         return {"data_processing": False, "ai_explanation": False, "vpbank_sharing": False}
@@ -229,10 +233,11 @@ class AiBridgeService:
         *,
         session: SessionClaims,
     ) -> dict[str, Any]:
-        _ = consent_override
         order = self._require_order(order_id, session=session)
         consent_fields = self._resolve_merchant_consent(order["merchant_id"])
-        return self._ai.explain_order(_mask_order_payload(order, consent_fields))
+        return self._ai.explain_order(
+            {**_mask_order_payload(order, consent_fields), "locale": _locale(consent_override)}
+        )
 
     def generate_draft(
         self,
@@ -242,10 +247,13 @@ class AiBridgeService:
         *,
         session: SessionClaims,
     ) -> dict[str, Any]:
-        _ = consent_override
         order = self._require_order(order_id, session=session)
         consent_fields = self._resolve_merchant_consent(order["merchant_id"])
-        payload = {**_mask_order_payload(order, consent_fields), "draft_type": draft_type}
+        payload = {
+            **_mask_order_payload(order, consent_fields),
+            "draft_type": draft_type,
+            "locale": _locale(consent_override),
+        }
         return self._ai.generate_draft(payload)
 
     def suggest_vpbank(

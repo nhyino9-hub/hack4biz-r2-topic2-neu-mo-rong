@@ -97,6 +97,10 @@ def _render_rag_block(chunks: Sequence[KnowledgeChunk]) -> str:
     return "\n".join(lines)
 
 
+def _output_language_line(order: OrderContext) -> str:
+    return "OUTPUT LANGUAGE: write every text value in English.\n" if order.locale == "en" else ""
+
+
 def build_explain_prompt(
     order: OrderContext, *, rag_chunks: Sequence[KnowledgeChunk] = ()
 ) -> str:
@@ -109,6 +113,7 @@ def build_explain_prompt(
         )
     return (
         "NHIỆM VỤ: Giải thích kết quả đối soát cho đơn hàng trong <reconciliation_data> theo đúng JSON schema.\n"
+        f"{_output_language_line(order)}"
         f"NGỮ CẢNH RAG NGĂN 1:\n{_render_rag_block(rag_chunks)}\n\n"
         f"{_render_order_block(order)}"
     )
@@ -127,7 +132,8 @@ def build_draft_prompt(
             f"root_cause={order.root_cause_code}, exposure_vnd={order.open_exposure_vnd}."
         )
     return (
-        f'NHIỆM VỤ: Soạn bản nháp tiếng Việt loại "{draft_type}" bám sát dữ liệu đầu vào.\n'
+        f'NHIỆM VỤ: Soạn bản nháp {"tiếng Anh" if order.locale == "en" else "tiếng Việt"} loại "{draft_type}" bám sát dữ liệu đầu vào.\n'
+        f"{_output_language_line(order)}"
         f"NGỮ CẢNH RAG NGĂN 1:\n{_render_rag_block(rag_chunks)}\n\n"
         f"{_render_order_block(order)}"
     )

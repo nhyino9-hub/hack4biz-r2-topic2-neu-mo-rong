@@ -644,3 +644,51 @@ class DatasetLoader:
         else:
             notes.append(f"manifest: {len(files)} source files md5 match")
         return notes
+
+
+class CsvContractSource:
+    """Loads merchant provider contracts from reference/merchant_provider_contracts.csv.
+
+    Reuses ``DatasetLoader._build_contracts`` and strict field parsing, and degrades
+    gracefully to an empty tuple when the external dataset CSV is absent.
+    """
+
+    def __init__(self, config: Config) -> None:
+        self.config = config
+
+    def _load_all(self) -> tuple[Contract, ...]:
+        csv_path = self.config.reference_dir / "merchant_provider_contracts.csv"
+        if not csv_path.is_file():
+            return ()
+        kinds = COLUMN_KINDS["merchant_provider_contracts"]
+        quarantine = QuarantineReport()
+        parsed_rows: list[dict[str, object]] = []
+        try:
+            with csv_path.open(newline="", encoding="utf-8-sig") as handle:
+                for raw in csv.DictReader(handle):
+                    typed: dict[str, object] = {}
+                    row_ok = True
+                    for column, value in raw.items():
+                        if column is None:
+                            continue
+                        try:
+                            parsed = parse_value(
+                                value, kinds.get(column, "str"), self.config.timezone
+                            )
+                        except ParseError:
+                            row_ok = False
+                            break
+                        if parsed is not None:
+                            typed[column] = parsed
+                    if row_ok:
+                        parsed_rows.append(typed)
+        except OSError:
+            return ()
+        loader = DatasetLoader(self.config)
+        return tuple(loader._build_contracts(parsed_rows, quarantine))
+
+    def contracts_for_merchant(self, merchant_id: str) -> tuple[Contract, ...]:
+        target = merchant_id.strip()
+        if not target:
+            return ()
+        return tuple(c for c in self._load_all() if c.merchant_id == target)

@@ -129,6 +129,42 @@ def merchant_dashboard(
 
 
 @router.get(
+    "/api/merchants/{merchant_id}/channel-advisory",
+    response_model=schemas.MerchantChannelAdvisory,
+)
+def merchant_channel_advisory(
+    merchant_id: str,
+    service: MerchantQueryService = Depends(get_query_service),
+    consent_writer: ConsentWriteRepository = Depends(get_consent_writer),
+    session: SessionClaims = Depends(get_required_session),
+) -> dict:
+    AuthService.require_merchant_access(session, merchant_id)
+    if session.actor_role == "rm_vpbank":
+        summary = consent_writer.get_purpose_consents(merchant_id)
+        if summary is not None:
+            vpbank_ok = (
+                not summary.get("system_revoked")
+                and bool((summary.get("purposes") or {}).get("vpbank_sharing"))
+            )
+        else:
+            consent_rec = service.get_consent(merchant_id)
+            purpose_text = str(consent_rec.get("purpose") or "").lower()
+            vpbank_ok = (
+                str(consent_rec.get("status") or "").upper() == "GRANTED"
+                and (
+                    "vpbank_sharing" in purpose_text
+                    or "vpbank" in purpose_text
+                    or "dòng tiền" in purpose_text
+                )
+            )
+        if not vpbank_ok:
+            raise AiConsentDeniedError(
+                "VPBank RM requires active vpbank_sharing consent to view merchant channel advisory."
+            )
+    return service.get_channel_advisory(merchant_id)
+
+
+@router.get(
     "/api/merchants/{merchant_id}/orders",
     response_model=list[schemas.OrderSummary],
 )

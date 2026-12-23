@@ -14,6 +14,10 @@ import {
   useRevenueRepository,
 } from '@/di/context'
 import { t } from '@/domain/i18n'
+import {
+  formatActorDisplay,
+  formatConsentPurposeDisplay,
+} from '@/domain/storedTextDisplay'
 import type {
   ActorRole,
   ConsentPurposeKey,
@@ -759,7 +763,7 @@ export function AuditConsent({
                           {c.fieldRepresentative}
                         </dt>
                         <dd className="text-sm font-semibold">
-                          {consent.representative_name}
+                          {formatActorDisplay(consent.representative_name, locale)}
                         </dd>
                       </div>
                       <div className="space-y-0.5">
@@ -775,7 +779,7 @@ export function AuditConsent({
                           {c.fieldPurpose}
                         </dt>
                         <dd className="text-sm font-semibold">
-                          {consent.purpose}
+                          {formatConsentPurposeDisplay(consent.purpose, locale)}
                         </dd>
                       </div>
                     </dl>

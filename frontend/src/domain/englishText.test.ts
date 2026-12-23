@@ -9,10 +9,17 @@ import {
   MockAiAdvisorService,
   VPBANK_CONFIRM_TEXT,
   VPBANK_CONFIRM_TEXT_EN,
+  VPBANK_PUBLISHED_FEES,
   VPBANK_SOURCE_FOOTER,
   VPBANK_SOURCE_FOOTER_EN,
 } from '../infrastructure/mockAiAdvisorService.ts'
 import { KNOWN_ROOT_CAUSE_CODES, rootCauseName } from './rootCauses.ts'
+import {
+  formatActorDisplay,
+  formatAuditActionDisplay,
+  formatConsentPurposeDisplay,
+  getAiAssistBadgeMode,
+} from './storedTextDisplay.ts'
 import type { OrderDetail } from './types.ts'
 
 const VIETNAMESE_LETTER_RE =
@@ -111,9 +118,10 @@ describe('shared English text helpers', () => {
     for (const order of [codOrder, marketplaceOrder]) {
       const en = advisor.getVpbankSuggestion(order, 'en')
       assert.ok(en, `Expected EN suggestion for ${order.channel_code}`)
-      assert.equal(en.feeText, VPBANK_CONFIRM_TEXT_EN)
+      assert.equal(en.feeText, VPBANK_PUBLISHED_FEES.MerchantQR.en)
       assert.equal(en.settlementTimeText, VPBANK_CONFIRM_TEXT_EN)
       assert.equal(en.sourceText, VPBANK_SOURCE_FOOTER_EN)
+      assert.equal(en.sourceText.includes('pending RAG import'), false)
       for (const field of [
         en.reason,
         en.scopeNote ?? '',
@@ -133,10 +141,73 @@ describe('shared English text helpers', () => {
         viDefault,
         `Expected default VI suggestion for ${order.channel_code}`,
       )
-      assert.equal(viDefault.feeText, VPBANK_CONFIRM_TEXT)
+      assert.equal(viDefault.feeText, VPBANK_PUBLISHED_FEES.MerchantQR.vi)
       assert.equal(viDefault.settlementTimeText, VPBANK_CONFIRM_TEXT)
       assert.equal(viDefault.sourceText, VPBANK_SOURCE_FOOTER)
+      assert.equal(viDefault.sourceText.includes('chờ nạp RAG'), false)
       assert.equal(VIETNAMESE_LETTER_RE.test(viDefault.reason), true)
     }
+  })
+
+  it('translates stored default Vietnamese actor names, consent purpose, and audit actions only in English', () => {
+    const actors = [
+      'Chủ hộ kinh doanh',
+      'Giám đốc doanh nghiệp SME',
+      'Kế toán trưởng',
+      'Kế toán viên',
+      'Chuyên viên QHKH VPBank (RM)',
+      'merchant_owner:Chủ hộ kinh doanh',
+      'accountant:Kế toán trưởng',
+    ]
+    for (const actor of actors) {
+      const en = formatActorDisplay(actor, 'en')
+      assert.notEqual(en, actor)
+      assert.equal(
+        VIETNAMESE_LETTER_RE.test(en),
+        false,
+        `Vietnamese letter left in EN actor: ${en}`,
+      )
+      assert.equal(formatActorDisplay(actor, 'vi'), actor)
+    }
+
+    const b1Purpose = 'Chưa thu thập đồng ý chia sẻ dữ liệu trong B1'
+    const b1En = formatConsentPurposeDisplay(b1Purpose, 'en')
+    assert.notEqual(b1En, b1Purpose)
+    assert.equal(VIETNAMESE_LETTER_RE.test(b1En), false)
+    assert.equal(formatConsentPurposeDisplay(b1Purpose, 'vi'), b1Purpose)
+
+    const auditEnable = 'Bật đồng ý (vpbank_sharing)'
+    const auditDisable = 'Tắt đồng ý (ai_explanation)'
+    const auditRevoke = 'Thu hồi đồng ý (data_processing)'
+    assert.equal(
+      formatAuditActionDisplay(auditEnable, 'en'),
+      'Enabled consent (vpbank_sharing)',
+    )
+    assert.equal(
+      formatAuditActionDisplay(auditDisable, 'en'),
+      'Disabled consent (ai_explanation)',
+    )
+    assert.equal(
+      formatAuditActionDisplay(auditRevoke, 'en'),
+      'Revoked consent (data_processing)',
+    )
+    assert.equal(formatAuditActionDisplay(auditEnable, 'vi'), auditEnable)
+  })
+
+  it('selects the right AiAssist badge mode for mock, live connected, and rule-based fallback', () => {
+    assert.equal(getAiAssistBadgeMode(false, null), 'mock')
+    assert.equal(getAiAssistBadgeMode(true, null), 'connected')
+    assert.equal(
+      getAiAssistBadgeMode(true, { model: 'gemini-2.5-flash', fallbackUsed: false }),
+      'connected',
+    )
+    assert.equal(
+      getAiAssistBadgeMode(true, { model: 'mock', fallbackUsed: false }),
+      'rule_based',
+    )
+    assert.equal(
+      getAiAssistBadgeMode(true, { model: 'gemini-2.5-flash', fallbackUsed: true }),
+      'rule_based',
+    )
   })
 })
