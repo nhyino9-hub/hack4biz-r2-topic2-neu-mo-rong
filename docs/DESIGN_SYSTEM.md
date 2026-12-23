@@ -103,7 +103,7 @@ Layer 3: Component Tokens   (.dosana-sidebar, .dosana-shell, .dosana-card, <Stat
 ## 4. Bố cục, Khoảng cách & Bo góc
 
 - **Khung ứng dụng (App Shell):**
-  - Container tối đa `max-w-[1680px]`, padding ngoài `p-2.5`, khoảng cách sidebar–panel `gap-2.5`.
+  - Container tràn hết bề ngang, không giới hạn tối đa, padding ngoài `p-2.5`, khoảng cách sidebar–panel `gap-2.5`.
   - **Left Sidebar (`.dosana-sidebar`):** rộng cố định `lg:w-[188px]`, bo góc `rounded-[20px]`, gradient xanh ngọc dọc, trên mobile/tablet tự chuyển thành thanh cuộn ngang.
   - **Main Content Panel (`.dosana-shell`):** bo góc `rounded-[24px]`, gradient trắng → mint rất nhẹ, `print:rounded-none print:bg-white`.
 - **Thang bo góc (Radius Scale):**
