@@ -50,7 +50,7 @@ cd frontend; $env:VITE_API_URL='http://127.0.0.1:8000/api'; npm run dev -- --hos
 | `TC-AUTH-04` | Chặn truy cập API không có phiên (`401`) | Dùng trình duyệt/curl gọi trực tiếp `GET /api/merchants/MCH-018/daily-summary`, `/policy`, `/simulated-orders`, `/orders/ORD-00047/approvals` không kèm `X-Session-Token` | Cả 4 endpoint đều trả `401 Unauthorized` (fail-closed). | [ ] |
 | `TC-AUTH-05` | Luồng Hướng dẫn 4 bước (`OnboardingTour`) | Đăng nhập lần đầu → bấm `Tiếp theo` qua đủ 4 bước → bấm `Bắt đầu dùng DOSANA` → bấm nút `Hướng dẫn` (`Tour`) trên header để xem lại | Hiển thị đủ 4 bước giải thích; không bao giờ chồng lấp cùng lúc với `ConsentGateModal`. | [ ] |
 | `TC-I18N-01` | Chuyển đổi ngôn ngữ `VI / EN` | Bấm nút chuyển `VI / EN` ở màn Đăng nhập và trên thanh tiêu đề bên trong ứng dụng | Toàn bộ thanh điều hướng, tiêu đề, thông báo, Daily Summary, hộp thoại đồng ý và nút gợi ý Chatbot chuyển mượt sang Tiếng Anh / Tiếng Việt; giữ nguyên sau khi F5. | [ ] |
-| `TC-AUTH-06` | Đổi vai trò & Đăng xuất | Bấm **Đổi vai trò** / **Đăng xuất** trên header | Xóa phiên hiện tại, quay về màn `LoginGate`, xóa bộ nhớ phiên cũ. | [ ] |
+| `TC-AUTH-06` | Đổi vai trò & Đăng xuất | Bấm **Đăng xuất** trên header | Xóa phiên hiện tại, quay về màn `LoginGate`, xóa bộ nhớ phiên cũ. | [ ] |
 
 ---
 
