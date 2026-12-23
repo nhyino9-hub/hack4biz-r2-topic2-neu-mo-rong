@@ -224,7 +224,7 @@ def select_vpbank_service_for_order(order: OrderContext) -> tuple[VpbankServiceN
     method = (order.method_code or "").upper()
     has_cod_evidence = any(item.source.upper() == "COD" for item in order.evidence)
 
-    if channel in ("SHOPEE", "TIKTOK", "LAZADA", "GRABFOOD", "SHOPEEFOOD"):
+    if channel in ("SHOPEE", "TIKTOK", "LAZADA", "GRAB", "SFOOD", "GRABFOOD", "SHOPEEFOOD"):
         return (
             "MerchantQR",
             (

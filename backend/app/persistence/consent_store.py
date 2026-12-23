@@ -157,7 +157,8 @@ class SqliteConsentStore:
                 f"Invalid consent purpose '{purpose}'. Expected one of: {', '.join(VALID_CONSENT_PURPOSES)}."
             )
 
-        now_iso = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        vn_tz = timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")
+        now_iso = datetime.now(vn_tz).isoformat(timespec="microseconds")
         consent_id = f"CNS-{uuid4().hex[:12].upper()}"
         audit_id = f"AUD-{uuid4().hex[:12].upper()}"
         status = "GRANTED" if granted else "REVOKED"
@@ -198,9 +199,9 @@ class SqliteConsentStore:
                         existing_dts.append(parsed.astimezone(timezone.utc))
                     except ValueError:
                         continue
-                now_dt = datetime.now(timezone.utc)
+                now_dt = datetime.now(vn_tz)
                 if existing_dts:
-                    max_dt = max(existing_dts)
+                    max_dt = max(existing_dts).astimezone(vn_tz)
                     if now_dt <= max_dt:
                         now_dt = max_dt + timedelta(microseconds=1)
                 now_iso = now_dt.isoformat(timespec="microseconds")
