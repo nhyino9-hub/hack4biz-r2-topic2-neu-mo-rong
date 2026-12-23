@@ -290,6 +290,12 @@ class OperationsService:
                     raise ConflictError(
                         "idempotency_key đã được dùng cho một đơn hàng khác."
                     )
+                if int(existing["expected_exposure_vnd"]) != int(expected_exposure_vnd) or (
+                    step is not None and int(existing["step"]) != int(step)
+                ):
+                    raise ConflictError(
+                        "idempotency_key đã được dùng với thông số phê duyệt khác."
+                    )
                 return {**existing, "idempotent_replay": True}
 
         snap = self._store.get_order_ops_snapshot(order_id)

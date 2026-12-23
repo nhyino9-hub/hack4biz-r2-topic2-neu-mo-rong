@@ -277,14 +277,20 @@ class SqliteMemorySandboxAdapter:
         if stl_rows:
             stl_cols = {k for row in stl_rows for k in row.keys()}
             if {"line_id", "line_type", "amount_vnd"}.issubset(stl_cols):
-                stl_sql = "SELECT line_id, line_type, amount_vnd FROM settlement_lines"
-                stl_res = self.execute_readonly_sql(snapshot, stl_sql)
+                if "order_id" in stl_cols:
+                    stl_sql = "SELECT line_id, line_type, amount_vnd FROM settlement_lines WHERE order_id = ?"
+                    stl_res = self.execute_readonly_sql(snapshot, stl_sql, (order_id,))
+                    order_scoped_stl = True
+                else:
+                    stl_sql = "SELECT line_id, line_type, amount_vnd FROM settlement_lines"
+                    stl_res = self.execute_readonly_sql(snapshot, stl_sql)
+                    order_scoped_stl = snapshot.order_id == order_id
                 stl_ids = tuple(
                     str(r[0])
                     for r in stl_res.rows
                     if r[0] and str(r[0]) != "None"
                 )
-                if stl_res.rows and (snapshot.order_id is None or snapshot.order_id == order_id):
+                if stl_res.rows and order_scoped_stl:
                     settlement_net = sum(_int_value(r[2]) or 0 for r in stl_res.rows)
                     has_refund_settlement_line = any(
                         str(r[1] or "").strip().lower() == "refund" for r in stl_res.rows

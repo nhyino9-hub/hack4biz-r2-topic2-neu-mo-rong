@@ -272,10 +272,19 @@ class ReadQueries:
                 }
             )
 
+        raw_signals = row["contributing_signals_json"] if "contributing_signals_json" in row.keys() else "[]"
+        try:
+            contributing_signals = json.loads(raw_signals) if raw_signals else []
+            if not isinstance(contributing_signals, list):
+                contributing_signals = []
+        except ValueError:
+            contributing_signals = []
+
         return {
             "order_id": row["order_id"],
             "merchant_id": row["merchant_id"],
             "channel_code": row["channel_code"],
+            "method_code": row["method_code"] if "method_code" in row.keys() else None,
             "order_time": row["order_time"],
             "gmv_vnd": row["gmv_vnd"],
             "seller_basis_vnd": row["seller_basis_vnd"],
@@ -287,8 +296,11 @@ class ReadQueries:
                 "shipping_merchant_vnd": row["shipping_merchant_vnd"],
             },
             "contractual_net_vnd": row["contractual_net_vnd"],
+            "estimated_net_vnd": row["estimated_net_vnd"] if "estimated_net_vnd" in row.keys() else None,
+            "rail_assumption": bool(row["rail_assumption"]) if "rail_assumption" in row.keys() else False,
             "expected_payout_date": row["expected_payout_date"],
             "root_cause_code": row["root_cause_code"],
+            "contributing_signals": contributing_signals,
             "open_exposure_vnd": row["open_exposure_vnd"],
             "approval_level": row["approval_level"],
             "changes_books": bool(row["changes_books"]),
