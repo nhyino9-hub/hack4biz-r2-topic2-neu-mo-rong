@@ -598,6 +598,7 @@ function App() {
   const handleReplayTour = () => {
     setConsentModal(null)
     setBellOpen(false)
+    setAssistantOpen(false)
     setTourMode('manual')
   }
 
@@ -849,6 +850,7 @@ function App() {
                 <button
                   key={item.id}
                   type="button"
+                  data-tour={`nav-${item.id}`}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => handleNavigate(item.id)}
                   className={`flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-2.5 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:w-full lg:text-[13.5px] ${
@@ -1346,6 +1348,7 @@ function App() {
       {selectedMerchant && !assistantOpen && (
         <button
           type="button"
+          data-tour="ask-ai"
           onClick={handleOpenAssistant}
           aria-expanded={assistantOpen}
           aria-controls="dosana-assistant-panel"

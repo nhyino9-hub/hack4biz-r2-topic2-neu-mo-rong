@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Popover as PopoverPrimitive } from 'radix-ui'
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,30 +19,85 @@ interface TourStep {
   titleKey: MessageKey
   bodyKey: MessageKey
   icon: LucideIcon
+  target: 'nav-overview' | 'nav-tasks' | 'nav-documents' | 'ask-ai'
+  placement: 'nav' | 'ask-ai'
 }
+
+interface HighlightRect {
+  top: number
+  left: number
+  width: number
+  height: number
+}
+
+interface Measurable {
+  getBoundingClientRect(): DOMRect
+}
+
+const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)'
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+const HIGHLIGHT_PADDING = 4
+const TITLE_ID = 'dosana-onboarding-title'
+const BODY_ID = 'dosana-onboarding-body'
 
 const TOUR_STEPS: readonly TourStep[] = [
   {
     titleKey: 'tour.step1.title',
     bodyKey: 'tour.step1.body',
     icon: BarChart3,
+    target: 'nav-overview',
+    placement: 'nav',
   },
   {
     titleKey: 'tour.step2.title',
     bodyKey: 'tour.step2.body',
     icon: SquareCheckBig,
+    target: 'nav-tasks',
+    placement: 'nav',
   },
   {
     titleKey: 'tour.step3.title',
     bodyKey: 'tour.step3.body',
     icon: ShieldCheck,
+    target: 'nav-documents',
+    placement: 'nav',
   },
   {
     titleKey: 'tour.step4.title',
     bodyKey: 'tour.step4.body',
     icon: Sparkles,
+    target: 'ask-ai',
+    placement: 'ask-ai',
   },
 ]
+
+function findStepTarget(step: TourStep): HTMLElement | null {
+  const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`)
+  if (!el) return null
+  const rect = el.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0 ? el : null
+}
+
+function measureHighlightRect(el: HTMLElement): HighlightRect {
+  const rect = el.getBoundingClientRect()
+  return {
+    top: rect.top - HIGHLIGHT_PADDING,
+    left: rect.left - HIGHLIGHT_PADDING,
+    width: rect.width + HIGHLIGHT_PADDING * 2,
+    height: rect.height + HIGHLIGHT_PADDING * 2,
+  }
+}
+
+function rectsEqual(a: HighlightRect | null, b: HighlightRect | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.top === b.top &&
+    a.left === b.left &&
+    a.width === b.width &&
+    a.height === b.height
+  )
+}
 
 export interface OnboardingTourProps {
   open: boolean
@@ -57,162 +113,329 @@ export function OnboardingTour({
   onSkip,
 }: OnboardingTourProps) {
   const [stepIndex, setStepIndex] = useState<number>(0)
+  const [resolvedSteps, setResolvedSteps] = useState<
+    readonly TourStep[] | null
+  >(null)
+  const [targetRect, setTargetRect] = useState<HighlightRect | null>(null)
+  const [isDesktop, setIsDesktop] = useState<boolean>(
+    () => window.matchMedia(DESKTOP_MEDIA_QUERY).matches,
+  )
 
+  const anchorRef = useRef<Measurable | null>(null)
+  const primaryButtonRef = useRef<HTMLButtonElement | null>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+
+  // Track lg (1024px) breakpoint for desktop vs mobile/tablet placement
   useEffect(() => {
-    if (!open) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setStepIndex(0)
-        onSkip()
-      }
+    const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY)
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsDesktop(event.matches)
     }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, onSkip])
+    setIsDesktop(mediaQuery.matches)
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
 
-  if (!open) return null
+  // Resolve available steps when tour opens; reset to step 1 when closed
+  useLayoutEffect(() => {
+    if (!open) {
+      setStepIndex(0)
+      setResolvedSteps(null)
+      setTargetRect(null)
+      anchorRef.current = null
+      return
+    }
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    const available = TOUR_STEPS.filter((item) => findStepTarget(item) !== null)
+    setResolvedSteps(available)
+    setStepIndex(0)
+  }, [open])
 
-  const step = TOUR_STEPS[stepIndex] ?? TOUR_STEPS[0]
+  const hasTargets = resolvedSteps !== null && resolvedSteps.length > 0
+  const activeSteps = hasTargets ? resolvedSteps : []
+  const safeStepIndex = Math.min(stepIndex, Math.max(0, activeSteps.length - 1))
+  const step = activeSteps[safeStepIndex] ?? null
+
+  // Re-measure when parent re-renders (e.g., async badge widens a nav tab)
+  useLayoutEffect(() => {
+    if (!open || !hasTargets || !step) return
+    const currentTarget = findStepTarget(step)
+    anchorRef.current = currentTarget
+    const nextRect = currentTarget ? measureHighlightRect(currentTarget) : null
+    setTargetRect((prev) => (rectsEqual(prev, nextRect) ? prev : nextRect))
+  })
+
+  // Scroll target into view, measure highlight rect, and re-measure on resize/scroll
+  useLayoutEffect(() => {
+    if (!open || !hasTargets || !step) {
+      anchorRef.current = null
+      setTargetRect(null)
+      return
+    }
+
+    const target = findStepTarget(step)
+    anchorRef.current = target
+    if (!target) {
+      setTargetRect(null)
+      return
+    }
+
+    const prefersReducedMotion = window.matchMedia(REDUCED_MOTION_QUERY).matches
+
+    target.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    })
+
+    const updateRect = () => {
+      const currentTarget = findStepTarget(step)
+      anchorRef.current = currentTarget
+      const nextRect = currentTarget
+        ? measureHighlightRect(currentTarget)
+        : null
+      setTargetRect((prev) => (rectsEqual(prev, nextRect) ? prev : nextRect))
+    }
+
+    const handleResize = () => {
+      const currentTarget = findStepTarget(step)
+      anchorRef.current = currentTarget
+      if (!currentTarget) {
+        setTargetRect(null)
+        return
+      }
+      currentTarget.scrollIntoView({
+        behavior: 'auto',
+        block: 'nearest',
+        inline: 'center',
+      })
+      updateRect()
+    }
+
+    updateRect()
+
+    window.addEventListener('resize', handleResize, { passive: true })
+    window.addEventListener('scroll', updateRect, {
+      capture: true,
+      passive: true,
+    })
+
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      window.removeEventListener('scroll', updateRect, true)
+    }
+  }, [open, hasTargets, step])
+
+  // Move focus to the primary button on each step
+  useEffect(() => {
+    if (!open || !hasTargets) return
+    const rafId = window.requestAnimationFrame(() => {
+      primaryButtonRef.current?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [open, hasTargets, safeStepIndex])
+
+  if (!open || !hasTargets || !step) return null
+
   const Icon = step.icon
-  const isFirst = stepIndex === 0
-  const isLast = stepIndex === TOUR_STEPS.length - 1
+  const isFirst = safeStepIndex === 0
+  const isLast = safeStepIndex === activeSteps.length - 1
+  const isAskAi = step.placement === 'ask-ai'
 
-  const handleCloseSkip = () => {
-    setStepIndex(0)
-    onSkip()
-  }
-
-  const handleComplete = () => {
-    setStepIndex(0)
-    onFinish()
-  }
+  const popoverSide = isAskAi ? 'top' : isDesktop ? 'right' : 'bottom'
+  const popoverAlign = isAskAi ? 'end' : isDesktop ? 'start' : 'center'
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/35 p-4 backdrop-blur-[2px] print:hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dosana-onboarding-title"
-    >
-      <div className="dosana-card w-full max-w-lg overflow-hidden rounded-[22px] border border-surface-border bg-card shadow-xl">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-surface-border-subtle bg-surface-tint px-5 py-3.5">
-          <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-dark tabular-nums">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-6 items-center justify-center rounded-full bg-status-success-bg text-status-success-fg"
-            >
-              <Icon className="size-3.5" strokeWidth={2} />
-            </span>
-            {t(locale, 'tour.stepLabel', {
-              step: stepIndex + 1,
-              total: TOUR_STEPS.length,
-            })}
-          </span>
-          <button
-            type="button"
-            onClick={handleCloseSkip}
-            aria-label={t(locale, 'tour.skip')}
-            className="inline-flex size-8 items-center justify-center rounded-full border border-surface-border bg-card text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </div>
+    <>
+      {/* Target highlight box with solid ring and light dim shadow (no backdrop blur) */}
+      {targetRect && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none fixed z-[45] transition-[top,left,width,height] duration-200 motion-reduce:transition-none print:hidden ${
+            isAskAi ? 'rounded-full' : 'rounded-xl'
+          }`}
+          style={{
+            top: targetRect.top,
+            left: targetRect.left,
+            width: targetRect.width,
+            height: targetRect.height,
+            boxShadow:
+              '0 0 0 3px var(--card), 0 0 0 9999px color-mix(in srgb, var(--ink) 35%, transparent)',
+          }}
+        />
+      )}
 
-        {/* Body */}
-        <div className="space-y-4 px-5 py-5">
-          <div className="flex items-start gap-3.5">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-status-success-bg text-brand"
-            >
-              <Icon className="size-5" strokeWidth={1.9} />
-            </span>
-            <div className="space-y-1.5">
-              <h2
-                id="dosana-onboarding-title"
-                className="text-[16px] font-bold tracking-tight text-ink"
-              >
-                {t(locale, step.titleKey)}
-              </h2>
-              <p className="text-[13.5px] leading-relaxed text-ink-secondary">
-                {t(locale, step.bodyKey)}
-              </p>
-            </div>
-          </div>
-
-          {/* Step Dots */}
-          <div
-            className="flex items-center justify-center gap-2 pt-1"
-            aria-hidden="true"
+      <PopoverPrimitive.Root open={open} modal>
+        <PopoverPrimitive.Anchor virtualRef={anchorRef} />
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Content
+            role="dialog"
+            aria-labelledby={TITLE_ID}
+            aria-describedby={BODY_ID}
+            side={popoverSide}
+            align={popoverAlign}
+            sideOffset={14}
+            collisionPadding={12}
+            arrowPadding={14}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault()
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              const previous = previousFocusRef.current
+              if (previous?.isConnected) {
+                previous.focus()
+              }
+            }}
+            onEscapeKeyDown={(event) => {
+              event.preventDefault()
+              onSkip()
+            }}
+            className="dosana-popover z-50 w-[min(360px,calc(100vw-24px))] rounded-[18px] outline-none print:hidden"
           >
-            {TOUR_STEPS.map((item, idx) => (
-              <span
-                key={item.titleKey}
-                className={`h-2 rounded-full transition-all ${
-                  idx === stepIndex
-                    ? 'w-7 bg-brand'
-                    : idx < stepIndex
-                      ? 'w-2.5 bg-brand/45'
-                      : 'w-2.5 bg-surface-border'
+            <div className="max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-[18px] bg-card">
+              {/* Header */}
+              <div className="flex items-center justify-between gap-2 border-b border-surface-border-subtle bg-card px-3.5 py-2.5">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-dark tabular-nums">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-6 items-center justify-center rounded-full bg-status-success-bg text-status-success-fg"
+                  >
+                    <Icon className="size-3.5" strokeWidth={2} />
+                  </span>
+                  {t(locale, 'tour.stepLabel', {
+                    step: safeStepIndex + 1,
+                    total: activeSteps.length,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  onClick={onSkip}
+                  aria-label={t(locale, 'tour.skip')}
+                  className="inline-flex size-7 items-center justify-center rounded-full border border-surface-border bg-card text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="space-y-3 px-3.5 py-3">
+                <div className="flex items-start gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-status-success-bg text-brand"
+                  >
+                    <Icon className="size-4" strokeWidth={1.9} />
+                  </span>
+                  <div className="min-w-0 space-y-1" aria-live="polite">
+                    <h2
+                      id={TITLE_ID}
+                      className="text-[14.5px] leading-snug font-bold tracking-tight text-ink"
+                    >
+                      {t(locale, step.titleKey)}
+                    </h2>
+                    <p
+                      id={BODY_ID}
+                      className="text-[12.5px] leading-relaxed text-ink-secondary"
+                    >
+                      {t(locale, step.bodyKey)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Step Dots */}
+                <div
+                  className="flex items-center justify-center gap-1.5 pt-0.5"
+                  aria-hidden="true"
+                >
+                  {activeSteps.map((item, idx) => (
+                    <span
+                      key={item.titleKey}
+                      className={`h-1.5 rounded-full transition-all motion-reduce:transition-none ${
+                        idx === safeStepIndex
+                          ? 'w-6 bg-brand'
+                          : idx < safeStepIndex
+                            ? 'w-2 bg-brand/45'
+                            : 'w-2 bg-surface-border'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Footer Actions */}
+              <div
+                className={`flex flex-wrap items-center gap-2 border-t border-surface-border-subtle bg-surface-subtle px-3.5 py-2.5 ${
+                  isLast ? 'justify-end' : 'justify-between'
                 }`}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-surface-border-subtle bg-surface-subtle px-5 py-3.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleCloseSkip}
-            className="text-xs font-medium text-ink-muted hover:text-ink"
-          >
-            {t(locale, 'tour.skip')}
-          </Button>
-
-          <div className="flex items-center gap-2">
-            {!isFirst && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
-                className="rounded-full border-surface-border text-xs"
               >
-                <ArrowLeft className="size-3.5" aria-hidden="true" />
-                <span>{t(locale, 'tour.back')}</span>
-              </Button>
-            )}
+                {!isLast && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onSkip}
+                    className="h-8 px-2 text-xs font-medium text-ink-muted hover:text-ink"
+                  >
+                    {t(locale, 'tour.skip')}
+                  </Button>
+                )}
 
-            {isLast ? (
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleComplete}
-                className="rounded-full bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-dark"
-              >
-                <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                <span>{t(locale, 'tour.finish')}</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() =>
-                  setStepIndex((i) => Math.min(TOUR_STEPS.length - 1, i + 1))
-                }
-                className="rounded-full bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-dark"
-              >
-                <span>{t(locale, 'tour.next')}</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+                <div className="flex items-center gap-1.5">
+                  {!isFirst && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+                      className="h-8 rounded-full border-surface-border px-2.5 text-xs"
+                    >
+                      <ArrowLeft className="size-3.5" aria-hidden="true" />
+                      <span>{t(locale, 'tour.back')}</span>
+                    </Button>
+                  )}
+
+                  {isLast ? (
+                    <Button
+                      ref={primaryButtonRef}
+                      type="button"
+                      size="sm"
+                      onClick={onFinish}
+                      className="h-8 rounded-full bg-brand px-3.5 text-xs font-semibold text-white hover:bg-brand-dark"
+                    >
+                      <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      <span>{t(locale, 'tour.finish')}</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      ref={primaryButtonRef}
+                      type="button"
+                      size="sm"
+                      onClick={() =>
+                        setStepIndex((i) =>
+                          Math.min(activeSteps.length - 1, i + 1),
+                        )
+                      }
+                      className="h-8 rounded-full bg-brand px-3.5 text-xs font-semibold text-white hover:bg-brand-dark"
+                    >
+                      <span>{t(locale, 'tour.next')}</span>
+                      <ArrowRight className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+            <PopoverPrimitive.Arrow
+              width={20}
+              height={10}
+              className="fill-card"
+            />
+          </PopoverPrimitive.Content>
+        </PopoverPrimitive.Portal>
+      </PopoverPrimitive.Root>
+    </>
   )
 }
