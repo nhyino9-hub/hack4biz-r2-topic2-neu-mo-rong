@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, CircleAlert } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import type { ActorRole, Locale, Merchant, OrderSummary } from '@/domain/types'
 import { isActionNeededOrder } from '@/domain/overviewMetrics'
@@ -13,18 +13,111 @@ import { Card, CardContent } from '@/components/ui/card'
 
 type Kind = 'refund' | 'chase' | 'check' | 'transit'
 
-const KIND = {
-  refund: { tag: 'Làm trước · tiền của khách', color: 'text-destructive', caption: 'Hoàn khách', action: 'Xem và hoàn tiền' },
-  chase: { tag: 'Cần truy thu', color: 'text-status-warning-fg', caption: 'Truy thu', action: 'Xem và xử lý' },
-  check: { tag: 'Cần sửa sổ', color: 'text-foreground', caption: 'Cần sửa sổ', action: 'Xem và xử lý' },
-  transit: { tag: 'Không cần làm gì', color: 'text-muted-foreground', caption: 'Đang về', action: 'Xem' },
-} as const
+const FALLBACK_LOAD_ERROR = 'Không thể tải việc cần làm.'
 
-const TOTALS = [
-  { kind: 'refund', label: 'Hoàn khách' },
-  { kind: 'chase', label: 'Truy thu' },
-  { kind: 'transit', label: 'Đang về · số khách đã trả' },
-] as const
+const KIND_COLOR: Record<Kind, string> = {
+  refund: 'text-destructive',
+  chase: 'text-status-warning-fg',
+  check: 'text-foreground',
+  transit: 'text-muted-foreground',
+}
+
+const TOTAL_KINDS = ['refund', 'chase', 'transit'] as const
+
+const COPY = {
+  vi: {
+    heading: 'Việc cần làm',
+    loading: 'Đang tải việc cần làm...',
+    notFoundLive: 'Chưa có dữ liệu đơn hàng cho cửa hàng này.',
+    notFoundMock: 'Chưa có dữ liệu mock cho cửa hàng này',
+    loadError: FALLBACK_LOAD_ERROR,
+    retry: 'Thử lại',
+    empty: 'Hôm nay không có việc cần xử lý.',
+    totalsAria: 'Tổng tiền cần theo dõi',
+    grandTotalLabel: 'Tổng cần theo dõi',
+    filterAria: 'Lọc theo loại vấn đề',
+    allFilter: 'Tất cả',
+    showingStatus: (shown: number, total: number) =>
+      `Hiển thị ${shown}/${total} việc`,
+    viewBtn: 'Xem',
+    handleBtn: 'Xử lý',
+    actionAria: (action: string, orderId: string) =>
+      `${action} đơn ${orderId}`,
+    totals: {
+      refund: 'Hoàn khách',
+      chase: 'Truy thu',
+      transit: 'Đang về · số khách đã trả',
+    },
+    kind: {
+      refund: {
+        tag: 'Làm trước · tiền của khách',
+        caption: 'Hoàn khách',
+        action: 'Xem và hoàn tiền',
+      },
+      chase: {
+        tag: 'Cần truy thu',
+        caption: 'Truy thu',
+        action: 'Xem và xử lý',
+      },
+      check: {
+        tag: 'Cần sửa sổ',
+        caption: 'Cần sửa sổ',
+        action: 'Xem và xử lý',
+      },
+      transit: {
+        tag: 'Không cần làm gì',
+        caption: 'Đang về',
+        action: 'Xem',
+      },
+    },
+  },
+  en: {
+    heading: 'Action queue',
+    loading: 'Loading action queue...',
+    notFoundLive: 'No order data for this shop yet.',
+    notFoundMock: 'No sample data for this shop yet.',
+    loadError: 'Unable to load the action queue.',
+    retry: 'Retry',
+    empty: 'No items need action today.',
+    totalsAria: 'Total amount to watch',
+    grandTotalLabel: 'Total to watch',
+    filterAria: 'Filter by issue type',
+    allFilter: 'All',
+    showingStatus: (shown: number, total: number) =>
+      `Showing ${shown} of ${total} ${total === 1 ? 'item' : 'items'}`,
+    viewBtn: 'View',
+    handleBtn: 'Handle',
+    actionAria: (action: string, orderId: string) =>
+      `${action} order ${orderId}`,
+    totals: {
+      refund: 'Refund customer',
+      chase: 'Recover',
+      transit: 'In transit · customer paid',
+    },
+    kind: {
+      refund: {
+        tag: 'Do first · customer funds',
+        caption: 'Refund customer',
+        action: 'Review and refund',
+      },
+      chase: {
+        tag: 'Needs recovery',
+        caption: 'Recover',
+        action: 'Review and handle',
+      },
+      check: {
+        tag: 'Needs ledger fix',
+        caption: 'Ledger fix',
+        action: 'Review and handle',
+      },
+      transit: {
+        tag: 'No action needed',
+        caption: 'In transit',
+        action: 'View',
+      },
+    },
+  },
+} as const
 
 function kindOf(order: OrderSummary): Kind {
   if (order.root_cause_code === 'IN_TRANSIT') return 'transit'
@@ -53,6 +146,7 @@ export function Home({
   onOpenConsent?: () => void
 }) {
   const revenueRepo = useRevenueRepository()
+  const c = COPY[locale]
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
@@ -82,7 +176,7 @@ export function Home({
           return
         }
         setNotFound(false)
-        setError(err instanceof Error ? err.message : 'Không thể tải việc cần làm.')
+        setError(err instanceof Error ? err.message : FALLBACK_LOAD_ERROR)
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -119,9 +213,10 @@ export function Home({
     )
     .sort((a, b) => RANK[kindOf(a)] - RANK[kindOf(b)] || amountOf(b) - amountOf(a))
 
-  const totals = TOTALS.map((t) => ({
-    ...t,
-    amount: tasks.filter((o) => kindOf(o) === t.kind).reduce((sum, o) => sum + amountOf(o), 0),
+  const totals = TOTAL_KINDS.map((kind) => ({
+    kind,
+    label: c.totals[kind],
+    amount: tasks.filter((o) => kindOf(o) === kind).reduce((sum, o) => sum + amountOf(o), 0),
   }))
   const grandTotal = totals.reduce((sum, t) => sum + t.amount, 0)
   const codes = [...new Set(tasks.map((o) => o.root_cause_code))]
@@ -130,22 +225,20 @@ export function Home({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-2xl font-semibold tracking-tight">Việc cần làm</h2>
-        <MockNotice />
+        <h2 className="text-2xl font-semibold tracking-tight">{c.heading}</h2>
+        <MockNotice locale={locale} />
       </div>
 
       {loading && (
         <Card role="status" aria-live="polite">
-          <CardContent className="text-muted-foreground">Đang tải việc cần làm...</CardContent>
+          <CardContent className="text-muted-foreground">{c.loading}</CardContent>
         </Card>
       )}
 
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-muted-foreground">
-            {revenueRepo.isLiveMode()
-              ? 'Chưa có dữ liệu đơn hàng cho cửa hàng này.'
-              : 'Chưa có dữ liệu mock cho cửa hàng này'}
+            {revenueRepo.isLiveMode() ? c.notFoundLive : c.notFoundMock}
           </CardContent>
         </Card>
       )}
@@ -154,7 +247,11 @@ export function Home({
         <Alert variant="destructive" className="bg-white">
           <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>{error}</span>
+            <span>
+              {error === FALLBACK_LOAD_ERROR
+                ? c.loadError
+                : errorText(error, locale)}
+            </span>
             <Button
               type="button"
               variant="outline"
@@ -165,7 +262,7 @@ export function Home({
                 setRetryCount((n) => n + 1)
               }}
             >
-              Thử lại
+              {c.retry}
             </Button>
           </AlertDescription>
         </Alert>
@@ -173,15 +270,15 @@ export function Home({
 
       {!loading && !notFound && !error && tasks.length === 0 && (
         <Card role="status">
-          <CardContent className="text-muted-foreground">Hôm nay không có việc cần xử lý.</CardContent>
+          <CardContent className="text-muted-foreground">{c.empty}</CardContent>
         </Card>
       )}
 
       {!loading && !notFound && !error && tasks.length > 0 && (
         <>
-          <dl aria-label="Tổng tiền cần theo dõi" className="surface grid grid-cols-2 gap-px overflow-hidden bg-border! lg:grid-cols-4">
+          <dl aria-label={c.totalsAria} className="surface grid grid-cols-2 gap-px overflow-hidden bg-border! lg:grid-cols-4">
             <div className="bg-white p-4">
-              <dt className="text-xs text-muted-foreground">Tổng cần theo dõi</dt>
+              <dt className="text-xs text-muted-foreground">{c.grandTotalLabel}</dt>
               <dd className="mt-1 text-xl sm:text-2xl font-semibold whitespace-nowrap tabular-nums">{formatVnd(grandTotal)}</dd>
             </div>
             {totals.map((t) => (
@@ -192,7 +289,7 @@ export function Home({
             ))}
           </dl>
 
-          <section aria-label="Lọc theo loại vấn đề" className="flex flex-wrap gap-2">
+          <section aria-label={c.filterAria} className="flex flex-wrap gap-2">
             {[null, ...codes].map((code) => (
               <button
                 key={code ?? 'all'}
@@ -201,46 +298,47 @@ export function Home({
                 onClick={() => setFilter(code)}
                 className="min-h-10 rounded-full border border-border bg-white px-4 text-sm aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-white"
               >
-                {code ? rootCauseName(code) : 'Tất cả'}{' '}
+                {code ? rootCauseName(code, locale) : c.allFilter}{' '}
                 <span className="tabular-nums opacity-60">
                   {code ? tasks.filter((o) => o.root_cause_code === code).length : tasks.length}
                 </span>
               </button>
             ))}
-            <p className="sr-only" aria-live="polite">Hiển thị {shown.length}/{tasks.length} việc</p>
+            <p className="sr-only" aria-live="polite">{c.showingStatus(shown.length, tasks.length)}</p>
           </section>
 
           <ul className="surface divide-y divide-border overflow-hidden">
             {shown.map((order) => {
               const kind = kindOf(order)
+              const kindCopy = c.kind[kind]
               return (
                 <li
                   key={order.order_id}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_14rem_10rem_6.5rem]"
                 >
                   <div className="min-w-0">
-                    <h3 className="font-medium">{rootCauseName(order.root_cause_code)}</h3>
+                    <h3 className="font-medium">{rootCauseName(order.root_cause_code, locale)}</h3>
                     <p className="text-xs text-muted-foreground">
                       <span className="font-mono">{order.order_id}</span> · {order.channel_code}
                     </p>
                   </div>
-                  <p className={`text-sm max-md:order-3 ${KIND[kind].color}`}>{KIND[kind].tag}</p>
+                  <p className={`text-sm max-md:order-3 ${KIND_COLOR[kind]}`}>{kindCopy.tag}</p>
                   <div className="text-right max-md:col-start-2 max-md:row-start-1">
                     <p className="font-semibold whitespace-nowrap tabular-nums">{formatVnd(amountOf(order))}</p>
-                    <p className="text-xs text-muted-foreground">{KIND[kind].caption}</p>
+                    <p className="text-xs text-muted-foreground">{kindCopy.caption}</p>
                   </div>
                   <Button
                     id={`task-btn-${order.order_id}`}
                     type="button"
                     variant="outline"
                     className="justify-self-end max-md:order-4"
-                    aria-label={`${KIND[kind].action} đơn ${order.order_id}`}
+                    aria-label={c.actionAria(kindCopy.action, order.order_id)}
                     onClick={() => {
                       lastOpenedRef.current = order.order_id
                       setSelectedOrderId(order.order_id)
                     }}
                   >
-                    {kind === 'transit' ? 'Xem' : 'Xử lý'}
+                    {kind === 'transit' ? c.viewBtn : c.handleBtn}
                     <ArrowRight aria-hidden="true" />
                   </Button>
                 </li>

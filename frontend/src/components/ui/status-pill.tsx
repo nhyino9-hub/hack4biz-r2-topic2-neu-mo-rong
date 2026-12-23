@@ -1,7 +1,28 @@
 import { CircleAlert, Clock, TriangleAlert } from 'lucide-react'
 import type { OverviewOrderKind } from '@/domain/overviewMetrics'
+import type { Locale } from '@/domain/types'
 
-export function StatusPill({ kind }: { kind: OverviewOrderKind }) {
+const COPY = {
+  vi: {
+    overpaid: 'Thu thừa của khách',
+    underpaid: 'Chưa nhận đủ',
+    in_transit: 'Đang về',
+  },
+  en: {
+    overpaid: 'Customer overpaid',
+    underpaid: 'Not fully received',
+    in_transit: 'In transit',
+  },
+} as const
+
+export function StatusPill({
+  kind,
+  locale = 'vi',
+}: {
+  kind: OverviewOrderKind
+  locale?: Locale
+}) {
+  const c = COPY[locale]
   switch (kind) {
     case 'overpaid':
       return (
@@ -11,7 +32,7 @@ export function StatusPill({ kind }: { kind: OverviewOrderKind }) {
             strokeWidth={2.2}
             aria-hidden="true"
           />
-          Thu thừa của khách
+          {c.overpaid}
         </span>
       )
     case 'underpaid':
@@ -22,7 +43,7 @@ export function StatusPill({ kind }: { kind: OverviewOrderKind }) {
             strokeWidth={2.2}
             aria-hidden="true"
           />
-          Chưa nhận đủ
+          {c.underpaid}
         </span>
       )
     case 'in_transit':
@@ -33,7 +54,7 @@ export function StatusPill({ kind }: { kind: OverviewOrderKind }) {
             strokeWidth={2.2}
             aria-hidden="true"
           />
-          Đang về
+          {c.in_transit}
         </span>
       )
   }

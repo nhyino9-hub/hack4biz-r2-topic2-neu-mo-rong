@@ -20,7 +20,7 @@ import {
   YAxis,
   type TooltipContentProps,
 } from 'recharts'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import { DEFAULT_AS_OF_DATE, formatIsoDateToVn } from '@/domain/approval'
 import type {
@@ -69,12 +69,183 @@ interface ReconciliationSlice {
 }
 
 const CARD_BASE = 'dosana-card'
+const FALLBACK_LOAD_ERROR = 'Không thể tải dữ liệu tổng quan.'
 
-const CASHFLOW_RANGES: readonly { id: CashflowRange; label: string }[] = [
-  { id: '8w', label: '8 tuần' },
-  { id: '12w', label: '12 tuần' },
-  { id: 'all', label: 'Tất cả' },
-]
+const CASHFLOW_RANGE_IDS: readonly CashflowRange[] = ['8w', '12w', 'all']
+
+const COPY = {
+  vi: {
+    loading: 'Đang tải dữ liệu tổng quan...',
+    notFound: 'Chưa có dữ liệu mock cho cửa hàng này',
+    loadError: FALLBACK_LOAD_ERROR,
+    retry: 'Thử lại',
+    noDashboard: 'Chưa có dữ liệu tổng quan cho cửa hàng này.',
+    millionUnit: 'triệu',
+    axisMillion: 'tr',
+    ranges: {
+      '8w': '8 tuần',
+      '12w': '12 tuần',
+      all: 'Tất cả',
+    },
+    tooltip: {
+      revenue: 'Doanh thu:',
+      reconciled: 'Đã đối soát:',
+      pending: 'Đang chờ về:',
+    },
+    series: {
+      revenue: 'Doanh thu',
+      reconciled: 'Đã đối soát',
+      pending: 'Đang chờ về',
+    },
+    donut: {
+      sectionAria: 'Tỷ lệ đối soát',
+      title: 'Tỷ lệ đối soát',
+      reconciled: 'Đã đối soát',
+      pending: 'Đang chờ về',
+      actionNeeded: 'Cần xử lý',
+      other: 'Chưa đối soát / khác',
+      empty: 'Trống',
+      centerLabel: 'Đã đối soát',
+      chartAria: (reconciledPct: string, inTransitPct: string, actionNeededPct: string) =>
+        `Biểu đồ tỷ lệ đối soát: ${reconciledPct} đã đối soát, ${inTransitPct} đang chờ về, ${actionNeededPct} cần xử lý`,
+    },
+    kpi: {
+      sectionAria: 'Chỉ số tổng quan',
+      revenueTitle: 'Doanh thu ghi nhận',
+      ordersWord: (count: number) => {
+        void count
+        return 'đơn hàng'
+      },
+      reconciledTitle: 'Đã đối soát',
+      ofTotalRevenue: 'tổng doanh thu',
+      inTransitTitle: 'Đang chờ về',
+      shortOrdersUnit: (count: number) => `${intFormatter.format(count)} đơn`,
+      inTransitNote: 'trong hạn, không phải tiền mất',
+      actionNeededTitle: 'Cần xử lý',
+    },
+    cashflow: {
+      sectionAria: 'Dòng tiền theo tuần',
+      title: 'Dòng tiền theo tuần',
+      rangeAria: 'Chọn khoảng thời gian',
+      empty: 'Chưa có dữ liệu đơn hàng theo tuần.',
+      chartAria: (rangeLabel: string, asOfFormatted: string, weeks: number) =>
+        `Biểu đồ dòng tiền theo tuần (${rangeLabel}), tính đến ${asOfFormatted}, gồm ${weeks} tuần`,
+    },
+    table: {
+      sectionAria: 'Danh sách giao dịch cần đối soát',
+      title: 'Danh sách giao dịch cần đối soát',
+      viewAll: 'Xem tất cả',
+      filterAria: 'Lọc giao dịch theo trạng thái',
+      filters: {
+        all: 'Tất cả',
+        overpaid: 'Thu thừa của khách',
+        underpaid: 'Chưa nhận đủ',
+        in_transit: 'Đang về',
+      },
+      empty: 'Không có đơn nào',
+      colOrderId: 'Mã đơn',
+      colChannel: 'Kênh',
+      colAmount: 'Số tiền',
+      colStatus: 'Trạng thái',
+      colReason: 'Lý do',
+      colAction: 'Hành động',
+      actionView: 'Xem',
+      actionHandle: 'Xử lý',
+      actionAria: (label: string, orderId: string) => `${label} đơn ${orderId}`,
+    },
+    channels: {
+      sectionAria: 'Doanh thu theo kênh',
+      title: 'Doanh thu theo kênh',
+      viewDetails: 'Xem chi tiết',
+      empty: 'Chưa có dữ liệu doanh thu theo kênh.',
+    },
+  },
+  en: {
+    loading: 'Loading overview data...',
+    notFound: 'No sample data for this shop yet.',
+    loadError: 'Unable to load overview data.',
+    retry: 'Retry',
+    noDashboard: 'No overview data for this shop yet.',
+    millionUnit: 'million',
+    axisMillion: 'M',
+    ranges: {
+      '8w': '8 weeks',
+      '12w': '12 weeks',
+      all: 'All',
+    },
+    tooltip: {
+      revenue: 'Revenue:',
+      reconciled: 'Matched:',
+      pending: 'In transit:',
+    },
+    series: {
+      revenue: 'Revenue',
+      reconciled: 'Matched',
+      pending: 'In transit',
+    },
+    donut: {
+      sectionAria: 'Reconciliation rate',
+      title: 'Reconciliation rate',
+      reconciled: 'Matched',
+      pending: 'In transit',
+      actionNeeded: 'Needs action',
+      other: 'Unmatched / other',
+      empty: 'Empty',
+      centerLabel: 'Matched',
+      chartAria: (reconciledPct: string, inTransitPct: string, actionNeededPct: string) =>
+        `Reconciliation rate chart: ${reconciledPct} matched, ${inTransitPct} in transit, ${actionNeededPct} needs action`,
+    },
+    kpi: {
+      sectionAria: 'Overview metrics',
+      revenueTitle: 'Recorded revenue',
+      ordersWord: (count: number) => (count === 1 ? 'order' : 'orders'),
+      reconciledTitle: 'Matched',
+      ofTotalRevenue: 'of total revenue',
+      inTransitTitle: 'In transit',
+      shortOrdersUnit: (count: number) =>
+        `${intFormatter.format(count)} ${count === 1 ? 'order' : 'orders'}`,
+      inTransitNote: 'within SLA, not a loss',
+      actionNeededTitle: 'Needs action',
+    },
+    cashflow: {
+      sectionAria: 'Weekly cashflow',
+      title: 'Weekly cashflow',
+      rangeAria: 'Select time range',
+      empty: 'No weekly order data yet.',
+      chartAria: (rangeLabel: string, asOfFormatted: string, weeks: number) =>
+        `Weekly cashflow chart (${rangeLabel}), as of ${asOfFormatted}, ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`,
+    },
+    table: {
+      sectionAria: 'Transactions to reconcile',
+      title: 'Transactions to reconcile',
+      viewAll: 'View all',
+      filterAria: 'Filter transactions by status',
+      filters: {
+        all: 'All',
+        overpaid: 'Customer overpaid',
+        underpaid: 'Not fully received',
+        in_transit: 'In transit',
+      },
+      empty: 'No orders',
+      colOrderId: 'Order ID',
+      colChannel: 'Channel',
+      colAmount: 'Amount',
+      colStatus: 'Status',
+      colReason: 'Reason',
+      colAction: 'Action',
+      actionView: 'View',
+      actionHandle: 'Handle',
+      actionAria: (label: string, orderId: string) =>
+        `${label} order ${orderId}`,
+    },
+    channels: {
+      sectionAria: 'Revenue by channel',
+      title: 'Revenue by channel',
+      viewDetails: 'View details',
+      empty: 'No revenue by channel data yet.',
+    },
+  },
+} as const
 
 const CHANNEL_BAR_COLORS = CHART_COLORS
 
@@ -84,13 +255,16 @@ const oneDecimalFormatter = new Intl.NumberFormat('vi-VN', {
   maximumFractionDigits: 1,
 })
 
-function formatCompactVndParts(amount: number): { main: string; unit: string } {
+function formatCompactVndParts(
+  amount: number,
+  locale: Locale = 'vi',
+): { main: string; unit: string } {
   const abs = Math.abs(amount)
   const sign = amount < 0 ? '-' : ''
   if (abs >= 1_000_000) {
     return {
       main: `${sign}${oneDecimalFormatter.format(abs / 1_000_000)}`,
-      unit: 'triệu',
+      unit: COPY[locale].millionUnit,
     }
   }
   return {
@@ -99,8 +273,8 @@ function formatCompactVndParts(amount: number): { main: string; unit: string } {
   }
 }
 
-function formatCompactVnd(amount: number): string {
-  const { main, unit } = formatCompactVndParts(amount)
+function formatCompactVnd(amount: number, locale: Locale = 'vi'): string {
+  const { main, unit } = formatCompactVndParts(amount, locale)
   return `${main} ${unit}`
 }
 
@@ -110,14 +284,15 @@ function formatPercent(percent: number, rawAmount: number): string {
   return `${oneDecimalFormatter.format(percent)}%`
 }
 
-function formatYAxisTick(value: unknown): string {
+function formatYAxisTick(value: unknown, locale: Locale = 'vi'): string {
   const num = Number(value ?? 0)
   if (!Number.isFinite(num) || num === 0) return '0'
   if (num >= 1_000_000) {
     const millions = num / 1_000_000
+    const unit = COPY[locale].axisMillion
     return Number.isInteger(millions)
-      ? `${millions}tr`
-      : `${oneDecimalFormatter.format(millions)}tr`
+      ? `${millions}${unit}`
+      : `${oneDecimalFormatter.format(millions)}${unit}`
   }
   if (num >= 1_000) {
     return `${Math.round(num / 1_000)}k`
@@ -125,13 +300,14 @@ function formatYAxisTick(value: unknown): string {
   return `${Math.round(num)}`
 }
 
-function renderCashflowTooltip(props: TooltipContentProps) {
+function renderCashflowTooltip(props: TooltipContentProps, locale: Locale) {
   if (!props.active || !props.payload || props.payload.length === 0) {
     return null
   }
   const firstEntry = props.payload[0]
   const point = firstEntry?.payload as WeeklyCashflowPoint | undefined
   if (!point) return null
+  const c = COPY[locale]
 
   return (
     <div className="min-w-[196px] rounded-xl border border-[#e3ede8] bg-white px-3.5 py-2.5 text-[12px] shadow-[0_8px_24px_-6px_rgb(16_80_60/0.18)]">
@@ -145,10 +321,10 @@ function renderCashflowTooltip(props: TooltipContentProps) {
               className="size-2 shrink-0 rounded-full bg-[#0e7a5a]"
               aria-hidden="true"
             />
-            Doanh thu:
+            {c.tooltip.revenue}
           </dt>
           <dd className="font-bold text-[#12231d] tabular-nums">
-            {formatCompactVnd(point.revenue)}
+            {formatCompactVnd(point.revenue, locale)}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-4">
@@ -157,10 +333,10 @@ function renderCashflowTooltip(props: TooltipContentProps) {
               className="size-2 shrink-0 rounded-full bg-[#5ccf9f]"
               aria-hidden="true"
             />
-            Đã đối soát:
+            {c.tooltip.reconciled}
           </dt>
           <dd className="font-bold text-[#12231d] tabular-nums">
-            {formatCompactVnd(point.reconciled)}
+            {formatCompactVnd(point.reconciled, locale)}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-4">
@@ -169,10 +345,10 @@ function renderCashflowTooltip(props: TooltipContentProps) {
               className="size-2 shrink-0 rounded-full bg-[#a7e8cc]"
               aria-hidden="true"
             />
-            Đang chờ về:
+            {c.tooltip.pending}
           </dt>
           <dd className="font-bold text-[#12231d] tabular-nums">
-            {formatCompactVnd(point.pending)}
+            {formatCompactVnd(point.pending, locale)}
           </dd>
         </div>
       </dl>
@@ -189,6 +365,7 @@ export function Overview({
   onOpenOrder,
 }: OverviewProps) {
   const revenueRepo = useRevenueRepository()
+  const c = COPY[locale]
   const [dashboard, setDashboard] = useState<MerchantDashboard | null>(null)
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState<boolean>(true)
@@ -223,11 +400,7 @@ export function Overview({
           return
         }
         setNotFound(false)
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải dữ liệu tổng quan.',
-        )
+        setError(err instanceof Error ? err.message : FALLBACK_LOAD_ERROR)
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -242,7 +415,7 @@ export function Overview({
     return (
       <Card role="status" aria-live="polite">
         <CardContent className="text-sm text-muted-foreground">
-          Đang tải dữ liệu tổng quan...
+          {c.loading}
         </CardContent>
       </Card>
     )
@@ -252,7 +425,7 @@ export function Overview({
     return (
       <Card role="status">
         <CardContent className="text-sm text-muted-foreground">
-          Chưa có dữ liệu mock cho cửa hàng này
+          {c.notFound}
         </CardContent>
       </Card>
     )
@@ -266,7 +439,11 @@ export function Overview({
       >
         <CircleAlert aria-hidden="true" />
         <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-          <span>{error}</span>
+          <span>
+            {error === FALLBACK_LOAD_ERROR
+              ? c.loadError
+              : errorText(error, locale)}
+          </span>
           <Button
             type="button"
             variant="outline"
@@ -278,7 +455,7 @@ export function Overview({
               setRetryCount((n) => n + 1)
             }}
           >
-            Thử lại
+            {c.retry}
           </Button>
         </AlertDescription>
       </Alert>
@@ -289,7 +466,7 @@ export function Overview({
     return (
       <Card role="status">
         <CardContent className="text-sm text-muted-foreground">
-          Chưa có dữ liệu tổng quan cho cửa hàng này.
+          {c.noDashboard}
         </CardContent>
       </Card>
     )
@@ -333,29 +510,29 @@ export function Overview({
   const inTransitPctLabel = formatPercent(inTransitPct, inTransitVnd)
   const actionNeededPctLabel = formatPercent(actionNeededPct, actionNeededVnd)
 
-  const revenueParts = formatCompactVndParts(totalRevenue)
-  const reconciledParts = formatCompactVndParts(reconciledVnd)
-  const inTransitParts = formatCompactVndParts(inTransitVnd)
-  const actionNeededParts = formatCompactVndParts(actionNeededVnd)
+  const revenueParts = formatCompactVndParts(totalRevenue, locale)
+  const reconciledParts = formatCompactVndParts(reconciledVnd, locale)
+  const inTransitParts = formatCompactVndParts(inTransitVnd, locale)
+  const actionNeededParts = formatCompactVndParts(actionNeededVnd, locale)
 
   const donutLegend: ReconciliationSlice[] = [
     {
       id: 'reconciled',
-      label: 'Đã đối soát',
+      label: c.donut.reconciled,
       value: reconciledVnd,
       percentLabel: reconciledPctLabel,
       color: '#0e7a5a',
     },
     {
       id: 'pending',
-      label: 'Đang chờ về',
+      label: c.donut.pending,
       value: inTransitVnd,
       percentLabel: inTransitPctLabel,
       color: '#7fdcc0',
     },
     {
       id: 'action_needed',
-      label: 'Cần xử lý',
+      label: c.donut.actionNeeded,
       value: actionNeededVnd,
       percentLabel: actionNeededPctLabel,
       color: '#f4a3a3',
@@ -375,7 +552,7 @@ export function Overview({
       ? [
           {
             id: 'other' as const,
-            label: 'Chưa đối soát / khác',
+            label: c.donut.other,
             value: otherRemainderVnd,
             percentLabel: formatPercent(otherPct, otherRemainderVnd),
             color: '#e5ece8',
@@ -385,9 +562,8 @@ export function Overview({
   ].filter((slice) => slice.value > 0)
   const hasDonutData = donutChartData.length > 0
 
-  const weeklyCashflow = buildWeeklyCashflow(orders, range)
-  const rangeLabel =
-    CASHFLOW_RANGES.find((item) => item.id === range)?.label ?? ''
+  const weeklyCashflow = buildWeeklyCashflow(orders, range, locale)
+  const rangeLabel = c.ranges[range]
 
   const openOrders = getSortedOpenOrders(orders)
   const overpaidCount = openOrders.filter(
@@ -405,10 +581,10 @@ export function Overview({
     label: string
     count: number
   }[] = [
-    { id: 'all', label: 'Tất cả', count: openOrders.length },
-    { id: 'overpaid', label: 'Thu thừa của khách', count: overpaidCount },
-    { id: 'underpaid', label: 'Chưa nhận đủ', count: underpaidCount },
-    { id: 'in_transit', label: 'Đang về', count: inTransitCount },
+    { id: 'all', label: c.table.filters.all, count: openOrders.length },
+    { id: 'overpaid', label: c.table.filters.overpaid, count: overpaidCount },
+    { id: 'underpaid', label: c.table.filters.underpaid, count: underpaidCount },
+    { id: 'in_transit', label: c.table.filters.in_transit, count: inTransitCount },
   ]
 
   const filteredOrders =
@@ -434,7 +610,7 @@ export function Overview({
 
       {/* Row 1: 4 KPI cards */}
       <section
-        aria-label="Chỉ số tổng quan"
+        aria-label={c.kpi.sectionAria}
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-[14px]"
       >
         <article
@@ -448,7 +624,7 @@ export function Overview({
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[13px] font-medium text-[#2c3e37]">
-              Doanh thu ghi nhận
+              {c.kpi.revenueTitle}
             </h2>
             <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
               <span>{revenueParts.main}</span>
@@ -460,7 +636,7 @@ export function Overview({
               <span className="font-semibold text-[#0a664b]">
                 {intFormatter.format(totalChannelOrders)}
               </span>{' '}
-              đơn hàng
+              {c.kpi.ordersWord(totalChannelOrders)}
             </p>
           </div>
         </article>
@@ -476,7 +652,7 @@ export function Overview({
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[13px] font-medium text-[#2c3e37]">
-              Đã đối soát
+              {c.kpi.reconciledTitle}
             </h2>
             <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
               <span>{reconciledParts.main}</span>
@@ -488,7 +664,7 @@ export function Overview({
               <span className="font-bold text-[#0a664b]">
                 {reconciledPctLabel}
               </span>
-              <span className="text-[#52635c]">tổng doanh thu</span>
+              <span className="text-[#52635c]">{c.kpi.ofTotalRevenue}</span>
             </p>
           </div>
         </article>
@@ -504,7 +680,7 @@ export function Overview({
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[13px] font-medium text-[#2c3e37]">
-              Đang chờ về
+              {c.kpi.inTransitTitle}
             </h2>
             <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
               <span>{inTransitParts.main}</span>
@@ -520,11 +696,11 @@ export function Overview({
                 •
               </span>
               <span className="text-[#455650]">
-                {intFormatter.format(inTransitOrders.length)} đơn
+                {c.kpi.shortOrdersUnit(inTransitOrders.length)}
               </span>
             </p>
             <p className="mt-0.5 text-[11px] leading-snug text-[#5c6d67]">
-              trong hạn, không phải tiền mất
+              {c.kpi.inTransitNote}
             </p>
           </div>
         </article>
@@ -540,7 +716,7 @@ export function Overview({
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-[13px] font-medium text-[#2c3e37]">
-              Cần xử lý
+              {c.kpi.actionNeededTitle}
             </h2>
             <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
               <span>{actionNeededParts.main}</span>
@@ -556,7 +732,7 @@ export function Overview({
                 •
               </span>
               <span className="text-[#455650]">
-                {intFormatter.format(actionNeededOrders.length)} đơn
+                {c.kpi.shortOrdersUnit(actionNeededOrders.length)}
               </span>
             </p>
           </div>
@@ -566,33 +742,33 @@ export function Overview({
       {/* Row 2: Weekly Cashflow (2/3) + Reconciliation Rate Donut (1/3) */}
       <div className="grid grid-cols-1 items-stretch gap-3 min-[1120px]:grid-cols-[minmax(0,1fr)_minmax(304px,33%)] xl:grid-cols-[minmax(0,1fr)_minmax(310px,34%)] xl:gap-[14px]">
         <section
-          aria-label="Dòng tiền theo tuần"
+          aria-label={c.cashflow.sectionAria}
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[15px] font-semibold text-[#12231d]">
-              Dòng tiền theo tuần
+              {c.cashflow.title}
             </h2>
             <div
               role="group"
-              aria-label="Chọn khoảng thời gian"
+              aria-label={c.cashflow.rangeAria}
               className="inline-flex items-center rounded-full bg-[#f1f5f3] p-0.5"
             >
-              {CASHFLOW_RANGES.map((opt) => {
-                const isActive = range === opt.id
+              {CASHFLOW_RANGE_IDS.map((rangeId) => {
+                const isActive = range === rangeId
                 return (
                   <button
-                    key={opt.id}
+                    key={rangeId}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setRange(opt.id)}
+                    onClick={() => setRange(rangeId)}
                     className={`rounded-full px-3 py-1 text-[12px] transition-colors ${
                       isActive
                         ? 'bg-[#0e7a5a] font-semibold text-white'
                         : 'font-medium text-[#52635c] hover:text-[#12231d]'
                     }`}
                   >
-                    {opt.label}
+                    {c.ranges[rangeId]}
                   </button>
                 )
               })}
@@ -605,33 +781,37 @@ export function Overview({
                 className="size-2 rounded-full bg-[#0e7a5a]"
                 aria-hidden="true"
               />
-              Doanh thu
+              {c.series.revenue}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="size-2 rounded-full bg-[#5ccf9f]"
                 aria-hidden="true"
               />
-              Đã đối soát
+              {c.series.reconciled}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="size-2 rounded-full bg-[#a7e8cc]"
                 aria-hidden="true"
               />
-              Đang chờ về
+              {c.series.pending}
             </span>
           </div>
 
           {weeklyCashflow.length === 0 ? (
             <div className="mt-2 flex h-[176px] items-center justify-center text-sm text-[#6b7a74]">
-              Chưa có dữ liệu đơn hàng theo tuần.
+              {c.cashflow.empty}
             </div>
           ) : (
             <div
               className="mt-1.5 h-[176px] w-full"
               role="img"
-              aria-label={`Biểu đồ dòng tiền theo tuần (${rangeLabel}), tính đến ${formatIsoDateToVn(asOfDate)}, gồm ${weeklyCashflow.length} tuần`}
+              aria-label={c.cashflow.chartAria(
+                rangeLabel,
+                formatIsoDateToVn(asOfDate),
+                weeklyCashflow.length,
+              )}
             >
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
@@ -711,14 +891,16 @@ export function Overview({
                   <YAxis
                     domain={[0, 'auto']}
                     tickCount={5}
-                    tickFormatter={formatYAxisTick}
+                    tickFormatter={(value) => formatYAxisTick(value, locale)}
                     tick={{ fontSize: 11, fill: '#5c6d67' }}
                     tickLine={false}
                     axisLine={false}
                     width={52}
                   />
                   <Tooltip
-                    content={renderCashflowTooltip}
+                    content={(tooltipProps) =>
+                      renderCashflowTooltip(tooltipProps, locale)
+                    }
                     cursor={{
                       stroke: '#c7dfd5',
                       strokeWidth: 1,
@@ -730,7 +912,7 @@ export function Overview({
                   <Area
                     type="monotone"
                     dataKey="revenue"
-                    name="Doanh thu"
+                    name={c.series.revenue}
                     stroke="#0e7a5a"
                     strokeWidth={2.5}
                     fill="url(#dosanaRevenueGrad)"
@@ -745,7 +927,7 @@ export function Overview({
                   <Area
                     type="monotone"
                     dataKey="reconciled"
-                    name="Đã đối soát"
+                    name={c.series.reconciled}
                     stroke="#5ccf9f"
                     strokeWidth={2}
                     fill="url(#dosanaReconciledGrad)"
@@ -760,7 +942,7 @@ export function Overview({
                   <Area
                     type="monotone"
                     dataKey="pending"
-                    name="Đang chờ về"
+                    name={c.series.pending}
                     stroke="#a7e8cc"
                     strokeWidth={1.75}
                     fill="url(#dosanaPendingGrad)"
@@ -779,18 +961,22 @@ export function Overview({
         </section>
 
         <section
-          aria-label="Tỷ lệ đối soát"
+          aria-label={c.donut.sectionAria}
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
           <h2 className="text-[15px] font-semibold text-[#12231d]">
-            Tỷ lệ đối soát
+            {c.donut.title}
           </h2>
 
           <div className="mt-2 flex flex-1 flex-wrap items-center justify-center gap-3 sm:flex-nowrap sm:justify-between xl:gap-4">
             <div
               className="relative size-[130px] shrink-0"
               role="img"
-              aria-label={`Biểu đồ tỷ lệ đối soát: ${reconciledPctLabel} đã đối soát, ${inTransitPctLabel} đang chờ về, ${actionNeededPctLabel} cần xử lý`}
+              aria-label={c.donut.chartAria(
+                reconciledPctLabel,
+                inTransitPctLabel,
+                actionNeededPctLabel,
+              )}
             >
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -798,7 +984,7 @@ export function Overview({
                     data={
                       hasDonutData
                         ? donutChartData
-                        : [{ id: 'empty', label: 'Trống', value: 1, color: '#e6f3ed' }]
+                        : [{ id: 'empty', label: c.donut.empty, value: 1, color: '#e6f3ed' }]
                     }
                     dataKey="value"
                     nameKey="label"
@@ -831,7 +1017,7 @@ export function Overview({
                   {reconciledPctLabel}
                 </span>
                 <span className="mt-1 text-[11px] font-medium whitespace-nowrap text-[#5c6d67]">
-                  Đã đối soát
+                  {c.donut.centerLabel}
                 </span>
               </div>
             </div>
@@ -863,12 +1049,12 @@ export function Overview({
       {/* Row 3: Pending Reconciliation Table + Revenue by Channel (2 columns only from 1360px) */}
       <div className="grid grid-cols-1 items-stretch gap-3 min-[1360px]:grid-cols-[minmax(0,1fr)_minmax(320px,32%)] xl:gap-[14px]">
         <section
-          aria-label="Danh sách giao dịch cần đối soát"
+          aria-label={c.table.sectionAria}
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[15px] font-semibold text-[#12231d]">
-              Danh sách giao dịch cần đối soát{' '}
+              {c.table.title}{' '}
               <span className="font-semibold tabular-nums">
                 ({intFormatter.format(openOrders.length)})
               </span>
@@ -878,14 +1064,14 @@ export function Overview({
               onClick={() => onNavigate('orders')}
               className="inline-flex items-center gap-1.5 rounded-full border border-[#bfe3d4] bg-[#f4fbf8] px-3 py-1 text-[12px] font-semibold text-[#0a664b] transition-colors hover:bg-[#e5f5ee]"
             >
-              Xem tất cả
+              {c.table.viewAll}
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </div>
 
           <div
             role="group"
-            aria-label="Lọc giao dịch theo trạng thái"
+            aria-label={c.table.filterAria}
             className="mt-2.5 flex flex-wrap gap-1.5"
           >
             {filterOptions.map((filter) => {
@@ -914,7 +1100,7 @@ export function Overview({
                 role="status"
                 className="rounded-xl bg-[#f7faf9] px-4 py-6 text-center text-sm text-[#5c6d67]"
               >
-                Không có đơn nào
+                {c.table.empty}
               </p>
             ) : (
               <table className="w-full min-w-[600px] border-collapse text-left text-[12px]">
@@ -924,28 +1110,28 @@ export function Overview({
                       scope="col"
                       className="rounded-l-lg py-2 pr-2 pl-2.5 whitespace-nowrap"
                     >
-                      Mã đơn
+                      {c.table.colOrderId}
                     </th>
                     <th scope="col" className="px-2 py-2 whitespace-nowrap">
-                      Kênh
+                      {c.table.colChannel}
                     </th>
                     <th
                       scope="col"
                       className="px-2 py-2 text-right whitespace-nowrap"
                     >
-                      Số tiền
+                      {c.table.colAmount}
                     </th>
                     <th scope="col" className="px-2 py-2 whitespace-nowrap">
-                      Trạng thái
+                      {c.table.colStatus}
                     </th>
                     <th scope="col" className="px-2 py-2 whitespace-nowrap">
-                      Lý do
+                      {c.table.colReason}
                     </th>
                     <th
                       scope="col"
                       className="rounded-r-lg py-2 pr-2.5 pl-2 text-right whitespace-nowrap"
                     >
-                      Hành động
+                      {c.table.colAction}
                     </th>
                   </tr>
                 </thead>
@@ -953,8 +1139,11 @@ export function Overview({
                   {visibleOrders.map((order) => {
                     const kind = getOverviewOrderKind(order)!
                     const amount = getOrderDisplayAmount(order)
-                    const reason = rootCauseName(order.root_cause_code)
-                    const actionLabel = kind === 'in_transit' ? 'Xem' : 'Xử lý'
+                    const reason = rootCauseName(order.root_cause_code, locale)
+                    const actionLabel =
+                      kind === 'in_transit'
+                        ? c.table.actionView
+                        : c.table.actionHandle
 
                     return (
                       <tr
@@ -974,7 +1163,7 @@ export function Overview({
                           {formatVnd(amount)}
                         </td>
                         <td className="px-2 py-2.5 whitespace-nowrap">
-                          <StatusPill kind={kind} />
+                          <StatusPill kind={kind} locale={locale} />
                         </td>
                         <td className="px-2 py-2.5 text-[#455650]">
                           <span
@@ -988,7 +1177,7 @@ export function Overview({
                           <button
                             type="button"
                             onClick={() => onOpenOrder(order.order_id)}
-                            aria-label={`${actionLabel} đơn ${order.order_id}`}
+                            aria-label={c.table.actionAria(actionLabel, order.order_id)}
                             className="inline-flex h-7 min-w-[58px] items-center justify-center rounded-full bg-[#e4f5ee] px-3 text-[12px] font-semibold whitespace-nowrap text-[#0a5a43] transition-colors hover:bg-[#d2efe2]"
                           >
                             {actionLabel}
@@ -1004,26 +1193,26 @@ export function Overview({
         </section>
 
         <section
-          aria-label="Doanh thu theo kênh"
+          aria-label={c.channels.sectionAria}
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] font-semibold text-[#12231d]">
-              Doanh thu theo kênh
+              {c.channels.title}
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('reports')}
               className="inline-flex items-center gap-1 text-[12px] font-semibold whitespace-nowrap text-[#0a664b] hover:underline"
             >
-              Xem chi tiết
+              {c.channels.viewDetails}
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </div>
 
           {sortedChannels.length === 0 ? (
             <p className="mt-4 text-sm text-[#5c6d67]">
-              Chưa có dữ liệu doanh thu theo kênh.
+              {c.channels.empty}
             </p>
           ) : (
             <ul className="mt-3.5 flex flex-col gap-[14px]">
@@ -1049,7 +1238,7 @@ export function Overview({
                       </span>
                     </span>
                     <span className="w-[78px] shrink-0 text-right text-[12px] font-semibold whitespace-nowrap text-[#12231d] tabular-nums">
-                      {formatCompactVnd(channel.gross_vnd)}
+                      {formatCompactVnd(channel.gross_vnd, locale)}
                     </span>
                     <span className="w-[42px] shrink-0 text-right text-[12px] font-normal whitespace-nowrap text-[#5c6d67] tabular-nums">
                       {formatPercent(percent, channel.gross_vnd)}

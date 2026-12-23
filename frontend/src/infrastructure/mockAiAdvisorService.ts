@@ -5,6 +5,7 @@ import { formatVnd, rootCauseName } from '../domain/rootCauses.ts'
 import type {
   DraftOption,
   DraftType,
+  Locale,
   OrderDetail,
   OrderExplanation,
   VpbankSuggestionData,
@@ -18,7 +19,12 @@ export const IN_TRANSIT_LOCK_REASON =
 export const VPBANK_SOURCE_FOOTER =
   'Nguồn: biểu phí VPBank hiệu lực 01/08/2026 (chờ nạp RAG)'
 
+export const VPBANK_SOURCE_FOOTER_EN =
+  'Source: VPBank fee schedule effective 01/08/2026 (pending RAG import)'
+
 export const VPBANK_CONFIRM_TEXT = 'Cần VPBank xác nhận'
+
+export const VPBANK_CONFIRM_TEXT_EN = 'Needs VPBank confirmation'
 
 const COD_CHANNELS = new Set([
   'COD',
@@ -329,11 +335,18 @@ export class MockAiAdvisorService implements AiAdvisorService {
     }
   }
 
-  getVpbankSuggestion(order: OrderDetail): VpbankSuggestionData | null {
+  getVpbankSuggestion(
+    order: OrderDetail,
+    locale: Locale = 'vi',
+  ): VpbankSuggestionData | null {
     const channel = order.channel_code.trim().toUpperCase()
     if (!channel) {
       return null
     }
+
+    const isEn = locale === 'en'
+    const confirmText = isEn ? VPBANK_CONFIRM_TEXT_EN : VPBANK_CONFIRM_TEXT
+    const sourceText = isEn ? VPBANK_SOURCE_FOOTER_EN : VPBANK_SOURCE_FOOTER
 
     const isCodOrder =
       COD_CHANNELS.has(channel) ||
@@ -343,13 +356,15 @@ export class MockAiAdvisorService implements AiAdvisorService {
     if (isCodOrder) {
       return {
         service: 'MerchantQR',
-        reason:
-          'Đơn này thu hộ COD qua ĐVVC; gợi ý dùng MerchantQR cho phần doanh thu website, tại quầy và chuyển khoản của cửa hàng để tiền về thẳng tài khoản và đối soát tự động theo mã đơn.',
-        scopeNote:
-          'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng (không thay thế trực tiếp luồng COD của ĐVVC).',
-        feeText: VPBANK_CONFIRM_TEXT,
-        settlementTimeText: VPBANK_CONFIRM_TEXT,
-        sourceText: VPBANK_SOURCE_FOOTER,
+        reason: isEn
+          ? 'This order uses carrier COD collection; consider MerchantQR for your shop website, in-store, and bank transfer revenue so funds settle directly into your account with automatic order-code reconciliation.'
+          : 'Đơn này thu hộ COD qua ĐVVC; gợi ý dùng MerchantQR cho phần doanh thu website, tại quầy và chuyển khoản của cửa hàng để tiền về thẳng tài khoản và đối soát tự động theo mã đơn.',
+        scopeNote: isEn
+          ? 'Applies to your shop website, in-store, and bank transfer revenue (does not directly replace carrier COD flows).'
+          : 'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng (không thay thế trực tiếp luồng COD của ĐVVC).',
+        feeText: confirmText,
+        settlementTimeText: confirmText,
+        sourceText,
       }
     }
 
@@ -357,12 +372,15 @@ export class MockAiAdvisorService implements AiAdvisorService {
       const channelLabel = MARKETPLACE_LABELS[channel] ?? channel
       return {
         service: 'MerchantQR',
-        reason: `Đơn kênh ${channelLabel} đi theo quy trình quyết toán của sàn; gợi ý dùng MerchantQR cho phần doanh thu website, tại quầy và chuyển khoản của cửa hàng để khớp báo có tập trung.`,
-        scopeNote:
-          'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng (không thay luồng quyết toán trên sàn TMĐT).',
-        feeText: VPBANK_CONFIRM_TEXT,
-        settlementTimeText: VPBANK_CONFIRM_TEXT,
-        sourceText: VPBANK_SOURCE_FOOTER,
+        reason: isEn
+          ? `${channelLabel} orders follow the marketplace settlement flow; consider MerchantQR for your shop website, in-store, and bank transfer revenue to match bank credits centrally.`
+          : `Đơn kênh ${channelLabel} đi theo quy trình quyết toán của sàn; gợi ý dùng MerchantQR cho phần doanh thu website, tại quầy và chuyển khoản của cửa hàng để khớp báo có tập trung.`,
+        scopeNote: isEn
+          ? 'Applies to your shop website, in-store, and bank transfer revenue (does not replace marketplace settlement flows).'
+          : 'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng (không thay luồng quyết toán trên sàn TMĐT).',
+        feeText: confirmText,
+        settlementTimeText: confirmText,
+        sourceText,
       }
     }
 
@@ -374,12 +392,13 @@ export class MockAiAdvisorService implements AiAdvisorService {
     ) {
       return {
         service: 'EcomPay',
-        reason:
-          'Đơn thanh toán trực tuyến trên kênh website phù hợp dùng EcomPay để quản lý tập trung giao dịch thẻ, QR và đối soát khớp từng đơn hàng.',
+        reason: isEn
+          ? 'Online website payments fit EcomPay for centralized card and QR transaction management with order-by-order reconciliation.'
+          : 'Đơn thanh toán trực tuyến trên kênh website phù hợp dùng EcomPay để quản lý tập trung giao dịch thẻ, QR và đối soát khớp từng đơn hàng.',
         scopeNote: null,
-        feeText: VPBANK_CONFIRM_TEXT,
-        settlementTimeText: VPBANK_CONFIRM_TEXT,
-        sourceText: VPBANK_SOURCE_FOOTER,
+        feeText: confirmText,
+        settlementTimeText: confirmText,
+        sourceText,
       }
     }
 
@@ -392,24 +411,26 @@ export class MockAiAdvisorService implements AiAdvisorService {
     ) {
       return {
         service: 'MerchantQR',
-        reason:
-          'Đơn thanh toán chuyển khoản/QR phù hợp dùng MerchantQR để tạo mã QR gắn mã đơn, hỗ trợ khớp báo có ngân hàng tự động.',
+        reason: isEn
+          ? 'Bank transfer and QR orders fit MerchantQR to generate order-linked QR codes and match bank credits automatically.'
+          : 'Đơn thanh toán chuyển khoản/QR phù hợp dùng MerchantQR để tạo mã QR gắn mã đơn, hỗ trợ khớp báo có ngân hàng tự động.',
         scopeNote: null,
-        feeText: VPBANK_CONFIRM_TEXT,
-        settlementTimeText: VPBANK_CONFIRM_TEXT,
-        sourceText: VPBANK_SOURCE_FOOTER,
+        feeText: confirmText,
+        settlementTimeText: confirmText,
+        sourceText,
       }
     }
 
     if (channel === 'SOFTPOS' || channel === 'MOBILE' || channel === 'KIOSK') {
       return {
         service: 'SoftPOS',
-        reason:
-          'Kênh bán linh hoạt/di động phù hợp dùng SoftPOS để nhận thanh toán thẻ không tiếp xúc ngay trên điện thoại mà không cần đầu tư thiết bị POS rời.',
+        reason: isEn
+          ? 'Mobile and flexible sales channels fit SoftPOS to accept contactless card payments directly on a phone without buying a separate POS terminal.'
+          : 'Kênh bán linh hoạt/di động phù hợp dùng SoftPOS để nhận thanh toán thẻ không tiếp xúc ngay trên điện thoại mà không cần đầu tư thiết bị POS rời.',
         scopeNote: null,
-        feeText: VPBANK_CONFIRM_TEXT,
-        settlementTimeText: VPBANK_CONFIRM_TEXT,
-        sourceText: VPBANK_SOURCE_FOOTER,
+        feeText: confirmText,
+        settlementTimeText: confirmText,
+        sourceText,
       }
     }
 
@@ -421,23 +442,27 @@ export class MockAiAdvisorService implements AiAdvisorService {
     ) {
       return {
         service: 'POS/SmartPOS',
-        reason:
-          'Đơn thanh toán tại quầy phù hợp dùng POS/SmartPOS để chấp nhận thẻ và QR tại điểm bán với lịch sử giao dịch và chứng từ đối soát rõ ràng.',
+        reason: isEn
+          ? 'In-store counter payments fit POS/SmartPOS to accept cards and QR at the point of sale with clear transaction history and reconciliation evidence.'
+          : 'Đơn thanh toán tại quầy phù hợp dùng POS/SmartPOS để chấp nhận thẻ và QR tại điểm bán với lịch sử giao dịch và chứng từ đối soát rõ ràng.',
         scopeNote: null,
-        feeText: VPBANK_CONFIRM_TEXT,
-        settlementTimeText: VPBANK_CONFIRM_TEXT,
-        sourceText: VPBANK_SOURCE_FOOTER,
+        feeText: confirmText,
+        settlementTimeText: confirmText,
+        sourceText,
       }
     }
 
     return {
       service: 'MerchantQR',
-      reason: `Gợi ý dùng MerchantQR cho phần doanh thu website, tại quầy và chuyển khoản của cửa hàng (kênh đơn hiện tại: ${channel}) để tự động gắn mã đơn khi nhận tiền.`,
-      scopeNote:
-        'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng.',
-      feeText: VPBANK_CONFIRM_TEXT,
-      settlementTimeText: VPBANK_CONFIRM_TEXT,
-      sourceText: VPBANK_SOURCE_FOOTER,
+      reason: isEn
+        ? `Consider MerchantQR for your shop website, in-store, and bank transfer revenue (current order channel: ${channel}) to automatically tag order codes on incoming payments.`
+        : `Gợi ý dùng MerchantQR cho phần doanh thu website, tại quầy và chuyển khoản của cửa hàng (kênh đơn hiện tại: ${channel}) để tự động gắn mã đơn khi nhận tiền.`,
+      scopeNote: isEn
+        ? 'Applies to your shop website, in-store, and bank transfer revenue.'
+        : 'Áp dụng cho doanh thu web, tại quầy và chuyển khoản của cửa hàng.',
+      feeText: confirmText,
+      settlementTimeText: confirmText,
+      sourceText,
     }
   }
 }

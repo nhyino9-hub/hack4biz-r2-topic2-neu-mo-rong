@@ -9,11 +9,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import type {
   AgeingBucket,
   BusinessType,
+  Locale,
   Merchant,
   MerchantDashboard,
   NonRevenueCreditKind,
@@ -39,23 +40,136 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
-const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = {
-  company: 'Doanh nghiệp',
-  household: 'Hộ kinh doanh',
+const FALLBACK_LOAD_ERROR = 'Không thể tải dữ liệu tổng quan đối soát.'
+
+const BUSINESS_TYPE_LABEL: Record<Locale, Record<BusinessType, string>> = {
+  vi: {
+    company: 'Doanh nghiệp',
+    household: 'Hộ kinh doanh',
+  },
+  en: {
+    company: 'Company',
+    household: 'Household business',
+  },
 }
 
-const AGEING_BUCKET_LABEL: Record<AgeingBucket, string> = {
-  '0-7': '0–7 ngày',
-  '8-14': '8–14 ngày',
-  '15-30': '15–30 ngày',
-  '>30': '>30 ngày',
+const AGEING_BUCKET_LABEL: Record<Locale, Record<AgeingBucket, string>> = {
+  vi: {
+    '0-7': '0–7 ngày',
+    '8-14': '8–14 ngày',
+    '15-30': '15–30 ngày',
+    '>30': '>30 ngày',
+  },
+  en: {
+    '0-7': '0–7 days',
+    '8-14': '8–14 days',
+    '15-30': '15–30 days',
+    '>30': '>30 days',
+  },
 }
 
-const NON_REVENUE_KIND_LABEL: Record<NonRevenueCreditKind, string> = {
-  interest: 'Lãi tiền gửi',
-  account_fee: 'Phí tài khoản',
-  owner_capital: 'Vốn chủ sở hữu',
+const NON_REVENUE_KIND_LABEL: Record<
+  Locale,
+  Record<NonRevenueCreditKind, string>
+> = {
+  vi: {
+    interest: 'Lãi tiền gửi',
+    account_fee: 'Phí tài khoản',
+    owner_capital: 'Vốn chủ sở hữu',
+  },
+  en: {
+    interest: 'Deposit interest',
+    account_fee: 'Account fee',
+    owner_capital: 'Owner capital',
+  },
 }
+
+const COPY = {
+  vi: {
+    fallbackLoadError: FALLBACK_LOAD_ERROR,
+    merchantSectionAria: 'Thông tin cửa hàng đã chọn',
+    salesChannels: 'Kênh bán hàng',
+    channelListAria: 'Danh sách mã kênh',
+    loading: 'Đang tải tổng quan đối soát...',
+    notFoundLive: 'Chưa có dữ liệu tổng quan cho cửa hàng này.',
+    notFoundMock: 'Chưa có dữ liệu mock cho cửa hàng này',
+    retry: 'Thử lại',
+    byChannelAria: 'Tổng quan theo kênh',
+    byChannelTitle: 'Tổng quan theo kênh',
+    noChannels: 'Chưa có dữ liệu kênh bán hàng cho cửa hàng này.',
+    channelAria: (code: string) => `Kênh ${code}`,
+    ordersCount: (n: number) => `${intFormatter.format(n)} đơn`,
+    matchRate: 'Tỷ lệ khớp',
+    grossRevenue: 'Doanh thu gộp',
+    deductionsAndFees: 'Khấu trừ & phí',
+    effectiveFeeRate: 'Tỷ lệ phí thực tế',
+    avgSettlement: 'Đối soát trung bình',
+    settlementDays: (days: number) => `${daysFormatter.format(days)} ngày`,
+    openDiscrepancies: 'Sai lệch đang mở',
+    openExposure: 'Giá trị sai lệch mở',
+    totalOpenAria: 'Tổng sai lệch đang mở',
+    totalOpenDiscrepancies: 'Tổng sai lệch đang mở',
+    totalOpenExposure: 'Tổng giá trị sai lệch mở',
+    ageingAria: 'Tuổi nợ',
+    ageingTitle: 'Tuổi nợ',
+    noAgeing: 'Chưa có dữ liệu tuổi nợ.',
+    ageingChartAria: 'Biểu đồ giá trị sai lệch mở theo nhóm tuổi nợ',
+    ageingBucketCol: 'Nhóm tuổi nợ',
+    totalRow: 'Tổng cộng',
+    nonRevenueAria: 'Báo có phi doanh thu',
+    nonRevenueTitle: 'Báo có phi doanh thu',
+    nonRevenueDesc:
+      'Tách biệt khỏi doanh thu bán hàng — không cộng vào doanh thu gộp.',
+    noNonRevenue: 'Không có khoản báo có phi doanh thu nào.',
+    kindCol: 'Phân loại',
+    descriptionCol: 'Diễn giải',
+    amountCol: 'Số tiền',
+    totalNonRevenue: 'Tổng báo có phi doanh thu',
+  },
+  en: {
+    fallbackLoadError: 'Unable to load reconciliation overview data.',
+    merchantSectionAria: 'Selected shop details',
+    salesChannels: 'Sales channels',
+    channelListAria: 'Channel code list',
+    loading: 'Loading reconciliation overview...',
+    notFoundLive: 'No overview data for this shop yet.',
+    notFoundMock: 'No sample data for this shop yet.',
+    retry: 'Retry',
+    byChannelAria: 'Overview by channel',
+    byChannelTitle: 'Overview by channel',
+    noChannels: 'No sales channel data for this shop yet.',
+    channelAria: (code: string) => `Channel ${code}`,
+    ordersCount: (n: number) =>
+      `${intFormatter.format(n)} ${n === 1 ? 'order' : 'orders'}`,
+    matchRate: 'Match rate',
+    grossRevenue: 'Gross revenue',
+    deductionsAndFees: 'Deductions & fees',
+    effectiveFeeRate: 'Effective fee rate',
+    avgSettlement: 'Avg. settlement time',
+    settlementDays: (days: number) =>
+      `${daysFormatter.format(days)} ${days === 1 ? 'day' : 'days'}`,
+    openDiscrepancies: 'Open discrepancies',
+    openExposure: 'Open discrepancy value',
+    totalOpenAria: 'Total open discrepancies',
+    totalOpenDiscrepancies: 'Total open discrepancies',
+    totalOpenExposure: 'Total open discrepancy value',
+    ageingAria: 'Ageing',
+    ageingTitle: 'Ageing',
+    noAgeing: 'No ageing data yet.',
+    ageingChartAria: 'Bar chart of open discrepancy by ageing bucket',
+    ageingBucketCol: 'Ageing bucket',
+    totalRow: 'Total',
+    nonRevenueAria: 'Non-revenue credits',
+    nonRevenueTitle: 'Non-revenue credits',
+    nonRevenueDesc:
+      'Separated from sales revenue — excluded from gross revenue.',
+    noNonRevenue: 'No non-revenue credits.',
+    kindCol: 'Type',
+    descriptionCol: 'Description',
+    amountCol: 'Amount',
+    totalNonRevenue: 'Total non-revenue credits',
+  },
+} as const
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 const percentFormatter = new Intl.NumberFormat('vi-VN', {
@@ -72,9 +186,11 @@ function formatVnd(amount: number): string {
   return `${intFormatter.format(amount)} ₫`
 }
 
-function formatVndAxis(amount: number): string {
+function formatVndAxis(amount: number, locale: Locale = 'vi'): string {
   if (Math.abs(amount) >= 1_000_000) {
-    return `${daysFormatter.format(amount / 1_000_000)} tr ₫`
+    return locale === 'en'
+      ? `${daysFormatter.format(amount / 1_000_000)}M ₫`
+      : `${daysFormatter.format(amount / 1_000_000)} tr ₫`
   }
   if (Math.abs(amount) >= 1_000) {
     return `${intFormatter.format(Math.round(amount / 1_000))}k ₫`
@@ -84,9 +200,11 @@ function formatVndAxis(amount: number): string {
 
 interface DashboardProps {
   merchant: Merchant
+  locale?: Locale
 }
 
-export function Dashboard({ merchant }: DashboardProps) {
+export function Dashboard({ merchant, locale = 'vi' }: DashboardProps) {
+  const c = COPY[locale]
   const revenueRepo = useRevenueRepository()
   const [data, setData] = useState<MerchantDashboard | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
@@ -114,11 +232,7 @@ export function Dashboard({ merchant }: DashboardProps) {
         }
         setData(null)
         setNotFound(false)
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải dữ liệu tổng quan đối soát.',
-        )
+        setError(err instanceof Error ? err.message : FALLBACK_LOAD_ERROR)
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -145,14 +259,21 @@ export function Dashboard({ merchant }: DashboardProps) {
   const ageingChartData = data
     ? data.ageing.map((row) => ({
         bucket: row.bucket,
-        label: AGEING_BUCKET_LABEL[row.bucket] ?? row.bucket,
+        label: AGEING_BUCKET_LABEL[locale][row.bucket] ?? row.bucket,
         exposure_vnd: row.exposure_vnd,
       }))
     : []
 
+  const renderedError =
+    error === null
+      ? null
+      : error === FALLBACK_LOAD_ERROR
+        ? c.fallbackLoadError
+        : errorText(error, locale)
+
   return (
     <div className="space-y-4">
-      <section aria-label="Thông tin cửa hàng đã chọn">
+      <section aria-label={c.merchantSectionAria}>
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
@@ -171,18 +292,18 @@ export function Dashboard({ merchant }: DashboardProps) {
                   : 'bg-amber-100 text-amber-900'
               }
             >
-              {BUSINESS_TYPE_LABEL[merchant.business_type] ??
+              {BUSINESS_TYPE_LABEL[locale][merchant.business_type] ??
                 merchant.business_type}
             </Badge>
           </CardHeader>
 
           <CardContent className="space-y-2">
             <p className="text-xs font-semibold text-muted-foreground">
-              Kênh bán hàng
+              {c.salesChannels}
             </p>
             <ul
               className="flex flex-wrap gap-2"
-              aria-label="Danh sách mã kênh"
+              aria-label={c.channelListAria}
             >
               {merchant.channels.map((channel) => (
                 <li key={channel}>
@@ -199,12 +320,12 @@ export function Dashboard({ merchant }: DashboardProps) {
         </Card>
       </section>
 
-      <MockNotice />
+      <MockNotice locale={locale} />
 
       {loading && (
         <Card role="status" aria-live="polite">
           <CardContent className="text-sm text-muted-foreground">
-            Đang tải tổng quan đối soát...
+            {c.loading}
           </CardContent>
         </Card>
       )}
@@ -212,21 +333,19 @@ export function Dashboard({ merchant }: DashboardProps) {
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {revenueRepo.isLiveMode()
-              ? 'Chưa có dữ liệu tổng quan cho cửa hàng này.'
-              : 'Chưa có dữ liệu mock cho cửa hàng này'}
+            {revenueRepo.isLiveMode() ? c.notFoundLive : c.notFoundMock}
           </CardContent>
         </Card>
       )}
 
-      {!loading && error && (
+      {!loading && renderedError && (
         <Alert
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
           <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>{error}</span>
+            <span>{renderedError}</span>
             <Button
               type="button"
               variant="outline"
@@ -238,7 +357,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                 setRetryCount((n) => n + 1)
               }}
             >
-              Thử lại
+              {c.retry}
             </Button>
           </AlertDescription>
         </Alert>
@@ -246,12 +365,12 @@ export function Dashboard({ merchant }: DashboardProps) {
 
       {!loading && !notFound && !error && data && (
         <>
-          <section aria-label="Tổng quan theo kênh">
+          <section aria-label={c.byChannelAria}>
             <Card>
               <CardHeader>
                 <CardTitle>
                   <h3 className="text-base font-semibold">
-                    Tổng quan theo kênh
+                    {c.byChannelTitle}
                   </h3>
                 </CardTitle>
               </CardHeader>
@@ -259,7 +378,7 @@ export function Dashboard({ merchant }: DashboardProps) {
               <CardContent className="space-y-4">
                 {data.channels.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    Chưa có dữ liệu kênh bán hàng cho cửa hàng này.
+                    {c.noChannels}
                   </p>
                 ) : (
                   <>
@@ -267,7 +386,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                       {data.channels.map((ch) => (
                         <article
                           key={ch.channel_code}
-                          aria-label={`Kênh ${ch.channel_code}`}
+                          aria-label={c.channelAria(ch.channel_code)}
                         >
                           <Card size="sm" className="h-full bg-muted/40">
                             <CardHeader className="flex flex-row items-center justify-between gap-2 pb-1">
@@ -275,7 +394,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                                 {ch.channel_code}
                               </span>
                               <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-                                {intFormatter.format(ch.orders)} đơn
+                                {c.ordersCount(ch.orders)}
                               </span>
                             </CardHeader>
 
@@ -283,7 +402,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                               <dl className="space-y-1.5 text-sm">
                                 <div className="flex items-baseline justify-between gap-3">
                                   <dt className="text-muted-foreground">
-                                    Tỷ lệ khớp
+                                    {c.matchRate}
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
                                     {percentFormatter.format(ch.match_rate)}
@@ -294,7 +413,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                                 </div>
                                 <div className="flex items-baseline justify-between gap-3">
                                   <dt className="text-muted-foreground">
-                                    Doanh thu gộp
+                                    {c.grossRevenue}
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
                                     {formatVnd(ch.gross_vnd)}
@@ -302,7 +421,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                                 </div>
                                 <div className="flex items-baseline justify-between gap-3">
                                   <dt className="text-muted-foreground">
-                                    Khấu trừ &amp; phí
+                                    {c.deductionsAndFees}
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
                                     {formatVnd(ch.deductions_vnd)}
@@ -310,7 +429,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                                 </div>
                                 <div className="flex items-baseline justify-between gap-3">
                                   <dt className="text-muted-foreground">
-                                    Tỷ lệ phí thực tế
+                                    {c.effectiveFeeRate}
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
                                     {typeof ch.effective_fee_rate === 'number'
@@ -322,17 +441,17 @@ export function Dashboard({ merchant }: DashboardProps) {
                                 </div>
                                 <div className="flex items-baseline justify-between gap-3">
                                   <dt className="text-muted-foreground">
-                                    Đối soát trung bình
+                                    {c.avgSettlement}
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
                                     {typeof ch.avg_settlement_days === 'number'
-                                      ? `${daysFormatter.format(ch.avg_settlement_days)} ngày`
+                                      ? c.settlementDays(ch.avg_settlement_days)
                                       : '—'}
                                   </dd>
                                 </div>
                                 <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-border pt-2">
                                   <dt className="text-muted-foreground">
-                                    Sai lệch đang mở
+                                    {c.openDiscrepancies}
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
                                     {intFormatter.format(ch.open_discrepancies)}
@@ -340,7 +459,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                                 </div>
                                 <div className="flex items-baseline justify-between gap-3">
                                   <dt className="text-muted-foreground">
-                                    Giá trị sai lệch mở
+                                    {c.openExposure}
                                   </dt>
                                   <dd className="text-right font-semibold tabular-nums">
                                     {formatVnd(ch.open_exposure_vnd)}
@@ -355,11 +474,11 @@ export function Dashboard({ merchant }: DashboardProps) {
 
                     <div
                       className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3"
-                      aria-label="Tổng sai lệch đang mở"
+                      aria-label={c.totalOpenAria}
                     >
                       <div className="flex flex-col gap-0.5">
                         <span className="text-xs font-semibold text-muted-foreground">
-                          Tổng sai lệch đang mở
+                          {c.totalOpenDiscrepancies}
                         </span>
                         <strong className="text-lg font-bold tabular-nums">
                           {intFormatter.format(totalOpenDiscrepancies)}
@@ -367,7 +486,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                       </div>
                       <div className="flex flex-col gap-0.5">
                         <span className="text-xs font-semibold text-muted-foreground">
-                          Tổng giá trị sai lệch mở
+                          {c.totalOpenExposure}
                         </span>
                         <strong className="text-lg font-bold tabular-nums">
                           {formatVnd(totalOpenExposureVnd)}
@@ -380,26 +499,24 @@ export function Dashboard({ merchant }: DashboardProps) {
             </Card>
           </section>
 
-          <section aria-label="Tuổi nợ">
+          <section aria-label={c.ageingAria}>
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <ChartColumn className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <h3 className="text-base font-semibold">Tuổi nợ</h3>
+                  <h3 className="text-base font-semibold">{c.ageingTitle}</h3>
                 </CardTitle>
               </CardHeader>
 
               <CardContent className="space-y-4">
                 {data.ageing.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    Chưa có dữ liệu tuổi nợ.
-                  </p>
+                  <p className="text-sm text-muted-foreground">{c.noAgeing}</p>
                 ) : (
                   <>
                     <div
                       className="h-64 w-full"
                       role="img"
-                      aria-label="Biểu đồ giá trị sai lệch mở theo nhóm tuổi nợ"
+                      aria-label={c.ageingChartAria}
                     >
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart
@@ -419,7 +536,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                           />
                           <YAxis
                             tickFormatter={(value: unknown) =>
-                              formatVndAxis(Number(value ?? 0))
+                              formatVndAxis(Number(value ?? 0), locale)
                             }
                             tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
                             tickLine={false}
@@ -433,7 +550,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                                   ? value
                                   : Number(value ?? 0),
                               ),
-                              'Giá trị sai lệch mở',
+                              c.openExposure,
                             ]}
                             contentStyle={{
                               borderRadius: '8px',
@@ -443,7 +560,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                           />
                           <Bar
                             dataKey="exposure_vnd"
-                            name="Giá trị sai lệch mở"
+                            name={c.openExposure}
                             fill="#ff7a2f"
                             radius={[3, 3, 0, 0]}
                             maxBarSize={56}
@@ -456,9 +573,9 @@ export function Dashboard({ merchant }: DashboardProps) {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead scope="col">Nhóm tuổi nợ</TableHead>
+                          <TableHead scope="col">{c.ageingBucketCol}</TableHead>
                           <TableHead scope="col" className="text-right">
-                            Giá trị sai lệch mở
+                            {c.openExposure}
                           </TableHead>
                         </TableRow>
                       </TableHeader>
@@ -466,7 +583,8 @@ export function Dashboard({ merchant }: DashboardProps) {
                         {data.ageing.map((row) => (
                           <TableRow key={row.bucket}>
                             <TableCell>
-                              {AGEING_BUCKET_LABEL[row.bucket] ?? row.bucket}
+                              {AGEING_BUCKET_LABEL[locale][row.bucket] ??
+                                row.bucket}
                             </TableCell>
                             <TableCell className="text-right tabular-nums">
                               {formatVnd(row.exposure_vnd)}
@@ -480,7 +598,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                             scope="row"
                             className="p-2 text-left font-semibold"
                           >
-                            Tổng cộng
+                            {c.totalRow}
                           </th>
                           <TableCell className="text-right font-semibold tabular-nums">
                             {formatVnd(totalAgeingExposureVnd)}
@@ -494,33 +612,30 @@ export function Dashboard({ merchant }: DashboardProps) {
             </Card>
           </section>
 
-          <section aria-label="Báo có phi doanh thu">
+          <section aria-label={c.nonRevenueAria}>
             <Card className="border border-dashed border-border ring-0">
               <CardHeader>
                 <CardTitle>
                   <h3 className="text-base font-semibold">
-                    Báo có phi doanh thu
+                    {c.nonRevenueTitle}
                   </h3>
                 </CardTitle>
-                <CardDescription>
-                  Tách biệt khỏi doanh thu bán hàng — không cộng vào doanh thu
-                  gộp.
-                </CardDescription>
+                <CardDescription>{c.nonRevenueDesc}</CardDescription>
               </CardHeader>
 
               <CardContent>
                 {data.non_revenue_credits.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    Không có khoản báo có phi doanh thu nào.
+                    {c.noNonRevenue}
                   </p>
                 ) : (
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead scope="col">Phân loại</TableHead>
-                        <TableHead scope="col">Diễn giải</TableHead>
+                        <TableHead scope="col">{c.kindCol}</TableHead>
+                        <TableHead scope="col">{c.descriptionCol}</TableHead>
                         <TableHead scope="col" className="text-right">
-                          Số tiền
+                          {c.amountCol}
                         </TableHead>
                       </TableRow>
                     </TableHeader>
@@ -528,7 +643,8 @@ export function Dashboard({ merchant }: DashboardProps) {
                       {data.non_revenue_credits.map((item, idx) => (
                         <TableRow key={`${item.kind}-${idx}`}>
                           <TableCell>
-                            {NON_REVENUE_KIND_LABEL[item.kind] ?? item.kind}
+                            {NON_REVENUE_KIND_LABEL[locale][item.kind] ??
+                              item.kind}
                           </TableCell>
                           <TableCell className="whitespace-normal">
                             {item.label}
@@ -546,7 +662,7 @@ export function Dashboard({ merchant }: DashboardProps) {
                           colSpan={2}
                           className="p-2 text-left font-semibold"
                         >
-                          Tổng báo có phi doanh thu
+                          {c.totalNonRevenue}
                         </th>
                         <TableCell className="text-right font-semibold tabular-nums">
                           {formatVnd(totalNonRevenueVnd)}

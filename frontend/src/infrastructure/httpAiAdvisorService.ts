@@ -3,6 +3,7 @@ import type { AiAdvisorService } from '../application/ports.ts'
 import type {
   DraftOption,
   DraftType,
+  Locale,
   OrderDetail,
   OrderExplanation,
   VpbankSuggestionData,
@@ -139,8 +140,11 @@ export class HttpAiAdvisorService implements AiAdvisorService {
     return data.content
   }
 
-  getVpbankSuggestion(order: OrderDetail): VpbankSuggestionData | null {
-    return this.fallback.getVpbankSuggestion(order)
+  getVpbankSuggestion(
+    order: OrderDetail,
+    locale: Locale = 'vi',
+  ): VpbankSuggestionData | null {
+    return this.fallback.getVpbankSuggestion(order, locale)
   }
 }
 

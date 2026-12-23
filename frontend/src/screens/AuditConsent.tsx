@@ -7,7 +7,7 @@ import {
   ShieldOff,
   TriangleAlert,
 } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import {
   useConsentStorage,
   useConsentWriter,
@@ -36,10 +36,17 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 
-const CONSENT_STATUS_LABEL: Record<ConsentStatus, string> = {
-  GRANTED: 'Đã cấp phép (GRANTED)',
-  PENDING: 'Chờ xác nhận (PENDING)',
-  REVOKED: 'Đã thu hồi (REVOKED)',
+const CONSENT_STATUS_LABEL: Record<Locale, Record<ConsentStatus, string>> = {
+  vi: {
+    GRANTED: 'Đã cấp phép (GRANTED)',
+    PENDING: 'Chờ xác nhận (PENDING)',
+    REVOKED: 'Đã thu hồi (REVOKED)',
+  },
+  en: {
+    GRANTED: 'Granted (GRANTED)',
+    PENDING: 'Pending confirmation (PENDING)',
+    REVOKED: 'Revoked (REVOKED)',
+  },
 }
 
 const CONSENT_STATUS_BADGE_CLASS: Record<ConsentStatus, string> = {
@@ -50,30 +57,138 @@ const CONSENT_STATUS_BADGE_CLASS: Record<ConsentStatus, string> = {
 
 interface ConsentPurposeConfig {
   key: ConsentPurposeKey
-  label: string
-  description: string
+  label: Record<Locale, string>
+  description: Record<Locale, string>
 }
 
 const CONSENT_PURPOSES: readonly ConsentPurposeConfig[] = [
   {
     key: 'data_processing',
-    label: 'Xử lý & kiểm tra dữ liệu CSV đối soát (data_processing)',
-    description:
-      'Cho phép DOSANA đọc và kiểm tra cấu trúc file CSV (đơn hàng, sao kê, đối soát sàn, COD) cho cửa hàng — độc lập với AI và VPBank.',
+    label: {
+      vi: 'Xử lý & kiểm tra dữ liệu CSV đối soát (data_processing)',
+      en: 'CSV reconciliation data processing & validation (data_processing)',
+    },
+    description: {
+      vi: 'Cho phép DOSANA đọc và kiểm tra cấu trúc file CSV (đơn hàng, sao kê, đối soát sàn, COD) cho cửa hàng — độc lập với AI và VPBank.',
+      en: 'Allow DOSANA to read and validate CSV file structure (orders, bank statements, marketplace settlements, COD) for this shop — separate from AI and VPBank.',
+    },
   },
   {
     key: 'ai_explanation',
-    label: 'Cho AI đọc số liệu đã đối soát để giải thích (ai_explanation)',
-    description:
-      'AI chỉ nhận số liệu tổng hợp đã ẩn danh PII để giải thích và soạn nháp — không tự thực thi hành động.',
+    label: {
+      vi: 'Cho AI đọc số liệu đã đối soát để giải thích (ai_explanation)',
+      en: 'Allow AI to read reconciled metrics for explanations (ai_explanation)',
+    },
+    description: {
+      vi: 'AI chỉ nhận số liệu tổng hợp đã ẩn danh PII để giải thích và soạn nháp — không tự thực thi hành động.',
+      en: 'AI only receives PII-masked summary metrics to explain discrepancies and prepare drafts — it never executes actions automatically.',
+    },
   },
   {
     key: 'vpbank_sharing',
-    label: 'Chia sẻ tóm tắt dòng tiền cho VPBank (vpbank_sharing)',
-    description:
-      'Chỉ chia sẻ báo cáo tổng hợp đã đối soát cho RM VPBank (SC-7), không gồm thông tin cá nhân người mua hay danh sách giao dịch chi tiết.',
+    label: {
+      vi: 'Chia sẻ tóm tắt dòng tiền cho VPBank (vpbank_sharing)',
+      en: 'Share cashflow summary with VPBank (vpbank_sharing)',
+    },
+    description: {
+      vi: 'Chỉ chia sẻ báo cáo tổng hợp đã đối soát cho RM VPBank (SC-7), không gồm thông tin cá nhân người mua hay danh sách giao dịch chi tiết.',
+      en: 'Only shares reconciled aggregate reports with your VPBank RM (SC-7), excluding buyer personal data and order-level transaction lists.',
+    },
   },
 ]
+
+const LOCAL_ERROR_EN: Record<string, string> = {
+  'Không thể tải thông tin đồng ý chia sẻ dữ liệu.':
+    'Unable to load data sharing consent details.',
+  'Không thể lưu trạng thái đồng ý xuống máy chủ.':
+    'Unable to save consent status to the server.',
+  'Không thể thu hồi đồng ý trên máy chủ.':
+    'Unable to revoke consent on the server.',
+}
+
+function formatConsentError(message: string, locale: Locale): string {
+  if (locale !== 'en') return message
+  return LOCAL_ERROR_EN[message] ?? errorText(message, locale)
+}
+
+const COPY = {
+  vi: {
+    loading: (merchantId: string) =>
+      `Đang tải trạng thái đồng ý chia sẻ dữ liệu của ${merchantId}...`,
+    gateAria: 'Bật tắt đồng ý theo mục đích',
+    gateTitle: 'Quản lý đồng ý theo mục đích (Consent Gate)',
+    gateDesc:
+      'Mặc định tắt cho đến khi cửa hàng xác nhận đồng ý theo từng mục đích cụ thể. Có thể thu hồi bất kỳ lúc nào.',
+    revokedNote: 'Bản ghi đồng ý đã bị thu hồi phía hệ thống — cần ký lại.',
+    errorLockedNote:
+      'Không thể xác minh trạng thái đồng ý từ hệ thống — các công tắc tạm khóa để tránh vượt qua trạng thái thu hồi.',
+    statusOn: 'Đang bật',
+    statusOff: 'Đang tắt',
+    revokeBtn: 'Thu hồi',
+    confirmRegionAria: (label: string) => `Xác nhận bật đồng ý: ${label}`,
+    confirmLead: 'Xác nhận bật đồng ý cho mục đích ',
+    confirmMid: '? Thao tác này ',
+    confirmLiveDetail:
+      'sẽ được lưu vào Backend (merchant_consents) và ghi nhận vào nhật ký kiểm toán',
+    confirmMockDetail:
+      'sẽ được ghi nhận vào nhật ký kiểm toán (chế độ ngoại tuyến — chưa lưu Backend)',
+    confirmRevokePrefix: ' và bạn có thể bấm ',
+    confirmRevokeSuffix: ' bất cứ lúc nào.',
+    confirmEnableBtn: 'Xác nhận bật đồng ý',
+    cancelBtn: 'Hủy',
+    recordAria: 'Đồng ý chia sẻ dữ liệu doanh thu',
+    recordTitle: (merchantId: string) =>
+      `Hồ sơ đồng ý từ hệ thống (${merchantId})`,
+    notFound: 'Chưa có dữ liệu mock cho cửa hàng này',
+    retryBtn: 'Thử lại',
+    lendingGranted:
+      'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.',
+    lendingNotGranted:
+      'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).',
+    fieldStatus: 'Trạng thái đồng ý',
+    fieldRepresentative: 'Người đại diện',
+    fieldRecordedAt: 'Thời điểm ghi nhận',
+    fieldPurpose: 'Mục đích sử dụng dữ liệu',
+  },
+  en: {
+    loading: (merchantId: string) =>
+      `Loading data sharing consent status for ${merchantId}...`,
+    gateAria: 'Toggle consent by purpose',
+    gateTitle: 'Manage consent by purpose (Consent Gate)',
+    gateDesc:
+      'Off by default until the shop confirms consent for each specific purpose. Can be revoked at any time.',
+    revokedNote:
+      'Consent record has been revoked at the system level — re-signing is required.',
+    errorLockedNote:
+      'Unable to verify consent status from the system — toggles are temporarily locked to prevent bypassing a revoked state.',
+    statusOn: 'On',
+    statusOff: 'Off',
+    revokeBtn: 'Revoke',
+    confirmRegionAria: (label: string) => `Confirm enabling consent: ${label}`,
+    confirmLead: 'Confirm enabling consent for ',
+    confirmMid: '? This action ',
+    confirmLiveDetail:
+      'will be saved to the Backend (merchant_consents) and recorded in the audit log',
+    confirmMockDetail:
+      'will be recorded in the audit log (offline mode — not saved to Backend)',
+    confirmRevokePrefix: ', and you can click ',
+    confirmRevokeSuffix: ' at any time.',
+    confirmEnableBtn: 'Confirm and enable consent',
+    cancelBtn: 'Cancel',
+    recordAria: 'Revenue data sharing consent',
+    recordTitle: (merchantId: string) => `System consent record (${merchantId})`,
+    notFound: 'No sample data available for this shop yet',
+    retryBtn: 'Retry',
+    lendingGranted:
+      'Note: Revenue data may only be used for lending purposes when consent status is Granted (GRANTED). This shop has currently granted consent.',
+    lendingNotGranted:
+      'Revenue data is not used for lending purposes until consent status is Granted (GRANTED).',
+    fieldStatus: 'Consent status',
+    fieldRepresentative: 'Representative',
+    fieldRecordedAt: 'Recorded at',
+    fieldPurpose: 'Data usage purpose',
+  },
+} as const
 
 interface AuditConsentProps {
   merchant: Merchant
@@ -240,7 +355,7 @@ export function AuditConsent({
         setPurposeState(
           consentStorage.resolve(merchant.merchant_id, consent, false),
         )
-        recordConsentAudit(`Bật đồng ý: ${purpose.label}`)
+        recordConsentAudit(`Bật đồng ý: ${purpose.label.vi}`)
       }
       setPendingConfirmKey(null)
       onConsentChanged?.()
@@ -282,7 +397,7 @@ export function AuditConsent({
         setPurposeState(
           consentStorage.resolve(merchant.merchant_id, consent, false),
         )
-        recordConsentAudit(`Thu hồi đồng ý: ${purpose.label}`)
+        recordConsentAudit(`Thu hồi đồng ý: ${purpose.label.vi}`)
       }
       setPendingConfirmKey((prev) => (prev === purposeKey ? null : prev))
       onConsentChanged?.()
@@ -298,15 +413,16 @@ export function AuditConsent({
     }
   }
 
+  const c = COPY[locale]
+
   return (
     <div className="space-y-4">
-      <MockNotice />
+      <MockNotice locale={locale} />
 
       {loading && (
         <Card role="status" aria-live="polite">
           <CardContent className="text-sm text-muted-foreground">
-            Đang tải trạng thái đồng ý chia sẻ dữ liệu của{' '}
-            {merchant.merchant_id}...
+            {c.loading(merchant.merchant_id)}
           </CardContent>
         </Card>
       )}
@@ -314,7 +430,7 @@ export function AuditConsent({
       {!loading && (
         <>
           {/* Per-Purpose Consent Gate Controls (F-10) */}
-          <section aria-label="Bật tắt đồng ý theo mục đích">
+          <section aria-label={c.gateAria}>
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -324,7 +440,7 @@ export function AuditConsent({
                       aria-hidden="true"
                     />
                     <h3 className="text-base font-semibold text-[#12231d]">
-                      Quản lý đồng ý theo mục đích (Consent Gate)
+                      {c.gateTitle}
                     </h3>
                   </CardTitle>
                   <Badge
@@ -343,10 +459,7 @@ export function AuditConsent({
                     )}
                   </Badge>
                 </div>
-                <CardDescription>
-                  Mặc định tắt cho đến khi cửa hàng xác nhận đồng ý theo từng mục
-                  đích cụ thể. Có thể thu hồi bất kỳ lúc nào.
-                </CardDescription>
+                <CardDescription>{c.gateDesc}</CardDescription>
               </CardHeader>
 
               <CardContent className="space-y-3">
@@ -357,7 +470,7 @@ export function AuditConsent({
                   >
                     <CircleAlert aria-hidden="true" />
                     <AlertDescription className="text-sm font-medium">
-                      {writeError}
+                      {formatConsentError(writeError, locale)}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -383,7 +496,7 @@ export function AuditConsent({
                       id="consent-revoked-note"
                       className="text-sm font-medium text-red-900"
                     >
-                      Bản ghi đồng ý đã bị thu hồi phía hệ thống — cần ký lại.
+                      {c.revokedNote}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -395,8 +508,7 @@ export function AuditConsent({
                   >
                     <ShieldOff className="text-amber-800" aria-hidden="true" />
                     <AlertDescription className="text-sm font-medium text-amber-950">
-                      Không thể xác minh trạng thái đồng ý từ hệ thống — các công
-                      tắc tạm khóa để tránh vượt qua trạng thái thu hồi.
+                      {c.errorLockedNote}
                     </AlertDescription>
                   </Alert>
                 )}
@@ -407,6 +519,8 @@ export function AuditConsent({
                     !isToggleDisabled && pendingConfirmKey === purpose.key
                   const labelId = `consent-purpose-label-${purpose.key}`
                   const descId = `consent-purpose-desc-${purpose.key}`
+                  const purposeLabel = purpose.label[locale]
+                  const purposeDescription = purpose.description[locale]
 
                   return (
                     <div
@@ -419,13 +533,13 @@ export function AuditConsent({
                             id={labelId}
                             className="text-sm font-semibold text-[#12231d]"
                           >
-                            {purpose.label}
+                            {purposeLabel}
                           </p>
                           <p
                             id={descId}
                             className="text-xs leading-relaxed text-[#6b7a74]"
                           >
-                            {purpose.description}
+                            {purposeDescription}
                           </p>
                         </div>
 
@@ -448,7 +562,7 @@ export function AuditConsent({
                                 aria-hidden="true"
                               />
                             )}
-                            {isOn ? 'Đang bật' : 'Đang tắt'}
+                            {isOn ? c.statusOn : c.statusOff}
                           </span>
 
                           <button
@@ -490,7 +604,7 @@ export function AuditConsent({
                               className="rounded-full border-red-200 text-red-800 hover:bg-red-50 hover:text-red-900"
                               onClick={() => void handleRevoke(purpose.key)}
                             >
-                              Thu hồi
+                              {c.revokeBtn}
                             </Button>
                           )}
                         </div>
@@ -499,7 +613,7 @@ export function AuditConsent({
                       {isConfirming && (
                         <div
                           role="region"
-                          aria-label={`Xác nhận bật đồng ý: ${purpose.label}`}
+                          aria-label={c.confirmRegionAria(purposeLabel)}
                           className="space-y-3 rounded-lg border border-[#bfe3d4] bg-white p-3.5"
                         >
                           <div className="flex items-start gap-2 text-sm text-[#12231d]">
@@ -508,17 +622,19 @@ export function AuditConsent({
                               aria-hidden="true"
                             />
                             <p>
-                              Xác nhận bật đồng ý cho mục đích{' '}
+                              {c.confirmLead}
                               <strong className="font-semibold">
-                                &ldquo;{purpose.label}&rdquo;
+                                &ldquo;{purposeLabel}&rdquo;
                               </strong>
-                              ? Thao tác này{' '}
+                              {c.confirmMid}
                               {consentWriter.isLiveMode()
-                                ? 'sẽ được lưu vào Backend (merchant_consents) và ghi nhận vào nhật ký kiểm toán'
-                                : 'sẽ được ghi nhận vào nhật ký kiểm toán (chế độ ngoại tuyến — chưa lưu Backend)'}{' '}
-                              và bạn có thể bấm{' '}
-                              <strong className="font-semibold">Thu hồi</strong>{' '}
-                              bất cứ lúc nào.
+                                ? c.confirmLiveDetail
+                                : c.confirmMockDetail}
+                              {c.confirmRevokePrefix}
+                              <strong className="font-semibold">
+                                {c.revokeBtn}
+                              </strong>
+                              {c.confirmRevokeSuffix}
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -530,7 +646,7 @@ export function AuditConsent({
                               className="rounded-full bg-[#0e7a5a] px-4 text-white hover:bg-[#0a5a43]"
                               onClick={() => void handleConfirmEnable(purpose.key)}
                             >
-                              Xác nhận bật đồng ý
+                              {c.confirmEnableBtn}
                             </Button>
                             <Button
                               type="button"
@@ -539,7 +655,7 @@ export function AuditConsent({
                               className="rounded-full"
                               onClick={() => handleCancelConfirm(purpose.key)}
                             >
-                              Hủy
+                              {c.cancelBtn}
                             </Button>
                           </div>
                         </div>
@@ -552,21 +668,19 @@ export function AuditConsent({
           </section>
 
           {/* Existing Read-Only API Consent Record */}
-          <section aria-label="Đồng ý chia sẻ dữ liệu doanh thu">
+          <section aria-label={c.recordAria}>
             <Card>
               <CardHeader>
                 <CardTitle>
                   <h3 className="text-base font-semibold">
-                    Hồ sơ đồng ý từ hệ thống ({merchant.merchant_id})
+                    {c.recordTitle(merchant.merchant_id)}
                   </h3>
                 </CardTitle>
               </CardHeader>
 
               <CardContent className="space-y-4">
                 {consentNotFound && (
-                  <p className="text-sm text-muted-foreground">
-                    Chưa có dữ liệu mock cho cửa hàng này
-                  </p>
+                  <p className="text-sm text-muted-foreground">{c.notFound}</p>
                 )}
 
                 {consentError && (
@@ -576,14 +690,14 @@ export function AuditConsent({
                   >
                     <CircleAlert aria-hidden="true" />
                     <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                      <span>{consentError}</span>
+                      <span>{formatConsentError(consentError, locale)}</span>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={handleRetry}
                       >
-                        Thử lại
+                        {c.retryBtn}
                       </Button>
                     </AlertDescription>
                   </Alert>
@@ -618,15 +732,15 @@ export function AuditConsent({
                         }
                       >
                         {isVpbankSharingGranted
-                          ? 'Lưu ý: Dữ liệu doanh thu chỉ được phép sử dụng cho mục đích cho vay khi trạng thái đồng ý là Đã cấp phép (GRANTED). Cửa hàng hiện đã cấp phép.'
-                          : 'Dữ liệu doanh thu không được sử dụng cho mục đích cho vay cho đến khi trạng thái đồng ý là Đã cấp phép (GRANTED).'}
+                          ? c.lendingGranted
+                          : c.lendingNotGranted}
                       </AlertDescription>
                     </Alert>
 
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       <div className="space-y-1">
                         <dt className="text-xs font-semibold text-muted-foreground">
-                          Trạng thái đồng ý
+                          {c.fieldStatus}
                         </dt>
                         <dd>
                           <Badge
@@ -635,14 +749,14 @@ export function AuditConsent({
                               CONSENT_STATUS_BADGE_CLASS[consent.status] ?? ''
                             }
                           >
-                            {CONSENT_STATUS_LABEL[consent.status] ??
+                            {CONSENT_STATUS_LABEL[locale][consent.status] ??
                               consent.status}
                           </Badge>
                         </dd>
                       </div>
                       <div className="space-y-0.5">
                         <dt className="text-xs font-semibold text-muted-foreground">
-                          Người đại diện
+                          {c.fieldRepresentative}
                         </dt>
                         <dd className="text-sm font-semibold">
                           {consent.representative_name}
@@ -650,7 +764,7 @@ export function AuditConsent({
                       </div>
                       <div className="space-y-0.5">
                         <dt className="text-xs font-semibold text-muted-foreground">
-                          Thời điểm ghi nhận
+                          {c.fieldRecordedAt}
                         </dt>
                         <dd className="font-mono text-xs font-semibold">
                           {consent.at}
@@ -658,7 +772,7 @@ export function AuditConsent({
                       </div>
                       <div className="space-y-0.5 sm:col-span-2 lg:col-span-3">
                         <dt className="text-xs font-semibold text-muted-foreground">
-                          Mục đích sử dụng dữ liệu
+                          {c.fieldPurpose}
                         </dt>
                         <dd className="text-sm font-semibold">
                           {consent.purpose}

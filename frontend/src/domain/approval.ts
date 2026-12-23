@@ -1,4 +1,4 @@
-import type { ActorRole, ApprovalPolicy, BusinessType } from './types.ts'
+import type { ActorRole, ApprovalPolicy, BusinessType, Locale } from './types.ts'
 
 export const MAKER_CHECKER_THRESHOLD_VND = 1_000_000
 export const MANUAL_CLOSE_MIN_REASON_LENGTH = 5
@@ -51,6 +51,7 @@ export function canManualCloseOrder(
   order: { root_cause_code: string; open_exposure_vnd: number },
   actorRole: ActorRole,
   alreadyClosed: boolean,
+  locale: Locale = 'vi',
 ): ManualCloseEligibility {
   const requiresStep2 =
     Math.abs(order.open_exposure_vnd) > MAKER_CHECKER_THRESHOLD_VND
@@ -58,14 +59,20 @@ export function canManualCloseOrder(
   if (actorRole !== 'merchant_owner') {
     return {
       allowed: false,
-      reason: 'Chỉ Chủ cửa hàng mới có quyền đóng thủ công hồ sơ ngoại lệ.',
+      reason:
+        locale === 'en'
+          ? 'Only the shop owner can close an exception case manually.'
+          : 'Chỉ Chủ cửa hàng mới có quyền đóng thủ công hồ sơ ngoại lệ.',
       requiresStep2,
     }
   }
   if (alreadyClosed) {
     return {
       allowed: false,
-      reason: 'Đơn hàng đã được đóng thủ công trước đó.',
+      reason:
+        locale === 'en'
+          ? 'This order was already closed manually.'
+          : 'Đơn hàng đã được đóng thủ công trước đó.',
       requiresStep2,
     }
   }
@@ -77,7 +84,9 @@ export function canManualCloseOrder(
     return {
       allowed: false,
       reason:
-        'Không được đóng thủ công đơn đang về trong hạn, đơn đã khớp hoặc đơn thu thừa của khách (bị trừ tiền hai lần / đơn hủy chưa hoàn khách).',
+        locale === 'en'
+          ? 'Cannot close manually when the order is in transit, matched, or customer overpaid (charged twice / cancelled order not refunded).'
+          : 'Không được đóng thủ công đơn đang về trong hạn, đơn đã khớp hoặc đơn thu thừa của khách (bị trừ tiền hai lần / đơn hủy chưa hoàn khách).',
       requiresStep2,
     }
   }
@@ -88,13 +97,20 @@ export function canManualCloseOrder(
   }
 }
 
-export function validateManualCloseReason(reason: string): string | null {
+export function validateManualCloseReason(
+  reason: string,
+  locale: Locale = 'vi',
+): string | null {
   const trimmed = reason.trim()
   if (trimmed.length < MANUAL_CLOSE_MIN_REASON_LENGTH) {
-    return `Lý do đóng thủ công cần tối thiểu ${MANUAL_CLOSE_MIN_REASON_LENGTH} ký tự.`
+    return locale === 'en'
+      ? `Manual close reason must be at least ${MANUAL_CLOSE_MIN_REASON_LENGTH} characters.`
+      : `Lý do đóng thủ công cần tối thiểu ${MANUAL_CLOSE_MIN_REASON_LENGTH} ký tự.`
   }
   if (trimmed.length > MANUAL_CLOSE_MAX_REASON_LENGTH) {
-    return `Lý do đóng thủ công không được vượt quá ${MANUAL_CLOSE_MAX_REASON_LENGTH} ký tự.`
+    return locale === 'en'
+      ? `Manual close reason cannot exceed ${MANUAL_CLOSE_MAX_REASON_LENGTH} characters.`
+      : `Lý do đóng thủ công không được vượt quá ${MANUAL_CLOSE_MAX_REASON_LENGTH} ký tự.`
   }
   return null
 }

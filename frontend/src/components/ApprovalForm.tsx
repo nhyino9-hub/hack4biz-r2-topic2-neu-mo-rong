@@ -8,6 +8,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react'
+import { errorText } from '@/application/errors'
 import { useOperationsRepository } from '@/di/context'
 import {
   MAKER_CHECKER_THRESHOLD_VND,
@@ -78,6 +79,97 @@ function approvalStatusLabel(status: ApprovalStatus, locale: Locale): string {
     : (APPROVAL_STATUS_LABEL_VI[status] ?? status)
 }
 
+const APPROVER_ROLE_LABEL_EN: Record<string, string> = {
+  'Chủ cửa hàng': 'Shop owner',
+  'Chủ doanh nghiệp': 'Business owner',
+  'Kế toán': 'Accountant',
+  'Kế toán trưởng': 'Chief accountant',
+  'Quản lý': 'Manager',
+  'Giám đốc SME': 'SME director',
+  'Chủ hộ kinh doanh': 'Household business owner',
+  'Đã từng phê duyệt': 'Approved before',
+}
+
+function formatApproverRoleLabel(roleLabel: string, locale: Locale): string {
+  if (locale !== 'en') return roleLabel
+  return APPROVER_ROLE_LABEL_EN[roleLabel] ?? roleLabel
+}
+
+const POLICY_ERROR_FALLBACK = 'Không thể thay đổi chính sách phê duyệt.'
+const SUBMIT_ERROR_FALLBACK = 'Không thể ghi nhận phê duyệt.'
+const CLOSE_STEP2_ERROR =
+  'Vui lòng tích xác nhận bước 2 cho đơn lệch vượt 1.000.000 ₫.'
+const CLOSE_ERROR_FALLBACK = 'Không thể đóng thủ công hồ sơ.'
+
+const COPY = {
+  vi: {
+    lockedMakerRole: 'Maker (Bước 1)',
+    inTransitNoAction: 'Không cần hành động — chờ hết hạn',
+    policyError: POLICY_ERROR_FALLBACK,
+    submitError: SUBMIT_ERROR_FALLBACK,
+    dualStep1DoneNotice: 'Đã ghi nhận bước 1, chờ người duyệt 2.',
+    closeStep2Error: CLOSE_STEP2_ERROR,
+    closeError: CLOSE_ERROR_FALLBACK,
+    reasonPrefix: 'Lý do:',
+    soleStep2Heading: 'Chủ hộ xác nhận 2 bước:',
+    soleDiscrepancyLead: 'Sai lệch',
+    soleChangesBooks: 'có ảnh hưởng sổ sách',
+    soleStep2Tail:
+      'yêu cầu xác nhận 2 bước riêng biệt (Bước 1 → Bước 2) kèm Audit Log.',
+    soleLevel1Lead: 'Xác nhận duyệt cấp 1 cho sai lệch',
+    soleOwnerOnlyNotice:
+      'Chế độ chủ hộ xác nhận 2 bước yêu cầu tài khoản Chủ cửa hàng xác nhận.',
+    confirmApprovalBtn: 'Xác nhận phê duyệt',
+    dualControlHeading: 'Maker–Checker (2 người duyệt độc lập):',
+    dualControlLead: 'Sai lệch',
+    dualControlTail: 'yêu cầu 2 người duyệt khác nhau xác nhận.',
+    duplicateApproverError:
+      'Tên người duyệt 2 phải khác Tên người duyệt 1.',
+    savingApproval: 'Đang lưu phê duyệt...',
+    recordApprovalLive: 'Ghi nhận phê duyệt (Backend)',
+    recordApprovalDemo: 'Ghi nhận phê duyệt (Demo)',
+    historyAria: 'Lịch sử phê duyệt đơn hàng',
+    historyTitle: (count: number) => `Lịch sử phê duyệt (${count})`,
+    stepLabel: (step: number) => `Bước ${step}`,
+    approver1Label: 'Người duyệt 1:',
+    approver2Label: 'Người duyệt 2:',
+    closingCase: 'Đang đóng hồ sơ...',
+  },
+  en: {
+    lockedMakerRole: 'Maker (Step 1)',
+    inTransitNoAction: 'No action needed — awaiting payout window',
+    policyError: 'Unable to change the approval policy.',
+    submitError: 'Unable to record approval.',
+    dualStep1DoneNotice: 'Step 1 recorded, awaiting Approver 2.',
+    closeStep2Error:
+      'Please check Step 2 confirmation for discrepancies over 1.000.000 ₫.',
+    closeError: 'Unable to close the case manually.',
+    reasonPrefix: 'Reason:',
+    soleStep2Heading: 'Sole owner 2-step confirmation:',
+    soleDiscrepancyLead: 'Discrepancy of',
+    soleChangesBooks: 'affecting accounting books',
+    soleStep2Tail:
+      'requires 2 separate confirmation steps (Step 1 → Step 2) with an audit log.',
+    soleLevel1Lead: 'Confirm Level 1 approval for discrepancy of',
+    soleOwnerOnlyNotice:
+      'Sole-owner 2-step mode requires the shop owner account to confirm.',
+    confirmApprovalBtn: 'Confirm approval',
+    dualControlHeading: 'Maker–Checker (2 independent approvers):',
+    dualControlLead: 'Discrepancy of',
+    dualControlTail: 'requires 2 different approvers to confirm.',
+    duplicateApproverError: 'Approver 2 must be different from Approver 1.',
+    savingApproval: 'Saving approval...',
+    recordApprovalLive: 'Record approval (Backend)',
+    recordApprovalDemo: 'Record approval (Demo)',
+    historyAria: 'Order approval history',
+    historyTitle: (count: number) => `Approval history (${count})`,
+    stepLabel: (step: number) => `Step ${step}`,
+    approver1Label: 'Approver 1:',
+    approver2Label: 'Approver 2:',
+    closingCase: 'Closing case...',
+  },
+} as const
+
 function makeIdempotencyKey(orderId: string, tag: string): string {
   return `idem-${orderId}-${tag}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 }
@@ -145,6 +237,7 @@ export function ApprovalForm({
   onStateChanged,
 }: ApprovalFormProps) {
   const opsRepo = useOperationsRepository()
+  const c = COPY[locale]
   const idPrefix = useId()
 
   const [opsState, setOpsState] = useState<OrderOpsState | null>(null)
@@ -152,7 +245,9 @@ export function ApprovalForm({
   const [policyBusy, setPolicyBusy] = useState<boolean>(false)
   const [submitBusy, setSubmitBusy] = useState<boolean>(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [statusKind, setStatusKind] = useState<
+    'approved' | 'sole_step1' | 'dual_step1' | null
+  >(null)
 
   const tenantScopeKey = `${merchantId}::${businessType}::${actorDisplayName}::${actorRole}`
   const [trackedTenantKey, setTrackedTenantKey] = useState<string>(tenantScopeKey)
@@ -307,7 +402,7 @@ export function ApprovalForm({
           {
             id: 'apr-locked-maker',
             display_name: lockedDualMaker,
-            role_label: 'Maker (Bước 1)',
+            role_label: c.lockedMakerRole,
             is_current_user: false,
           },
           ...safeApproverOptions,
@@ -318,6 +413,7 @@ export function ApprovalForm({
     { root_cause_code: rootCauseCode, open_exposure_vnd: amount_vnd },
     actorRole,
     isManuallyClosed,
+    locale,
   )
 
   if (approval_level === 0 && !policyRequiresSecond) {
@@ -328,7 +424,7 @@ export function ApprovalForm({
       >
         <CircleCheck className="size-4 text-status-success-fg" aria-hidden="true" />
         <AlertDescription className="font-semibold text-status-success-fg">
-          Không cần hành động — chờ hết hạn
+          {c.inTransitNoAction}
         </AlertDescription>
       </Alert>
     )
@@ -362,9 +458,7 @@ export function ApprovalForm({
       setReloadNonce((n) => n + 1)
     } catch (err: unknown) {
       setSubmitError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể thay đổi chính sách phê duyệt.',
+        err instanceof Error ? err.message : POLICY_ERROR_FALLBACK,
       )
     } finally {
       setPolicyBusy(false)
@@ -375,7 +469,7 @@ export function ApprovalForm({
     if (submitBusy || isApproved || isManuallyClosed) return
     setSubmitBusy(true)
     setSubmitError(null)
-    setStatusMessage(null)
+    setStatusKind(null)
     try {
       const record = await opsRepo.submitApproval(
         orderId,
@@ -394,16 +488,12 @@ export function ApprovalForm({
           root_cause_code: rootCauseCode,
         },
       )
-      setStatusMessage(
-        record.status === 'APPROVED'
-          ? t(locale, 'ops.approvedBanner')
-          : t(locale, 'ops.step1DoneNotice'),
-      )
+      setStatusKind(record.status === 'APPROVED' ? 'approved' : 'sole_step1')
       setReloadNonce((n) => n + 1)
       onStateChanged?.()
     } catch (err: unknown) {
       setSubmitError(
-        err instanceof Error ? err.message : 'Không thể ghi nhận phê duyệt.',
+        err instanceof Error ? err.message : SUBMIT_ERROR_FALLBACK,
       )
     } finally {
       setSubmitBusy(false)
@@ -417,7 +507,7 @@ export function ApprovalForm({
     }
     setSubmitBusy(true)
     setSubmitError(null)
-    setStatusMessage(null)
+    setStatusKind(null)
     try {
       const record = await opsRepo.submitApproval(
         orderId,
@@ -436,17 +526,13 @@ export function ApprovalForm({
           root_cause_code: rootCauseCode,
         },
       )
-      setStatusMessage(
-        record.status === 'APPROVED'
-          ? t(locale, 'ops.approvedBanner')
-          : 'Đã ghi nhận bước 1, chờ người duyệt 2.',
-      )
+      setStatusKind(record.status === 'APPROVED' ? 'approved' : 'dual_step1')
       setApprover2('')
       setReloadNonce((n) => n + 1)
       onStateChanged?.()
     } catch (err: unknown) {
       setSubmitError(
-        err instanceof Error ? err.message : 'Không thể ghi nhận phê duyệt.',
+        err instanceof Error ? err.message : SUBMIT_ERROR_FALLBACK,
       )
     } finally {
       setSubmitBusy(false)
@@ -462,9 +548,7 @@ export function ApprovalForm({
       return
     }
     if (manualCloseEligibility.requiresStep2 && !closeStep2Confirmed) {
-      setCloseError(
-        'Vui lòng tích xác nhận bước 2 cho đơn lệch vượt 1.000.000 ₫.',
-      )
+      setCloseError(CLOSE_STEP2_ERROR)
       return
     }
     setCloseBusy(true)
@@ -490,12 +574,37 @@ export function ApprovalForm({
       onStateChanged?.()
     } catch (err: unknown) {
       setCloseError(
-        err instanceof Error ? err.message : 'Không thể đóng thủ công hồ sơ.',
+        err instanceof Error ? err.message : CLOSE_ERROR_FALLBACK,
       )
     } finally {
       setCloseBusy(false)
     }
   }
+
+  const displaySubmitError = submitError
+    ? submitError === POLICY_ERROR_FALLBACK
+      ? c.policyError
+      : submitError === SUBMIT_ERROR_FALLBACK
+        ? c.submitError
+        : errorText(submitError, locale)
+    : null
+
+  const displayCloseError = closeError
+    ? closeError === CLOSE_STEP2_ERROR
+      ? c.closeStep2Error
+      : closeError === CLOSE_ERROR_FALLBACK
+        ? c.closeError
+        : errorText(closeError, locale)
+    : null
+
+  const statusMessage =
+    statusKind === 'approved'
+      ? t(locale, 'ops.approvedBanner')
+      : statusKind === 'sole_step1'
+        ? t(locale, 'ops.step1DoneNotice')
+        : statusKind === 'dual_step1'
+          ? c.dualStep1DoneNotice
+          : null
 
   const exceedsThreshold = Math.abs(amount_vnd) > MAKER_CHECKER_THRESHOLD_VND
   const approver1Id = `${idPrefix}-approver-1`
@@ -545,7 +654,7 @@ export function ApprovalForm({
           <AlertDescription className="space-y-1 text-xs">
             <p className="font-semibold">{t(locale, 'ops.manualClosedBanner')}</p>
             <p className="text-ink-secondary">
-              Lý do: {opsState.closure.reason} ·{' '}
+              {c.reasonPrefix} {opsState.closure.reason} ·{' '}
               <span className="font-mono tabular-nums">
                 {opsState.closure.closed_at}
               </span>
@@ -566,10 +675,12 @@ export function ApprovalForm({
         </Alert>
       )}
 
-      {submitError && (
+      {displaySubmitError && (
         <Alert variant="destructive" className="border-destructive/40 bg-card">
           <CircleAlert className="size-4" aria-hidden="true" />
-          <AlertDescription className="text-xs">{submitError}</AlertDescription>
+          <AlertDescription className="text-xs">
+            {displaySubmitError}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -599,17 +710,16 @@ export function ApprovalForm({
                 <p>
                   {needsSecond ? (
                     <>
-                      <strong>Chủ hộ xác nhận 2 bước:</strong> Sai lệch{' '}
+                      <strong>{c.soleStep2Heading}</strong> {c.soleDiscrepancyLead}{' '}
                       <span className="font-semibold text-ink tabular-nums">
                         {formatVnd(amount_vnd)}
                       </span>{' '}
                       {exceedsThreshold ? '(> 1.000.000 ₫)' : ''}{' '}
-                      {changes_books ? 'có ảnh hưởng sổ sách' : ''} yêu cầu xác
-                      nhận 2 bước riêng biệt (Bước 1 → Bước 2) kèm Audit Log.
+                      {changes_books ? c.soleChangesBooks : ''} {c.soleStep2Tail}
                     </>
                   ) : (
                     <>
-                      Xác nhận duyệt cấp 1 cho sai lệch{' '}
+                      {c.soleLevel1Lead}{' '}
                       <span className="font-semibold text-ink tabular-nums">
                         {formatVnd(amount_vnd)}
                       </span>
@@ -646,7 +756,7 @@ export function ApprovalForm({
                       <SelectItem key={item.id} value={item.display_name}>
                         <span>{item.display_name}</span>
                         <span className="ml-1.5 text-[11px] text-ink-muted">
-                          ({item.role_label})
+                          ({formatApproverRoleLabel(item.role_label, locale)})
                         </span>
                       </SelectItem>
                     ))}
@@ -656,8 +766,7 @@ export function ApprovalForm({
 
               {actorRole !== 'merchant_owner' ? (
                 <p className="text-xs font-medium text-status-warning-fg">
-                  Chế độ chủ hộ xác nhận 2 bước yêu cầu tài khoản Chủ cửa hàng
-                  xác nhận.
+                  {c.soleOwnerOnlyNotice}
                 </p>
               ) : needsSecond ? (
                 <div className="flex flex-wrap gap-2">
@@ -688,7 +797,7 @@ export function ApprovalForm({
                   disabled={submitBusy || !trimmed1}
                   onClick={() => void handleSubmitSoleOwner(1)}
                 >
-                  Xác nhận phê duyệt
+                  {c.confirmApprovalBtn}
                 </Button>
               )}
             </div>
@@ -701,12 +810,11 @@ export function ApprovalForm({
                 >
                   <Users className="size-4 shrink-0" aria-hidden="true" />
                   <AlertDescription className="text-xs">
-                    <strong>Maker–Checker (2 người duyệt độc lập):</strong> Sai
-                    lệch{' '}
+                    <strong>{c.dualControlHeading}</strong> {c.dualControlLead}{' '}
                     <span className="font-semibold tabular-nums">
                       {formatVnd(amount_vnd)}
                     </span>{' '}
-                    yêu cầu 2 người duyệt khác nhau xác nhận.
+                    {c.dualControlTail}
                   </AlertDescription>
                 </Alert>
               )}
@@ -753,7 +861,7 @@ export function ApprovalForm({
                         <SelectItem key={item.id} value={item.display_name}>
                           <span>{item.display_name}</span>
                           <span className="ml-1.5 text-[11px] text-ink-muted">
-                            ({item.role_label})
+                            ({formatApproverRoleLabel(item.role_label, locale)})
                           </span>
                         </SelectItem>
                       ))}
@@ -802,7 +910,7 @@ export function ApprovalForm({
                             <SelectItem key={item.id} value={item.display_name}>
                               <span>{item.display_name}</span>
                               <span className="ml-1.5 text-[11px] text-ink-muted">
-                                ({item.role_label})
+                                ({formatApproverRoleLabel(item.role_label, locale)})
                               </span>
                             </SelectItem>
                           ))}
@@ -814,7 +922,7 @@ export function ApprovalForm({
                         className="text-xs font-medium text-status-danger-fg"
                         role="alert"
                       >
-                        Tên người duyệt 2 phải khác Tên người duyệt 1.
+                        {c.duplicateApproverError}
                       </p>
                     )}
                   </div>
@@ -826,10 +934,10 @@ export function ApprovalForm({
                   disabled={!canSubmitDualControl || submitBusy}
                 >
                   {submitBusy
-                    ? 'Đang lưu phê duyệt...'
+                    ? c.savingApproval
                     : opsRepo.isLiveMode()
-                      ? 'Ghi nhận phê duyệt (Backend)'
-                      : 'Ghi nhận phê duyệt (Demo)'}
+                      ? c.recordApprovalLive
+                      : c.recordApprovalDemo}
                 </Button>
               </form>
             </div>
@@ -841,10 +949,10 @@ export function ApprovalForm({
       {opsState && opsState.approvals.length > 0 && (
         <div
           className="space-y-2 border-t border-surface-border-subtle pt-3"
-          aria-label="Lịch sử phê duyệt đơn hàng"
+          aria-label={c.historyAria}
         >
           <h4 className="text-xs font-semibold text-ink-muted">
-            Lịch sử phê duyệt ({opsState.approvals.length})
+            {c.historyTitle(opsState.approvals.length)}
           </h4>
           <ul className="space-y-1.5">
             {opsState.approvals.map((record) => (
@@ -854,13 +962,13 @@ export function ApprovalForm({
               >
                 <div className="space-y-0.5">
                   <span className="font-semibold text-ink">
-                    Bước {record.step} · {approvalStatusLabel(record.status, locale)}
+                    {c.stepLabel(record.step)} · {approvalStatusLabel(record.status, locale)}
                   </span>
                   <p className="text-ink-secondary">
-                    Người duyệt 1: <strong>{record.approver_1}</strong>
+                    {c.approver1Label} <strong>{record.approver_1}</strong>
                     {record.approver_2 ? (
                       <>
-                        {' · '}Người duyệt 2:{' '}
+                        {' · '}{c.approver2Label}{' '}
                         <strong>{record.approver_2}</strong>
                       </>
                     ) : null}
@@ -925,9 +1033,9 @@ export function ApprovalForm({
                 </label>
               )}
 
-              {closeError && (
+              {displayCloseError && (
                 <p role="alert" className="text-xs font-medium text-status-danger-fg">
-                  {closeError}
+                  {displayCloseError}
                 </p>
               )}
 
@@ -939,7 +1047,7 @@ export function ApprovalForm({
                 className="border-surface-border text-ink hover:bg-surface-hover"
               >
                 {closeBusy
-                  ? 'Đang đóng hồ sơ...'
+                  ? c.closingCase
                   : t(locale, 'ops.manualCloseBtn')}
               </Button>
             </form>

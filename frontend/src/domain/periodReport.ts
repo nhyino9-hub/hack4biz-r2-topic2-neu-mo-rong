@@ -1,4 +1,4 @@
-import type { OrderSummary } from './types.ts'
+import type { Locale, OrderSummary } from './types.ts'
 import { isActionNeededOrder } from './overviewMetrics.ts'
 import { rootCauseName } from './rootCauses.ts'
 
@@ -25,6 +25,7 @@ export interface PeriodReportOpenIssues {
 
 export function summarizePeriodOpenIssues(
   orders: readonly OrderSummary[],
+  locale: Locale = 'vi',
 ): PeriodReportOpenIssues {
   const openOrders = orders.filter(isActionNeededOrder)
   const overpaidOpenOrders = openOrders.filter((o) => o.open_exposure_vnd < 0)
@@ -60,7 +61,7 @@ export function summarizePeriodOpenIssues(
     } else {
       rootCauseMap.set(order.root_cause_code, {
         code: order.root_cause_code,
-        name: rootCauseName(order.root_cause_code),
+        name: rootCauseName(order.root_cause_code, locale),
         count: 1,
         overpaidCount: isOverpaid ? 1 : 0,
         overpaidVnd: isOverpaid ? absAmount : 0,

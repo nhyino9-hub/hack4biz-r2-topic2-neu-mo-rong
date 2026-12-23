@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import {
   ApiError,
+  errorText,
   isNetworkError,
   NETWORK_ERROR_MESSAGE,
 } from '@/application/errors'
@@ -822,7 +823,9 @@ function App() {
       <div className="flex min-h-[calc(100vh-1.25rem)] w-full flex-col gap-2.5 lg:h-full lg:min-h-0 lg:flex-row lg:items-stretch lg:gap-2.5 print:block print:h-auto print:min-h-0">
         {/* Left Sidebar (Desktop) / Scrollable Top Bar (Mobile & Tablet) */}
         <aside
-          aria-label="Thanh điều hướng DOSANA"
+          aria-label={
+            locale === 'en' ? 'DOSANA navigation' : 'Thanh điều hướng DOSANA'
+          }
           className="dosana-sidebar relative overflow-hidden rounded-[20px] text-white print:hidden lg:flex lg:w-[196px] lg:shrink-0 lg:flex-col lg:self-stretch"
         >
           {/* Decorative soft lighter-green concentric arcs + radial glow */}
@@ -850,7 +853,7 @@ function App() {
 
           {/* Navigation Items (Role-filtered) */}
           <nav
-            aria-label="Màn hình chính"
+            aria-label={locale === 'en' ? 'Main navigation' : 'Màn hình chính'}
             className="no-scrollbar relative z-10 flex items-center gap-1 overflow-x-auto px-3 pt-1 pb-3 lg:min-h-0 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-1 lg:overflow-y-auto lg:px-2 lg:pt-0 lg:pb-4"
           >
             {visibleNavItems.map((item) => {
@@ -947,7 +950,7 @@ function App() {
               </p>
               {effectiveNav === 'overview' && (
                 <div className="mt-0.5 [&_p]:text-[11px] [&_p]:text-ink-muted">
-                  <MockNotice />
+                  <MockNotice locale={locale} />
                 </div>
               )}
             </div>
@@ -1046,7 +1049,9 @@ function App() {
               {selectedMerchant && (
                 <div className="flex items-center">
                   <Label htmlFor="merchant-select" className="sr-only">
-                    Danh sách cửa hàng ({merchants.length})
+                    {locale === 'en'
+                      ? `Shop list (${merchants.length})`
+                      : `Danh sách cửa hàng (${merchants.length})`}
                   </Label>
                   <Select
                     value={selectedId}
@@ -1054,7 +1059,11 @@ function App() {
                   >
                     <SelectTrigger
                       id="merchant-select"
-                      aria-label={`Chọn cửa hàng, hiện tại: ${selectedMerchant.trade_name}`}
+                      aria-label={
+                        locale === 'en'
+                          ? `Select shop, current: ${selectedMerchant.trade_name}`
+                          : `Chọn cửa hàng, hiện tại: ${selectedMerchant.trade_name}`
+                      }
                       className="h-9! gap-1 rounded-full border-0! bg-transparent py-0! pr-1! pl-0! shadow-none hover:bg-status-success-bg/70"
                     >
                       <span
@@ -1064,7 +1073,11 @@ function App() {
                         {getMerchantInitials(selectedMerchant.trade_name)}
                       </span>
                       <span className="sr-only">
-                        <SelectValue placeholder="Chọn cửa hàng" />
+                        <SelectValue
+                          placeholder={
+                            locale === 'en' ? 'Select shop' : 'Chọn cửa hàng'
+                          }
+                        />
                       </span>
                     </SelectTrigger>
                     <SelectContent
@@ -1138,9 +1151,9 @@ function App() {
                             </div>
                             <div className="mt-1.5 flex items-center justify-between gap-2">
                               <span className="min-w-0 truncate text-[11.5px] text-ink-secondary">
-                                {rootCauseName(order.root_cause_code)}
+                                {rootCauseName(order.root_cause_code, locale)}
                               </span>
-                              <StatusPill kind={kind} />
+                              <StatusPill kind={kind} locale={locale} />
                             </div>
                           </button>
                         </li>
@@ -1185,7 +1198,7 @@ function App() {
               >
                 <CircleAlert aria-hidden="true" />
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                  <span>{error}</span>
+                  <span>{errorText(error, locale)}</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -1266,6 +1279,7 @@ function App() {
                     merchant={selectedMerchant}
                     actorRole={actorRole}
                     asOfDate={asOfDate}
+                    locale={locale}
                     onOpenConsent={() => handleNavigate('documents')}
                   />
                 )}
@@ -1276,12 +1290,14 @@ function App() {
                       merchant={selectedMerchant}
                       actorRole={actorRole}
                       asOfDate={asOfDate}
+                      locale={locale}
                       onOpenConsent={() => handleNavigate('documents')}
                     />
                     <div className="print:hidden">
                       <Dashboard
                         key={selectedMerchant.merchant_id}
                         merchant={selectedMerchant}
+                        locale={locale}
                       />
                     </div>
                   </div>
