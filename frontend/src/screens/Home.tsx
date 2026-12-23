@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, CircleAlert } from 'lucide-react'
+import {
+  ArrowRight,
+  CircleAlert,
+  Clock,
+  FileText,
+  TriangleAlert,
+  Wallet,
+} from 'lucide-react'
 import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import type { ActorRole, Locale, Merchant, OrderSummary } from '@/domain/types'
@@ -10,19 +17,95 @@ import { OrderDetail } from './OrderDetail.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { ChannelTag } from '@/components/ui/channel-badge'
 
 type Kind = 'refund' | 'chase' | 'check' | 'transit'
 
 const FALLBACK_LOAD_ERROR = 'Không thể tải việc cần làm.'
 
-const KIND_COLOR: Record<Kind, string> = {
-  refund: 'text-destructive',
-  chase: 'text-status-warning-fg',
-  check: 'text-foreground',
-  transit: 'text-muted-foreground',
+const KIND_STYLE: Record<
+  Kind,
+  {
+    pill: string
+    amount: string
+    row: string
+    dot: string
+    dotSelected: string
+  }
+> = {
+  refund: {
+    pill: 'bg-status-danger-bg text-status-danger-fg',
+    amount: 'text-status-danger-fg',
+    row: 'bg-status-danger-bg/25 hover:bg-status-danger-bg/45',
+    dot: 'bg-status-danger-solid',
+    dotSelected: 'bg-status-danger-dot ring-1 ring-white/90',
+  },
+  chase: {
+    pill: 'bg-status-warning-bg text-status-warning-fg',
+    amount: 'text-status-warning-fg',
+    row: 'bg-status-warning-bg/25 hover:bg-status-warning-bg/45',
+    dot: 'bg-status-warning-fg',
+    dotSelected: 'bg-amber-300 ring-1 ring-white/90',
+  },
+  check: {
+    pill: 'bg-status-info-bg text-status-info-fg',
+    amount: 'text-status-info-fg',
+    row: 'bg-status-info-bg/20 hover:bg-status-info-bg/35',
+    dot: 'bg-status-info-fg',
+    dotSelected: 'bg-sky-300 ring-1 ring-white/90',
+  },
+  transit: {
+    pill: 'bg-status-info-bg text-status-info-fg',
+    amount: 'text-status-info-fg',
+    row: 'bg-card hover:bg-surface-hover',
+    dot: 'bg-status-info-fg',
+    dotSelected: 'bg-sky-300 ring-1 ring-white/90',
+  },
 }
 
 const TOTAL_KINDS = ['refund', 'chase', 'transit'] as const
+
+const SUMMARY_STYLE: Record<
+  (typeof TOTAL_KINDS)[number],
+  {
+    cell: string
+    iconBox: string
+    label: string
+    value: string
+  }
+> = {
+  refund: {
+    cell: 'bg-status-danger-bg',
+    iconBox: 'bg-card text-status-danger-fg',
+    label: 'text-status-danger-fg',
+    value: 'text-status-danger-fg',
+  },
+  chase: {
+    cell: 'bg-status-warning-bg',
+    iconBox: 'bg-card text-status-warning-fg',
+    label: 'text-status-warning-fg',
+    value: 'text-status-warning-fg',
+  },
+  transit: {
+    cell: 'bg-status-info-bg',
+    iconBox: 'bg-card text-status-info-fg',
+    label: 'text-status-info-fg',
+    value: 'text-status-info-fg',
+  },
+}
+
+function KindIcon({ kind, className }: { kind: Kind; className?: string }) {
+  switch (kind) {
+    case 'refund':
+      return <CircleAlert className={className} aria-hidden="true" />
+    case 'chase':
+      return <TriangleAlert className={className} aria-hidden="true" />
+    case 'check':
+      return <FileText className={className} aria-hidden="true" />
+    case 'transit':
+      return <Clock className={className} aria-hidden="true" />
+  }
+}
 
 const COPY = {
   vi: {
@@ -41,6 +124,7 @@ const COPY = {
       `Hiển thị ${shown}/${total} việc`,
     viewBtn: 'Xem',
     handleBtn: 'Xử lý',
+    noMoneyGapSr: 'Không có số tiền lệch được ghi nhận',
     actionAria: (action: string, orderId: string) =>
       `${action} đơn ${orderId}`,
     totals: {
@@ -87,6 +171,7 @@ const COPY = {
       `Showing ${shown} of ${total} ${total === 1 ? 'item' : 'items'}`,
     viewBtn: 'View',
     handleBtn: 'Handle',
+    noMoneyGapSr: 'No discrepancy amount recorded',
     actionAria: (action: string, orderId: string) =>
       `${action} order ${orderId}`,
     totals: {
@@ -276,56 +361,140 @@ export function Home({
 
       {!loading && !notFound && !error && tasks.length > 0 && (
         <>
-          <dl aria-label={c.totalsAria} className="surface grid grid-cols-2 gap-px overflow-hidden bg-border! lg:grid-cols-4">
-            <div className="bg-white p-4">
-              <dt className="text-xs text-muted-foreground">{c.grandTotalLabel}</dt>
-              <dd className="mt-1 text-xl sm:text-2xl font-semibold whitespace-nowrap tabular-nums">{formatVnd(grandTotal)}</dd>
+          <dl
+            aria-label={c.totalsAria}
+            className="surface grid grid-cols-2 gap-px overflow-hidden bg-surface-border! lg:grid-cols-4"
+          >
+            <div className="bg-surface-subtle p-4">
+              <dt className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+                <span
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-surface-border/70 text-ink"
+                  aria-hidden="true"
+                >
+                  <Wallet className="size-4" />
+                </span>
+                {c.grandTotalLabel}
+              </dt>
+              <dd className="mt-2 text-xl font-semibold whitespace-nowrap text-ink tabular-nums sm:text-2xl">
+                {formatVnd(grandTotal)}
+              </dd>
             </div>
-            {totals.map((t) => (
-              <div key={t.kind} className="bg-white p-4">
-                <dt className="text-xs text-muted-foreground">{t.label}</dt>
-                <dd className="mt-1 text-xl sm:text-2xl font-normal whitespace-nowrap tabular-nums">{formatVnd(t.amount)}</dd>
-              </div>
-            ))}
+            {totals.map((t) => {
+              const style = SUMMARY_STYLE[t.kind]
+              return (
+                <div key={t.kind} className={`${style.cell} p-4`}>
+                  <dt
+                    className={`flex items-center gap-2 text-xs font-medium ${style.label}`}
+                  >
+                    <span
+                      className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${style.iconBox}`}
+                      aria-hidden="true"
+                    >
+                      <KindIcon kind={t.kind} className="size-4" />
+                    </span>
+                    {t.label}
+                  </dt>
+                  <dd
+                    className={`mt-2 text-xl font-semibold whitespace-nowrap tabular-nums sm:text-2xl ${style.value}`}
+                  >
+                    {formatVnd(t.amount)}
+                  </dd>
+                </div>
+              )
+            })}
           </dl>
 
           <section aria-label={c.filterAria} className="flex flex-wrap gap-2">
-            {[null, ...codes].map((code) => (
-              <button
-                key={code ?? 'all'}
-                type="button"
-                aria-pressed={filter === code}
-                onClick={() => setFilter(code)}
-                className="min-h-10 rounded-full border border-border bg-white px-4 text-sm aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-white"
-              >
-                {code ? rootCauseName(code, locale) : c.allFilter}{' '}
-                <span className="tabular-nums opacity-60">
-                  {code ? tasks.filter((o) => o.root_cause_code === code).length : tasks.length}
-                </span>
-              </button>
-            ))}
-            <p className="sr-only" aria-live="polite">{c.showingStatus(shown.length, tasks.length)}</p>
+            {[null, ...codes].map((code) => {
+              const isSelected = filter === code
+              const sampleOrder = code
+                ? tasks.find((o) => o.root_cause_code === code)
+                : undefined
+              const dotKind = sampleOrder ? kindOf(sampleOrder) : null
+              const count = code
+                ? tasks.filter((o) => o.root_cause_code === code).length
+                : tasks.length
+              return (
+                <button
+                  key={code ?? 'all'}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setFilter(code)}
+                  className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${
+                    isSelected
+                      ? 'border-brand bg-brand text-white'
+                      : 'border-surface-border bg-card text-ink hover:bg-surface-hover'
+                  }`}
+                >
+                  {dotKind && (
+                    <span
+                      className={`size-2 shrink-0 rounded-full ${
+                        isSelected
+                          ? KIND_STYLE[dotKind].dotSelected
+                          : KIND_STYLE[dotKind].dot
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{code ? rootCauseName(code, locale) : c.allFilter}</span>
+                  <span
+                    className={`tabular-nums ${
+                      isSelected ? 'text-white' : 'text-ink-muted'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+            <p className="sr-only" aria-live="polite">
+              {c.showingStatus(shown.length, tasks.length)}
+            </p>
           </section>
 
-          <ul className="surface divide-y divide-border overflow-hidden">
+          <ul className="surface divide-y divide-surface-border-subtle overflow-hidden">
             {shown.map((order) => {
               const kind = kindOf(order)
               const kindCopy = c.kind[kind]
+              const style = KIND_STYLE[kind]
               return (
                 <li
                   key={order.order_id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_14rem_10rem_6.5rem]"
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-4 transition-colors md:grid-cols-[minmax(0,1fr)_14rem_10rem_6.5rem] ${style.row}`}
                 >
                   <div className="min-w-0">
-                    <h3 className="font-medium">{rootCauseName(order.root_cause_code, locale)}</h3>
-                    <p className="text-xs text-muted-foreground">
-                      <span className="font-mono">{order.order_id}</span> · {order.channel_code}
-                    </p>
+                    <h3 className="font-semibold text-ink">
+                      {rootCauseName(order.root_cause_code, locale)}
+                    </h3>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                      <span className="font-mono font-medium text-ink-secondary tabular-nums">
+                        {order.order_id}
+                      </span>
+                      <ChannelTag channelCode={order.channel_code} />
+                    </div>
                   </div>
-                  <p className={`text-sm max-md:order-3 ${KIND_COLOR[kind]}`}>{kindCopy.tag}</p>
+                  <div className="max-md:order-3">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-tight font-semibold ${style.pill}`}
+                    >
+                      <KindIcon kind={kind} className="size-3.5 shrink-0" />
+                      <span>{kindCopy.tag}</span>
+                    </span>
+                  </div>
                   <div className="text-right max-md:col-start-2 max-md:row-start-1">
-                    <p className="font-semibold whitespace-nowrap tabular-nums">{formatVnd(amountOf(order))}</p>
-                    <p className="text-xs text-muted-foreground">{kindCopy.caption}</p>
+                    <p
+                      className={`font-semibold whitespace-nowrap tabular-nums ${style.amount}`}
+                    >
+                      {kind === 'check' ? (
+                        <>
+                          <span aria-hidden="true">—</span>
+                          <span className="sr-only">{c.noMoneyGapSr}</span>
+                        </>
+                      ) : (
+                        formatVnd(amountOf(order))
+                      )}
+                    </p>
+                    <p className="text-xs text-ink-muted">{kindCopy.caption}</p>
                   </div>
                   <Button
                     id={`task-btn-${order.order_id}`}

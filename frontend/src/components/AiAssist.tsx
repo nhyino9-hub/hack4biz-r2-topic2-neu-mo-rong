@@ -23,6 +23,7 @@ import type {
   OrderExplanation,
 } from '@/domain/types'
 import { AiBanner } from './AiBanner.tsx'
+import { MoneyFlow } from './MoneyFlow.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -82,7 +83,7 @@ const COPY = {
     title: 'AI giải thích & soạn nháp',
     simBadge: 'Mô phỏng AI — chưa nối dịch vụ AI',
     description:
-      'Luật đối soát cung cấp số liệu và phạm vi hành động; AI chỉ tóm tắt lời giải thích và tạo bản nháp để người phụ trách kiểm tra.',
+      'Luật đối soát cung cấp số liệu và phạm vi hành động; AI chỉ viết lời giải thích và bản nháp để người phụ trách kiểm tra. Sơ đồ đường đi của tiền không cần AI.',
     consentChecking: 'Đang kiểm tra trạng thái đồng ý sử dụng AI giải thích...',
     consentFailed:
       'Không thể xác minh trạng thái đồng ý từ hệ thống — AI giải thích tạm khóa.',
@@ -98,6 +99,7 @@ const COPY = {
     explainLoading: (orderId: string) =>
       `Đang tạo giải thích ngắn gọn từ dữ liệu đối soát của đơn ${orderId}...`,
     explainError: EXPLAIN_ERROR_FALLBACK,
+    readWrittenExplanation: 'Đọc giải thích bằng chữ',
     figuresUnchanged: 'Số liệu đối soát trên trang vẫn giữ nguyên.',
     retry: 'Thử lại',
     whatHappened: 'Chuyện gì xảy ra:',
@@ -121,7 +123,7 @@ const COPY = {
     title: 'AI explanation & draft',
     simBadge: 'AI simulation — AI service not connected',
     description:
-      'Reconciliation rules provide the figures and allowed actions; AI only summarizes the explanation and drafts text for review.',
+      'Reconciliation rules provide the figures and allowed actions; AI only writes the explanation and drafts for review. The money diagram does not need AI.',
     consentChecking: 'Checking AI explanation consent status...',
     consentFailed:
       'Unable to verify consent status from the server — AI explanation is locked.',
@@ -137,6 +139,7 @@ const COPY = {
     explainLoading: (orderId: string) =>
       `Generating a brief explanation from reconciliation data for order ${orderId}...`,
     explainError: 'Unable to generate an AI explanation right now.',
+    readWrittenExplanation: 'Read the written explanation',
     figuresUnchanged: 'Reconciliation figures on this page remain unchanged.',
     retry: 'Retry',
     whatHappened: 'What happened:',
@@ -178,6 +181,7 @@ export function AiAssist({
   const [consentLoadFailed, setConsentLoadFailed] = useState<boolean>(false)
   const [, setConsentTick] = useState<number>(0)
 
+  const [showFlow, setShowFlow] = useState<boolean>(false)
   const [explanation, setExplanation] = useState<OrderExplanation | null>(null)
   const [explainLoading, setExplainLoading] = useState<boolean>(false)
   const [explainError, setExplainError] = useState<string | null>(null)
@@ -256,6 +260,7 @@ export function AiAssist({
   const draftTextareaId = `${idPrefix}-draft-textarea`
 
   const handleExplain = () => {
+    setShowFlow(true)
     if (!aiConsentAllowed) return
     explainAbortRef.current?.abort()
     const controller = new AbortController()
@@ -423,7 +428,7 @@ export function AiAssist({
               <Button
                 type="button"
                 onClick={handleExplain}
-                disabled={explainLoading || !aiConsentAllowed}
+                disabled={explainLoading || !consentLoaded}
                 className="h-9 rounded-full bg-[#0e7a5a] px-4 text-sm font-semibold text-white hover:bg-[#0a5a43]"
               >
                 {explainLoading ? (
@@ -447,6 +452,8 @@ export function AiAssist({
                 </span>
               )}
             </div>
+
+            {showFlow && <MoneyFlow order={order} locale={locale} />}
 
             <div aria-live="polite" className="space-y-3">
               {explainLoading && (
@@ -481,43 +488,48 @@ export function AiAssist({
               )}
 
               {!explainLoading && !explainError && explanation && (
-                <div className="space-y-3 rounded-xl border border-[#d8ece3] bg-[#f7fcfa] p-4">
-                  <ul className="space-y-2 text-sm leading-relaxed text-[#12231d]">
-                    <li className="flex gap-2">
-                      <span
-                        className="mt-2 size-1.5 shrink-0 rounded-full bg-[#0e7a5a]"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        <strong className="font-semibold">
-                          {c.whatHappened}
-                        </strong>{' '}
-                        {explanation.whatHappened}
-                      </span>
-                    </li>
-                    <li className="flex gap-2">
-                      <span
-                        className="mt-2 size-1.5 shrink-0 rounded-full bg-[#0e7a5a]"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        <strong className="font-semibold">{c.why}</strong>{' '}
-                        {explanation.why}
-                      </span>
-                    </li>
-                    <li className="flex gap-2">
-                      <span
-                        className="mt-2 size-1.5 shrink-0 rounded-full bg-[#0e7a5a]"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        <strong className="font-semibold">{c.nextStep}</strong>{' '}
-                        {explanation.nextStep}
-                      </span>
-                    </li>
-                  </ul>
-                  {!draftText && <AiBanner locale={locale} />}
-                </div>
+                <details className="rounded-xl border border-surface-border bg-surface-tint px-4 py-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-ink">
+                    {c.readWrittenExplanation}
+                  </summary>
+                  <div className="mt-3 space-y-3 border-t border-surface-border-subtle pt-3">
+                    <ul className="space-y-2 text-sm leading-relaxed text-ink">
+                      <li className="flex gap-2">
+                        <span
+                          className="mt-2 size-1.5 shrink-0 rounded-full bg-brand"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong className="font-semibold">
+                            {c.whatHappened}
+                          </strong>{' '}
+                          {explanation.whatHappened}
+                        </span>
+                      </li>
+                      <li className="flex gap-2">
+                        <span
+                          className="mt-2 size-1.5 shrink-0 rounded-full bg-brand"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong className="font-semibold">{c.why}</strong>{' '}
+                          {explanation.why}
+                        </span>
+                      </li>
+                      <li className="flex gap-2">
+                        <span
+                          className="mt-2 size-1.5 shrink-0 rounded-full bg-brand"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong className="font-semibold">{c.nextStep}</strong>{' '}
+                          {explanation.nextStep}
+                        </span>
+                      </li>
+                    </ul>
+                    {!draftText && <AiBanner locale={locale} />}
+                  </div>
+                </details>
               )}
             </div>
           </div>

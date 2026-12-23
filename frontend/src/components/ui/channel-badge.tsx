@@ -1,4 +1,25 @@
 import { Globe, LayoutGrid, ShoppingBag, Store, Truck } from 'lucide-react'
+import { channelDisplayName } from '@/domain/overviewMetrics'
+
+function channelTagClasses(channelCode: string): string {
+  switch (channelCode.toUpperCase()) {
+    case 'SHOPEE':
+    case 'SFOOD':
+      return 'border-channel-shopee/25 bg-channel-shopee/10 text-orange-900'
+    case 'TIKTOK':
+      return 'border-channel-tiktok/20 bg-channel-tiktok/10 text-channel-tiktok'
+    case 'LAZADA':
+      return 'border-channel-lazada/25 bg-channel-lazada/10 text-channel-lazada'
+    case 'GRAB':
+      return 'border-channel-grab/35 bg-channel-grab/12 text-emerald-950'
+    case 'WEB':
+      return 'border-sky-300/80 bg-sky-50 text-sky-900'
+    case 'POS':
+      return 'border-brand/25 bg-status-success-bg text-brand-dark'
+    default:
+      return 'border-surface-border bg-surface-subtle text-ink'
+  }
+}
 
 export function ChannelBadge({ channelCode }: { channelCode: string }) {
   switch (channelCode.toUpperCase()) {
@@ -77,4 +98,21 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
         </span>
       )
   }
+}
+
+export function ChannelTag({
+  channelCode,
+  className,
+}: {
+  channelCode: string
+  className?: string
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-2 pl-1 text-xs font-semibold whitespace-nowrap ${channelTagClasses(channelCode)}${className ? ` ${className}` : ''}`}
+    >
+      <ChannelBadge channelCode={channelCode} />
+      <span>{channelDisplayName(channelCode)}</span>
+    </span>
+  )
 }

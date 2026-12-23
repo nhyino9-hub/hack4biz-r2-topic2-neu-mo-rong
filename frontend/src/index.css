@@ -227,12 +227,9 @@
       transparent 78%
     );
   }
-  /* The signed-in app is drawn larger on desktop; rem sizes follow the root font size. */
+  /* The signed-in app is drawn slightly larger on desktop; rem sizes follow the root font size. */
   @media screen and (min-width: 1280px) {
-    html:has(.dosana-shell) { font-size: 112.5%; }
-  }
-  @media screen and (min-width: 1440px) {
-    html:has(.dosana-shell) { font-size: 125%; }
+    html:has(.dosana-shell) { font-size: 110%; }
   }
   .dosana-shell {
     background: linear-gradient(
@@ -282,6 +279,19 @@
   [data-slot='table-cell'] {
     padding-block: 0.75rem;
   }
+}
+
+@keyframes dosana-tab-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.dosana-tab-enter {
+  animation: dosana-tab-fade-in 150ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

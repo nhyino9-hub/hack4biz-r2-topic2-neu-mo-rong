@@ -38,6 +38,7 @@ import type {
 
 export interface RevenueRepository {
   isLiveMode(): boolean
+  clearCache?(): void
   getMerchants(signal?: AbortSignal): Promise<Merchant[]>
   getDashboard(
     merchantId: string,

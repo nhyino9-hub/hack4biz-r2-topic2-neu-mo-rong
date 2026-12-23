@@ -41,7 +41,11 @@ import {
   type WeeklyCashflowPoint,
 } from '@/domain/overviewMetrics'
 import { formatVnd, rootCauseName } from '@/domain/rootCauses'
-import { CHART_COLORS } from '@/lib/designTokens'
+import {
+  CASHFLOW_CHART_COLORS,
+  RECONCILIATION_SLICE_COLORS,
+  getChannelBarColor,
+} from '@/lib/designTokens'
 import { DailySummaryCard } from '@/components/DailySummaryCard'
 import { ChannelBadge } from '@/components/ui/channel-badge'
 import { StatusPill } from '@/components/ui/status-pill'
@@ -54,7 +58,7 @@ export interface OverviewProps {
   locale?: Locale
   asOfDate?: string
   onAsOfDateChange?: (asOfDate: string) => void
-  onNavigate: (target: 'orders' | 'reports') => void
+  onNavigate: (target: 'orders' | 'reports' | 'tasks') => void
   onOpenOrder: (orderId: string) => void
 }
 
@@ -106,7 +110,11 @@ const COPY = {
       other: 'Chưa đối soát / khác',
       empty: 'Trống',
       centerLabel: 'Đã đối soát',
-      chartAria: (reconciledPct: string, inTransitPct: string, actionNeededPct: string) =>
+      chartAria: (
+        reconciledPct: string,
+        inTransitPct: string,
+        actionNeededPct: string,
+      ) =>
         `Biểu đồ tỷ lệ đối soát: ${reconciledPct} đã đối soát, ${inTransitPct} đang chờ về, ${actionNeededPct} cần xử lý`,
     },
     kpi: {
@@ -149,6 +157,7 @@ const COPY = {
       colStatus: 'Trạng thái',
       colReason: 'Lý do',
       colAction: 'Hành động',
+      noAmountSr: 'Không có số tiền lệch được ghi nhận',
       actionView: 'Xem',
       actionHandle: 'Xử lý',
       actionAria: (label: string, orderId: string) => `${label} đơn ${orderId}`,
@@ -192,7 +201,11 @@ const COPY = {
       other: 'Unmatched / other',
       empty: 'Empty',
       centerLabel: 'Matched',
-      chartAria: (reconciledPct: string, inTransitPct: string, actionNeededPct: string) =>
+      chartAria: (
+        reconciledPct: string,
+        inTransitPct: string,
+        actionNeededPct: string,
+      ) =>
         `Reconciliation rate chart: ${reconciledPct} matched, ${inTransitPct} in transit, ${actionNeededPct} needs action`,
     },
     kpi: {
@@ -233,6 +246,7 @@ const COPY = {
       colStatus: 'Status',
       colReason: 'Reason',
       colAction: 'Action',
+      noAmountSr: 'No discrepancy amount recorded',
       actionView: 'View',
       actionHandle: 'Handle',
       actionAria: (label: string, orderId: string) =>
@@ -246,8 +260,6 @@ const COPY = {
     },
   },
 } as const
-
-const CHANNEL_BAR_COLORS = CHART_COLORS
 
 const intFormatter = new Intl.NumberFormat('vi-VN')
 const oneDecimalFormatter = new Intl.NumberFormat('vi-VN', {
@@ -318,7 +330,8 @@ function renderCashflowTooltip(props: TooltipContentProps, locale: Locale) {
         <div className="flex items-center justify-between gap-4">
           <dt className="flex items-center gap-1.5 text-[#52635c]">
             <span
-              className="size-2 shrink-0 rounded-full bg-[#0e7a5a]"
+              className="inline-block h-[0.1875rem] w-3 shrink-0 rounded-full"
+              style={{ backgroundColor: CASHFLOW_CHART_COLORS.revenue }}
               aria-hidden="true"
             />
             {c.tooltip.revenue}
@@ -330,7 +343,8 @@ function renderCashflowTooltip(props: TooltipContentProps, locale: Locale) {
         <div className="flex items-center justify-between gap-4">
           <dt className="flex items-center gap-1.5 text-[#52635c]">
             <span
-              className="size-2 shrink-0 rounded-full bg-[#5ccf9f]"
+              className="inline-block h-0.5 w-3 shrink-0 rounded-full"
+              style={{ backgroundColor: CASHFLOW_CHART_COLORS.reconciled }}
               aria-hidden="true"
             />
             {c.tooltip.reconciled}
@@ -342,7 +356,8 @@ function renderCashflowTooltip(props: TooltipContentProps, locale: Locale) {
         <div className="flex items-center justify-between gap-4">
           <dt className="flex items-center gap-1.5 text-[#52635c]">
             <span
-              className="size-2 shrink-0 rounded-full bg-[#a7e8cc]"
+              className="inline-block w-3 shrink-0 border-t-2 border-dashed"
+              style={{ borderColor: CASHFLOW_CHART_COLORS.pending }}
               aria-hidden="true"
             />
             {c.tooltip.pending}
@@ -433,10 +448,7 @@ export function Overview({
 
   if (error) {
     return (
-      <Alert
-        variant="destructive"
-        className="border-destructive/40 bg-white"
-      >
+      <Alert variant="destructive" className="border-destructive/40 bg-white">
         <CircleAlert aria-hidden="true" />
         <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
           <span>
@@ -521,21 +533,21 @@ export function Overview({
       label: c.donut.reconciled,
       value: reconciledVnd,
       percentLabel: reconciledPctLabel,
-      color: '#0e7a5a',
+      color: RECONCILIATION_SLICE_COLORS.reconciled,
     },
     {
       id: 'pending',
       label: c.donut.pending,
       value: inTransitVnd,
       percentLabel: inTransitPctLabel,
-      color: '#7fdcc0',
+      color: RECONCILIATION_SLICE_COLORS.pending,
     },
     {
       id: 'action_needed',
       label: c.donut.actionNeeded,
       value: actionNeededVnd,
       percentLabel: actionNeededPctLabel,
-      color: '#f4a3a3',
+      color: RECONCILIATION_SLICE_COLORS.action_needed,
     },
   ]
 
@@ -555,7 +567,7 @@ export function Overview({
             label: c.donut.other,
             value: otherRemainderVnd,
             percentLabel: formatPercent(otherPct, otherRemainderVnd),
-            color: '#e5ece8',
+            color: RECONCILIATION_SLICE_COLORS.other,
           },
         ]
       : []),
@@ -583,8 +595,16 @@ export function Overview({
   }[] = [
     { id: 'all', label: c.table.filters.all, count: openOrders.length },
     { id: 'overpaid', label: c.table.filters.overpaid, count: overpaidCount },
-    { id: 'underpaid', label: c.table.filters.underpaid, count: underpaidCount },
-    { id: 'in_transit', label: c.table.filters.in_transit, count: inTransitCount },
+    {
+      id: 'underpaid',
+      label: c.table.filters.underpaid,
+      count: underpaidCount,
+    },
+    {
+      id: 'in_transit',
+      label: c.table.filters.in_transit,
+      count: inTransitCount,
+    },
   ]
 
   const filteredOrders =
@@ -605,6 +625,7 @@ export function Overview({
         orders={orders}
         locale={locale}
         onOpenOrder={onOpenOrder}
+        onOpenTasks={() => onNavigate('tasks')}
         onAsOfDateChange={onAsOfDateChange}
       />
 
@@ -778,21 +799,24 @@ export function Overview({
           <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[0.75rem] text-[#52635c]">
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="size-2 rounded-full bg-[#0e7a5a]"
+                className="inline-block h-[0.1875rem] w-3.5 rounded-full"
+                style={{ backgroundColor: CASHFLOW_CHART_COLORS.revenue }}
                 aria-hidden="true"
               />
               {c.series.revenue}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="size-2 rounded-full bg-[#5ccf9f]"
+                className="inline-block h-0.5 w-3.5 rounded-full"
+                style={{ backgroundColor: CASHFLOW_CHART_COLORS.reconciled }}
                 aria-hidden="true"
               />
               {c.series.reconciled}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className="size-2 rounded-full bg-[#a7e8cc]"
+                className="inline-block w-4 border-t-2 border-dashed"
+                style={{ borderColor: CASHFLOW_CHART_COLORS.pending }}
                 aria-hidden="true"
               />
               {c.series.pending}
@@ -828,12 +852,12 @@ export function Overview({
                     >
                       <stop
                         offset="0%"
-                        stopColor="#0e7a5a"
+                        stopColor={CASHFLOW_CHART_COLORS.revenue}
                         stopOpacity={0.22}
                       />
                       <stop
                         offset="100%"
-                        stopColor="#0e7a5a"
+                        stopColor={CASHFLOW_CHART_COLORS.revenue}
                         stopOpacity={0.02}
                       />
                     </linearGradient>
@@ -846,12 +870,12 @@ export function Overview({
                     >
                       <stop
                         offset="0%"
-                        stopColor="#5ccf9f"
+                        stopColor={CASHFLOW_CHART_COLORS.reconciled}
                         stopOpacity={0.32}
                       />
                       <stop
                         offset="100%"
-                        stopColor="#5ccf9f"
+                        stopColor={CASHFLOW_CHART_COLORS.reconciled}
                         stopOpacity={0.04}
                       />
                     </linearGradient>
@@ -864,12 +888,12 @@ export function Overview({
                     >
                       <stop
                         offset="0%"
-                        stopColor="#a7e8cc"
-                        stopOpacity={0.35}
+                        stopColor={CASHFLOW_CHART_COLORS.pending}
+                        stopOpacity={0.24}
                       />
                       <stop
                         offset="100%"
-                        stopColor="#a7e8cc"
+                        stopColor={CASHFLOW_CHART_COLORS.pending}
                         stopOpacity={0.02}
                       />
                     </linearGradient>
@@ -913,14 +937,14 @@ export function Overview({
                     type="monotone"
                     dataKey="revenue"
                     name={c.series.revenue}
-                    stroke="#0e7a5a"
+                    stroke={CASHFLOW_CHART_COLORS.revenue}
                     strokeWidth={2.5}
                     fill="url(#dosanaRevenueGrad)"
                     isAnimationActive={false}
                     activeDot={{
                       r: 5,
                       fill: '#ffffff',
-                      stroke: '#0e7a5a',
+                      stroke: CASHFLOW_CHART_COLORS.revenue,
                       strokeWidth: 2.5,
                     }}
                   />
@@ -928,14 +952,14 @@ export function Overview({
                     type="monotone"
                     dataKey="reconciled"
                     name={c.series.reconciled}
-                    stroke="#5ccf9f"
+                    stroke={CASHFLOW_CHART_COLORS.reconciled}
                     strokeWidth={2}
                     fill="url(#dosanaReconciledGrad)"
                     isAnimationActive={false}
                     activeDot={{
                       r: 4,
                       fill: '#ffffff',
-                      stroke: '#5ccf9f',
+                      stroke: CASHFLOW_CHART_COLORS.reconciled,
                       strokeWidth: 2,
                     }}
                   />
@@ -943,14 +967,15 @@ export function Overview({
                     type="monotone"
                     dataKey="pending"
                     name={c.series.pending}
-                    stroke="#a7e8cc"
-                    strokeWidth={1.75}
+                    stroke={CASHFLOW_CHART_COLORS.pending}
+                    strokeWidth={2}
+                    strokeDasharray="5 4"
                     fill="url(#dosanaPendingGrad)"
                     isAnimationActive={false}
                     activeDot={{
-                      r: 3.5,
+                      r: 4,
                       fill: '#ffffff',
-                      stroke: '#a7e8cc',
+                      stroke: CASHFLOW_CHART_COLORS.pending,
                       strokeWidth: 2,
                     }}
                   />
@@ -984,7 +1009,14 @@ export function Overview({
                     data={
                       hasDonutData
                         ? donutChartData
-                        : [{ id: 'empty', label: c.donut.empty, value: 1, color: '#e6f3ed' }]
+                        : [
+                            {
+                              id: 'empty',
+                              label: c.donut.empty,
+                              value: 1,
+                              color: '#e6f3ed',
+                            },
+                          ]
                     }
                     dataKey="value"
                     nameKey="label"
@@ -995,7 +1027,9 @@ export function Overview({
                     startAngle={90}
                     endAngle={-270}
                     minAngle={hasDonutData ? 3 : 0}
-                    paddingAngle={hasDonutData && donutChartData.length > 1 ? 1.5 : 0}
+                    paddingAngle={
+                      hasDonutData && donutChartData.length > 1 ? 1.5 : 0
+                    }
                     stroke="#ffffff"
                     strokeWidth={1.5}
                     isAnimationActive={false}
@@ -1030,7 +1064,7 @@ export function Overview({
                 >
                   <span className="flex items-center gap-1.5 whitespace-nowrap text-[#2c3e37]">
                     <span
-                      className="size-2.5 shrink-0 rounded-[2px]"
+                      className="size-2.5 shrink-0 rounded-[0.125rem]"
                       style={{ backgroundColor: item.color }}
                       aria-hidden="true"
                     />
@@ -1138,6 +1172,8 @@ export function Overview({
                 <tbody className="divide-y divide-[#edf2f0]">
                   {visibleOrders.map((order) => {
                     const kind = getOverviewOrderKind(order)!
+                    const isBookFix =
+                      kind === 'underpaid' && order.open_exposure_vnd === 0
                     const amount = getOrderDisplayAmount(order)
                     const reason = rootCauseName(order.root_cause_code, locale)
                     const actionLabel =
@@ -1145,10 +1181,25 @@ export function Overview({
                         ? c.table.actionView
                         : c.table.actionHandle
 
+                    const rowToneClass =
+                      kind === 'overpaid'
+                        ? 'bg-status-danger-bg/25 hover:bg-status-danger-bg/45'
+                        : isBookFix
+                          ? 'bg-status-info-bg/20 hover:bg-status-info-bg/35'
+                          : kind === 'underpaid'
+                            ? 'bg-status-warning-bg/25 hover:bg-status-warning-bg/45'
+                            : 'hover:bg-surface-hover'
+                    const amountToneClass =
+                      kind === 'overpaid'
+                        ? 'text-status-danger-fg'
+                        : kind === 'underpaid' && !isBookFix
+                          ? 'text-status-warning-fg'
+                          : 'text-status-info-fg'
+
                     return (
                       <tr
                         key={order.order_id}
-                        className="transition-colors hover:bg-[#f8fcfb]"
+                        className={`transition-colors ${rowToneClass}`}
                       >
                         <td className="py-2.5 pr-2 pl-2.5 font-mono text-[0.75rem] font-semibold whitespace-nowrap text-[#12231d] tabular-nums">
                           {order.order_id}
@@ -1156,14 +1207,30 @@ export function Overview({
                         <td className="px-2 py-2.5 whitespace-nowrap text-[#12231d]">
                           <span className="inline-flex items-center gap-1.5">
                             <ChannelBadge channelCode={order.channel_code} />
-                            <span>{channelDisplayName(order.channel_code)}</span>
+                            <span>
+                              {channelDisplayName(order.channel_code)}
+                            </span>
                           </span>
                         </td>
-                        <td className="px-2 py-2.5 text-right font-semibold whitespace-nowrap text-[#12231d] tabular-nums">
-                          {formatVnd(amount)}
+                        <td
+                          className={`px-2 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums ${amountToneClass}`}
+                        >
+                          {isBookFix ? (
+                            <>
+                              <span aria-hidden="true">—</span>
+                              <span className="sr-only">
+                                {c.table.noAmountSr}
+                              </span>
+                            </>
+                          ) : (
+                            formatVnd(amount)
+                          )}
                         </td>
                         <td className="px-2 py-2.5 whitespace-nowrap">
-                          <StatusPill kind={kind} locale={locale} />
+                          <StatusPill
+                            kind={isBookFix ? 'book_fix' : kind}
+                            locale={locale}
+                          />
                         </td>
                         <td className="px-2 py-2.5 text-[#455650]">
                           <span
@@ -1177,7 +1244,10 @@ export function Overview({
                           <button
                             type="button"
                             onClick={() => onOpenOrder(order.order_id)}
-                            aria-label={c.table.actionAria(actionLabel, order.order_id)}
+                            aria-label={c.table.actionAria(
+                              actionLabel,
+                              order.order_id,
+                            )}
                             className="inline-flex h-7 min-w-[3.625rem] items-center justify-center rounded-full bg-[#e4f5ee] px-3 text-[0.75rem] font-semibold whitespace-nowrap text-[#0a5a43] transition-colors hover:bg-[#d2efe2]"
                           >
                             {actionLabel}
@@ -1211,20 +1281,19 @@ export function Overview({
           </div>
 
           {sortedChannels.length === 0 ? (
-            <p className="mt-4 text-sm text-[#5c6d67]">
-              {c.channels.empty}
-            </p>
+            <p className="mt-4 text-sm text-[#5c6d67]">{c.channels.empty}</p>
           ) : (
             <ul className="mt-3.5 flex flex-col gap-[0.875rem]">
-              {sortedChannels.map((channel, index) => {
+              {sortedChannels.map((channel) => {
                 const percent =
                   totalRevenue > 0
                     ? (channel.gross_vnd / totalRevenue) * 100
                     : 0
                 const barWidth =
-                  channel.gross_vnd > 0 ? Math.max(4, Math.min(100, percent)) : 0
-                const barColor =
-                  CHANNEL_BAR_COLORS[index % CHANNEL_BAR_COLORS.length]
+                  channel.gross_vnd > 0
+                    ? Math.max(4, Math.min(100, percent))
+                    : 0
+                const barColor = getChannelBarColor(channel.channel_code)
 
                 return (
                   <li
@@ -1244,7 +1313,7 @@ export function Overview({
                       {formatPercent(percent, channel.gross_vnd)}
                     </span>
                     <div
-                      className="h-[0.375rem] min-w-[3rem] flex-1 overflow-hidden rounded-full bg-[#e6f3ed]"
+                      className="h-[0.375rem] min-w-[3rem] flex-1 overflow-hidden rounded-full bg-surface-border-subtle"
                       aria-hidden="true"
                     >
                       <div
