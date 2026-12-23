@@ -140,7 +140,7 @@ export function DailySummaryCard({
         aria-label={t(locale, 'dailySummary.title')}
         role="status"
         aria-live="polite"
-        className="dosana-card rounded-[16px] border border-surface-border bg-card p-4 text-sm text-ink-muted"
+        className="dosana-card rounded-[1rem] border border-surface-border bg-card p-4 text-sm text-ink-muted"
       >
         {t(locale, 'dailySummary.title')}...
       </section>
@@ -185,7 +185,7 @@ export function DailySummaryCard({
   return (
     <section
       aria-label={t(locale, 'dailySummary.title')}
-      className="dosana-card space-y-3 rounded-[16px] border border-surface-border bg-card p-4"
+      className="dosana-card space-y-3 rounded-[1rem] border border-surface-border bg-card p-4"
     >
       {/* Header Row */}
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -197,19 +197,19 @@ export function DailySummaryCard({
             >
               <Sparkles className="size-4" strokeWidth={2} />
             </span>
-            <h2 className="text-[15px] font-semibold text-ink">
+            <h2 className="text-[0.9375rem] font-semibold text-ink">
               {t(locale, 'dailySummary.title')}
             </h2>
             <Badge
               variant="outline"
-              className="border-surface-border bg-surface-subtle font-mono text-[11px] font-semibold text-ink tabular-nums"
+              className="border-surface-border bg-surface-subtle font-mono text-[0.6875rem] font-semibold text-ink tabular-nums"
             >
               {formatIsoDateToVn(summary.as_of_date)}
             </Badge>
             {matchRateText !== null && (
               <Badge
                 variant="outline"
-                className="border-surface-border bg-status-success-bg text-[11px] font-semibold text-status-success-fg tabular-nums"
+                className="border-surface-border bg-status-success-bg text-[0.6875rem] font-semibold text-status-success-fg tabular-nums"
               >
                 {matchRateText}
               </Badge>
@@ -217,14 +217,14 @@ export function DailySummaryCard({
             {summary.is_simulated && (
               <Badge
                 variant="outline"
-                className="border-status-info-fg/30 bg-status-info-bg text-[11px] font-semibold text-status-info-fg tabular-nums"
+                className="border-status-info-fg/30 bg-status-info-bg text-[0.6875rem] font-semibold text-status-info-fg tabular-nums"
               >
                 {t(locale, 'dailySummary.badgeSimulated')} (+
                 {summary.simulated_order_count})
               </Badge>
             )}
           </div>
-          <p className="text-[12.5px] leading-relaxed text-ink-secondary">
+          <p className="text-[0.78125rem] leading-relaxed text-ink-secondary">
             {locale === 'en'
               ? summary.headline_en || summary.headline_vi
               : summary.headline_vi}
@@ -254,41 +254,41 @@ export function DailySummaryCard({
       {/* 3 Separated Financial Summary Tiles */}
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
         <div className="rounded-xl border border-surface-border-subtle bg-status-danger-bg/65 p-3">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-status-danger-fg">
+          <div className="flex items-center gap-1.5 text-[0.71875rem] font-semibold text-status-danger-fg">
             <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{t(locale, 'dailySummary.p1Overpaid')}</span>
           </div>
           <p className="mt-1 text-lg font-bold text-ink tabular-nums">
             {formatVnd(summary.p1_overpaid_vnd)}
           </p>
-          <p className="text-[11.5px] text-status-danger-fg tabular-nums">
+          <p className="text-[0.71875rem] text-status-danger-fg tabular-nums">
             {summary.p1_overpaid_count} {c.ordersUnit(summary.p1_overpaid_count)}
           </p>
         </div>
 
         <div className="rounded-xl border border-surface-border-subtle bg-status-warning-bg/70 p-3">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-status-warning-fg">
+          <div className="flex items-center gap-1.5 text-[0.71875rem] font-semibold text-status-warning-fg">
             <BellRing className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{t(locale, 'dailySummary.overdue')}</span>
           </div>
           <p className="mt-1 text-lg font-bold text-ink tabular-nums">
             {formatVnd(summary.overdue_discrepancy_vnd)}
           </p>
-          <p className="text-[11.5px] text-status-warning-fg tabular-nums">
+          <p className="text-[0.71875rem] text-status-warning-fg tabular-nums">
             {summary.overdue_discrepancy_count}{' '}
             {c.ordersUnit(summary.overdue_discrepancy_count)}
           </p>
         </div>
 
         <div className="rounded-xl border border-surface-border-subtle bg-status-info-bg/70 p-3">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-status-info-fg">
+          <div className="flex items-center gap-1.5 text-[0.71875rem] font-semibold text-status-info-fg">
             <Clock className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{t(locale, 'dailySummary.inTransit')}</span>
           </div>
           <p className="mt-1 text-lg font-bold text-ink tabular-nums">
             {formatVnd(summary.in_transit_vnd)}
           </p>
-          <p className="text-[11.5px] text-status-info-fg tabular-nums">
+          <p className="text-[0.71875rem] text-status-info-fg tabular-nums">
             {summary.in_transit_count} {c.ordersUnit(summary.in_transit_count)}{' '}
             · {t(locale, 'dailySummary.inTransitSub')}
           </p>
@@ -298,7 +298,7 @@ export function DailySummaryCard({
       {/* Top Priority Quick Open */}
       {summary.top_actions.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-t border-surface-border-subtle pt-2.5">
-          <span className="text-[11.5px] font-semibold text-ink-muted">
+          <span className="text-[0.71875rem] font-semibold text-ink-muted">
             {t(locale, 'dailySummary.topActions')}
           </span>
           {summary.top_actions.map((item) => (
@@ -306,7 +306,7 @@ export function DailySummaryCard({
               key={item.order_id}
               type="button"
               onClick={() => onOpenOrder(item.order_id)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark"
+              className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-[0.71875rem] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark"
             >
               <span className="font-mono font-semibold tabular-nums">
                 {item.order_id}
@@ -370,11 +370,11 @@ export function DailySummaryCard({
                   : t(locale, 'dailySummary.alertSent', {
                       status: alertResult.status,
                     })}{' '}
-              <span className="font-mono text-[11px] font-normal text-ink-muted">
+              <span className="font-mono text-[0.6875rem] font-normal text-ink-muted">
                 ({alertResult.channel.toUpperCase()} · {alertResult.dispatch_id})
               </span>
             </p>
-            <p className="text-[11.5px] text-ink-secondary">
+            <p className="text-[0.71875rem] text-ink-secondary">
               {alertResult.summary_text}
             </p>
           </div>
@@ -382,7 +382,7 @@ export function DailySummaryCard({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-surface-border-subtle pt-2.5">
-        <p className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+        <p className="flex items-center gap-1.5 text-[0.6875rem] text-ink-muted">
           <ShieldCheck className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
           <span>{t(locale, 'dailySummary.advisory')}</span>
         </p>

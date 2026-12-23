@@ -5,7 +5,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     case 'SHOPEE':
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-channel-shopee text-white"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-channel-shopee text-white"
           aria-hidden="true"
         >
           <ShoppingBag className="size-3" strokeWidth={2.2} />
@@ -14,7 +14,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     case 'TIKTOK':
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-channel-tiktok text-white"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-channel-tiktok text-white"
           aria-hidden="true"
         >
           <svg viewBox="0 0 16 16" className="size-3 fill-current">
@@ -25,7 +25,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     case 'LAZADA':
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-channel-lazada text-white"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-channel-lazada text-white"
           aria-hidden="true"
         >
           <ShoppingBag className="size-3" strokeWidth={2.2} />
@@ -34,7 +34,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     case 'GRAB':
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-channel-grab text-white"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-channel-grab text-white"
           aria-hidden="true"
         >
           <Truck className="size-3" strokeWidth={2} />
@@ -43,7 +43,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     case 'SFOOD':
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-channel-shopee text-white"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-channel-shopee text-white"
           aria-hidden="true"
         >
           <Truck className="size-3" strokeWidth={2} />
@@ -52,7 +52,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     case 'WEB':
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-status-success-bg text-status-success-fg"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-status-success-bg text-status-success-fg"
           aria-hidden="true"
         >
           <Globe className="size-3" strokeWidth={2} />
@@ -61,7 +61,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     case 'POS':
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-status-success-bg text-status-success-fg"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-status-success-bg text-status-success-fg"
           aria-hidden="true"
         >
           <Store className="size-3" strokeWidth={2} />
@@ -70,7 +70,7 @@ export function ChannelBadge({ channelCode }: { channelCode: string }) {
     default:
       return (
         <span
-          className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-status-success-bg text-status-success-fg"
+          className="inline-flex size-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] bg-status-success-bg text-status-success-fg"
           aria-hidden="true"
         >
           <LayoutGrid className="size-3" strokeWidth={2} />

@@ -525,7 +525,7 @@ export function AuditConsent({
                   return (
                     <div
                       key={purpose.key}
-                      className="space-y-3 rounded-[12px] border border-[#e3ede8] bg-[#f9fcfb] p-4"
+                      className="space-y-3 rounded-[0.75rem] border border-[#e3ede8] bg-[#f9fcfb] p-4"
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 flex-1 space-y-1">

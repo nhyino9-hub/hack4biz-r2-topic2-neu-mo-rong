@@ -632,7 +632,7 @@ export function AssistantPanel({
             ? 'DOSANA context-aware AI assistant'
             : 'Trợ lý AI hiểu ngữ cảnh DOSANA'
         }
-        className="fixed inset-y-2.5 right-2.5 z-50 flex w-[calc(100vw-1.25rem)] max-w-[400px] flex-col overflow-hidden rounded-[22px] border border-surface-border bg-card shadow-xl print:hidden xl:static xl:inset-auto xl:z-auto xl:h-full xl:w-[380px] xl:max-w-none xl:shrink-0 xl:shadow-sm"
+        className="fixed inset-y-2.5 right-2.5 z-50 flex w-[calc(100vw-1.25rem)] max-w-[25rem] flex-col overflow-hidden rounded-[1.375rem] border border-surface-border bg-card shadow-xl print:hidden xl:static xl:inset-auto xl:z-auto xl:h-full xl:w-[23.75rem] xl:max-w-none xl:shrink-0 xl:shadow-sm"
       >
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-2 border-b border-surface-border-subtle bg-surface-tint px-4 py-3">
@@ -645,11 +645,11 @@ export function AssistantPanel({
                 <BrandLogo variant="icon" decorative className="size-6 rounded-md" />
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-brand-accent-red ring-2 ring-surface-tint" />
               </span>
-              <h2 className="truncate whitespace-nowrap text-[15px] font-semibold text-ink">
+              <h2 className="truncate whitespace-nowrap text-[0.9375rem] font-semibold text-ink">
                 {t(locale, 'ai.title')}
               </h2>
             </div>
-            <p className="mt-1 truncate text-[11.5px] text-ink-muted tabular-nums">
+            <p className="mt-1 truncate text-[0.71875rem] text-ink-muted tabular-nums">
               {t(locale, 'ai.contextPrefix')}{' '}
               <span className="font-mono font-medium text-ink">
                 {merchant.merchant_id}
@@ -690,7 +690,7 @@ export function AssistantPanel({
               {savedThreads.length > 0 && (
                 <Badge
                   variant="outline"
-                  className="h-4 border-surface-border bg-surface-subtle px-1 font-mono text-[10px] font-semibold text-ink tabular-nums"
+                  className="h-4 border-surface-border bg-surface-subtle px-1 font-mono text-[0.625rem] font-semibold text-ink tabular-nums"
                 >
                   {savedThreads.length}
                 </Badge>
@@ -726,19 +726,19 @@ export function AssistantPanel({
             className="max-h-60 shrink-0 space-y-2 overflow-y-auto border-b border-surface-border bg-surface-subtle px-3.5 py-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] font-semibold text-ink">
+              <span className="text-[0.71875rem] font-semibold text-ink">
                 {t(locale, 'ai.historyTitle')} ({savedThreads.length}/30)
               </span>
               <button
                 type="button"
                 onClick={() => setHistoryOpen(false)}
-                className="text-[11px] font-medium text-ink-muted hover:text-ink"
+                className="text-[0.6875rem] font-medium text-ink-muted hover:text-ink"
               >
                 {t(locale, 'shell.hide')}
               </button>
             </div>
             {savedThreads.length === 0 ? (
-              <p className="rounded-xl border border-surface-border-subtle bg-card px-3 py-2.5 text-[11.5px] text-ink-muted">
+              <p className="rounded-xl border border-surface-border-subtle bg-card px-3 py-2.5 text-[0.71875rem] text-ink-muted">
                 {t(locale, 'ai.historyEmpty')}
               </p>
             ) : (
@@ -759,14 +759,14 @@ export function AssistantPanel({
                         onClick={() => handleOpenThread(item)}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <p className="flex items-center gap-1.5 truncate text-[12px] font-medium text-ink">
+                        <p className="flex items-center gap-1.5 truncate text-[0.75rem] font-medium text-ink">
                           <MessageSquare
                             className="size-3 shrink-0 text-brand"
                             aria-hidden="true"
                           />
                           <span className="truncate">{item.title}</span>
                         </p>
-                        <p className="mt-0.5 font-mono text-[10.5px] text-ink-muted tabular-nums">
+                        <p className="mt-0.5 font-mono text-[0.65625rem] text-ink-muted tabular-nums">
                           {formatThreadTimestamp(item.updated_at, locale)} ·{' '}
                           {item.entries.length}
                         </p>
@@ -790,7 +790,7 @@ export function AssistantPanel({
         )}
 
         {/* Auto UI Action toggle bar */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-surface-border-subtle bg-surface-subtle px-4 py-2 text-[11.5px] text-ink-secondary">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-surface-border-subtle bg-surface-subtle px-4 py-2 text-[0.71875rem] text-ink-secondary">
           <label className="flex cursor-pointer items-center gap-2">
             <input
               type="checkbox"
@@ -800,7 +800,7 @@ export function AssistantPanel({
             />
             <span>{t(locale, 'ai.autoNav')}</span>
           </label>
-          <span className="font-mono text-[10.5px] text-ink-muted tabular-nums">
+          <span className="font-mono text-[0.65625rem] text-ink-muted tabular-nums">
             {formatIsoDateToVn(asOfDate)}
           </span>
         </div>
@@ -862,7 +862,7 @@ export function AssistantPanel({
         >
           {entries.length === 0 && (
             <div className="space-y-3 rounded-2xl border border-surface-border-subtle bg-card p-3.5">
-              <p className="text-[13px] leading-relaxed text-ink">
+              <p className="text-[0.8125rem] leading-relaxed text-ink">
                 {t(locale, 'ai.welcomeIntro', {
                   screen: screenLabelLocalized(screenId, locale),
                   merchant: merchant.trade_name,
@@ -879,8 +879,8 @@ export function AssistantPanel({
                     }
                     className={
                       item.isGuide
-                        ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-[11.5px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
-                        : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
+                        ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-[0.71875rem] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
+                        : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-[0.71875rem] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
                     }
                   >
                     {item.isGuide && (
@@ -897,7 +897,7 @@ export function AssistantPanel({
           if (entry.role === 'user') {
             return (
               <div key={entry.id} className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand px-3.5 py-2 text-[13px] leading-relaxed text-white">
+                <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand px-3.5 py-2 text-[0.8125rem] leading-relaxed text-white">
                   {entry.text}
                 </div>
               </div>
@@ -947,7 +947,7 @@ export function AssistantPanel({
               {pill && res && (
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${pill.className}`}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.65625rem] font-semibold ${pill.className}`}
                   >
                     {res.status === 'answered' && !isOutOfScope ? (
                       <CheckCircle2 className="size-3" aria-hidden="true" />
@@ -958,7 +958,7 @@ export function AssistantPanel({
                   </span>
                   <span
                     title={`${res.model} · ${res.telemetry.elapsed_ms}ms`}
-                    className="text-[10.5px] text-ink-muted"
+                    className="text-[0.65625rem] text-ink-muted"
                   >
                     {modelCaptionLabel(
                       res.model,
@@ -969,20 +969,20 @@ export function AssistantPanel({
                 </div>
               )}
 
-              <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink">
+              <p className="whitespace-pre-line text-[0.8125rem] leading-relaxed text-ink">
                 {entry.text}
               </p>
 
               {/* Evidence IDs */}
               {res && res.evidence_refs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-[11px] font-medium text-ink-muted">
+                  <span className="text-[0.6875rem] font-medium text-ink-muted">
                     {t(locale, 'ai.evidenceLabel')}
                   </span>
                   {res.evidence_refs.slice(0, 6).map((eid) => (
                     <span
                       key={eid}
-                      className="rounded-md bg-surface-subtle px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-ink-secondary tabular-nums"
+                      className="rounded-md bg-surface-subtle px-1.5 py-0.5 font-mono text-[0.65625rem] font-medium text-ink-secondary tabular-nums"
                     >
                       {eid}
                     </span>
@@ -992,12 +992,12 @@ export function AssistantPanel({
 
               {/* Shadow-Ledger Proofs & Multi-Agent Report */}
               {report && (
-                <div className="space-y-2 rounded-xl border border-surface-border-subtle bg-surface-subtle p-2.5 text-[12px]">
+                <div className="space-y-2 rounded-xl border border-surface-border-subtle bg-surface-subtle p-2.5 text-[0.75rem]">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className="font-semibold text-ink">
                       System 2 Multi-Agent ({report.consensus_ratio})
                     </span>
-                    <span className="font-mono text-[10.5px] text-ink-muted tabular-nums">
+                    <span className="font-mono text-[0.65625rem] text-ink-muted tabular-nums">
                       {report.snapshot_id}
                     </span>
                   </div>
@@ -1008,19 +1008,19 @@ export function AssistantPanel({
                       className="space-y-1 rounded-lg border border-surface-border bg-card p-2"
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11.5px] font-semibold text-brand-dark">
+                        <span className="text-[0.71875rem] font-semibold text-brand-dark">
                           Shadow-Ledger Proof
                         </span>
                         {proof.verified_by_code && (
-                          <span className="rounded-full bg-status-success-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-success-fg">
+                          <span className="rounded-full bg-status-success-bg px-1.5 py-0.5 text-[0.625rem] font-semibold text-status-success-fg">
                             Verifier OK
                           </span>
                         )}
                       </div>
-                      <p className="text-[11.5px] text-ink-secondary">
+                      <p className="text-[0.71875rem] text-ink-secondary">
                         {proof.note}
                       </p>
-                      <div className="flex flex-wrap gap-2 font-mono text-[11px] text-ink tabular-nums">
+                      <div className="flex flex-wrap gap-2 font-mono text-[0.6875rem] text-ink tabular-nums">
                         {typeof proof.backend_value_vnd === 'number' && (
                           <span>
                             {locale === 'en' ? 'Observed:' : 'Quan sát:'}{' '}
@@ -1044,7 +1044,7 @@ export function AssistantPanel({
                   ))}
 
                   {report.missing_evidence.length > 0 && (
-                    <div className="rounded-lg bg-status-warning-bg px-2.5 py-1.5 text-[11.5px] text-status-warning-fg">
+                    <div className="rounded-lg bg-status-warning-bg px-2.5 py-1.5 text-[0.71875rem] text-status-warning-fg">
                       <strong className="font-semibold">
                         {t(locale, 'ai.missingEvidence')}
                       </strong>{' '}
@@ -1058,7 +1058,7 @@ export function AssistantPanel({
               {draftContent && (
                 <div className="space-y-1.5 rounded-xl border border-surface-border bg-surface-subtle p-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-semibold text-ink">
+                    <span className="text-[0.71875rem] font-semibold text-ink">
                       {t(locale, 'ai.draftPreviewTitle')}
                     </span>
                     <Button
@@ -1080,7 +1080,7 @@ export function AssistantPanel({
                       )}
                     </Button>
                   </div>
-                  <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-ink-secondary">
+                  <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[0.6875rem] leading-relaxed text-ink-secondary">
                     {draftContent}
                   </pre>
                 </div>
@@ -1090,7 +1090,7 @@ export function AssistantPanel({
               {res && res.ui_actions.length > 0 && (
                 <div className="space-y-1.5 pt-1">
                   {isOutOfScope && (
-                    <span className="block text-[10.5px] font-semibold text-ink-muted">
+                    <span className="block text-[0.65625rem] font-semibold text-ink-muted">
                       {t(locale, 'ai.systemFeaturesLabel')}
                     </span>
                   )}
@@ -1102,7 +1102,7 @@ export function AssistantPanel({
                           key={`${action.type}-${idx}`}
                           type="button"
                           onClick={() => onExecuteUiAction(action)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[0.71875rem] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg"
                         >
                           <Icon className="size-3.5 shrink-0" aria-hidden="true" />
                           <span>{action.label}</span>
@@ -1116,7 +1116,7 @@ export function AssistantPanel({
               {/* Suggested Follow-up Questions */}
               {res && renderedSuggestions.length > 0 && (
                   <div className="space-y-1.5 border-t border-surface-border-subtle pt-2">
-                    <span className="block text-[10.5px] font-semibold text-ink-muted">
+                    <span className="block text-[0.65625rem] font-semibold text-ink-muted">
                       {isFallbackResponse
                         ? t(locale, 'ai.fallbackSuggestionsLabel')
                         : t(locale, 'ai.suggestedFollowups')}
@@ -1132,8 +1132,8 @@ export function AssistantPanel({
                             onClick={() => void sendQuestion(sq)}
                             className={
                               isGuideChip
-                                ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-left text-[11px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
-                                : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[11px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
+                                ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-left text-[0.6875rem] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
+                                : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[0.6875rem] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
                             }
                           >
                             {isGuideChip && (
@@ -1156,7 +1156,7 @@ export function AssistantPanel({
         {loading && (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-xl border border-surface-border-subtle bg-card px-3.5 py-2.5 text-[12.5px] text-ink-secondary"
+            className="flex items-center gap-2 rounded-xl border border-surface-border-subtle bg-card px-3.5 py-2.5 text-[0.78125rem] text-ink-secondary"
           >
             <LoaderCircle
               className="size-4 shrink-0 animate-spin text-brand"
@@ -1175,7 +1175,7 @@ export function AssistantPanel({
               </AlertDescription>
             </Alert>
             <div className="space-y-1.5 rounded-2xl border border-surface-border bg-card p-3">
-              <span className="block text-[10.5px] font-semibold text-ink-muted">
+              <span className="block text-[0.65625rem] font-semibold text-ink-muted">
                 {t(locale, 'ai.fallbackSuggestionsLabel')}
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -1189,8 +1189,8 @@ export function AssistantPanel({
                       onClick={() => void sendQuestion(sq)}
                       className={
                         isGuideChip
-                          ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-left text-[11px] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
-                          : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[11px] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
+                          ? 'inline-flex items-center gap-1 rounded-full border border-brand/35 bg-status-success-bg/75 px-2.5 py-1 text-left text-[0.6875rem] font-semibold text-brand-dark transition-colors hover:bg-status-success-bg disabled:cursor-not-allowed disabled:opacity-50'
+                          : 'rounded-full border border-surface-border bg-surface-subtle px-2.5 py-1 text-left text-[0.6875rem] font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-dark disabled:cursor-not-allowed disabled:opacity-50'
                       }
                     >
                       {isGuideChip && (
@@ -1232,7 +1232,7 @@ export function AssistantPanel({
                 ? t(locale, 'ai.inputPlaceholder')
                 : t(locale, 'ai.inputLockedPlaceholder')
             }
-            className="h-9 min-w-0 flex-1 rounded-full border border-surface-border bg-surface-subtle px-3.5 text-[13px] text-ink placeholder:text-ink-muted focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 focus-visible:outline-none disabled:opacity-50"
+            className="h-9 min-w-0 flex-1 rounded-full border border-surface-border bg-surface-subtle px-3.5 text-[0.8125rem] text-ink placeholder:text-ink-muted focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 focus-visible:outline-none disabled:opacity-50"
           />
           <Button
             type="submit"

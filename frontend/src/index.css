@@ -207,7 +207,7 @@
   [data-slot='card'] {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 0.75rem;
     box-shadow: none;
   }
   .dosana-sidebar {
@@ -227,6 +227,13 @@
       transparent 78%
     );
   }
+  /* The signed-in app is drawn larger on desktop; rem sizes follow the root font size. */
+  @media screen and (min-width: 1280px) {
+    html:has(.dosana-shell) { font-size: 112.5%; }
+  }
+  @media screen and (min-width: 1440px) {
+    html:has(.dosana-shell) { font-size: 125%; }
+  }
   .dosana-shell {
     background: linear-gradient(
       135deg,
@@ -239,7 +246,7 @@
       0 12px 32px -16px rgb(16 80 60 / 0.14);
   }
   .dosana-card {
-    border-radius: 16px;
+    border-radius: 1rem;
     box-shadow:
       0 1px 2px rgb(0 0 0 / 0.04),
       0 8px 24px -12px rgb(16 80 60 / 0.12);

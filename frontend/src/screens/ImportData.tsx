@@ -636,7 +636,7 @@ export function ImportData({
       )}
 
       {!loading && !notFound && !loadError && existingOrderCount !== null && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#dceae3] bg-[#f4fbf8] px-4 py-2.5 text-xs text-[#2c3e37]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[0.875rem] border border-[#dceae3] bg-[#f4fbf8] px-4 py-2.5 text-xs text-[#2c3e37]">
           <span className="inline-flex items-center gap-2">
             <Info className="size-4 shrink-0 text-[#0e7a5a]" aria-hidden="true" />
             <span>
@@ -685,7 +685,7 @@ export function ImportData({
         aria-label={c.uploadSectionAria}
         className={`${CARD_SURFACE} space-y-4 p-4 sm:p-5`}
       >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,260px)_1fr] sm:items-end">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,16.25rem)_1fr] sm:items-end">
           <div className="space-y-1.5">
             <Label
               htmlFor="import-file-kind"
@@ -742,7 +742,7 @@ export function ImportData({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-[14px] border-2 border-dashed px-4 py-8 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e7a5a] ${
+          className={`flex cursor-pointer flex-col items-center justify-center rounded-[0.875rem] border-2 border-dashed px-4 py-8 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e7a5a] ${
             isDragging
               ? 'border-[#0e7a5a] bg-[#e6f6ef]'
               : 'border-[#c5dcd2] bg-[#f8fcfa] hover:border-[#0e7a5a] hover:bg-[#eff9f4]'
@@ -880,7 +880,7 @@ export function ImportData({
             aria-label={c.metricsAria}
             className="grid grid-cols-2 gap-3 lg:grid-cols-4"
           >
-            <div className="rounded-[12px] border border-[#e3ede8] bg-[#f8fcfa] p-3.5">
+            <div className="rounded-[0.75rem] border border-[#e3ede8] bg-[#f8fcfa] p-3.5">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-[#52635c]">
                 <FileSpreadsheet className="size-3.5 text-[#0e7a5a]" aria-hidden="true" />
                 {c.metricTotal}
@@ -890,7 +890,7 @@ export function ImportData({
               </dd>
             </div>
 
-            <div className="rounded-[12px] border border-[#ccebd9] bg-[#f2fbf7] p-3.5">
+            <div className="rounded-[0.75rem] border border-[#ccebd9] bg-[#f2fbf7] p-3.5">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-[#0a5a43]">
                 <CircleCheck className="size-3.5 text-[#0e7a5a]" aria-hidden="true" />
                 {c.metricValid}
@@ -900,7 +900,7 @@ export function ImportData({
               </dd>
             </div>
 
-            <div className="rounded-[12px] border border-[#f8d0d0] bg-[#fff5f5] p-3.5">
+            <div className="rounded-[0.75rem] border border-[#f8d0d0] bg-[#fff5f5] p-3.5">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-[#b42318]">
                 <CircleAlert className="size-3.5 text-[#b42318]" aria-hidden="true" />
                 {c.metricErrors}
@@ -910,7 +910,7 @@ export function ImportData({
               </dd>
             </div>
 
-            <div className="rounded-[12px] border border-[#f5deb8] bg-[#fffaf0] p-3.5">
+            <div className="rounded-[0.75rem] border border-[#f5deb8] bg-[#fffaf0] p-3.5">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-[#9a4a0c]">
                 <Copy className="size-3.5 text-[#b45309]" aria-hidden="true" />
                 {c.metricDuplicates}
@@ -989,12 +989,12 @@ export function ImportData({
               >
                 <DatabaseZap className="size-4" strokeWidth={2} />
               </span>
-              <h3 className="text-[15px] font-semibold text-ink">
+              <h3 className="text-[0.9375rem] font-semibold text-ink">
                 {t(locale, 'mcp.title')}
               </h3>
               <Badge
                 variant="outline"
-                className="border-surface-border bg-status-info-bg text-[11px] font-semibold text-status-info-fg"
+                className="border-surface-border bg-status-info-bg text-[0.6875rem] font-semibold text-status-info-fg"
               >
                 {t(locale, 'mcp.isolatedBadge')}
               </Badge>
@@ -1037,7 +1037,7 @@ export function ImportData({
 
         <dl className="grid grid-cols-2 gap-3 sm:max-w-md">
           <div className="rounded-xl border border-surface-border-subtle bg-surface-subtle p-3">
-            <dt className="text-[11.5px] font-medium text-ink-muted">
+            <dt className="text-[0.71875rem] font-medium text-ink-muted">
               {t(locale, 'mcp.currentAsOf')}
             </dt>
             <dd className="mt-0.5 font-mono text-base font-bold text-ink tabular-nums">
@@ -1045,7 +1045,7 @@ export function ImportData({
             </dd>
           </div>
           <div className="rounded-xl border border-surface-border-subtle bg-surface-subtle p-3">
-            <dt className="text-[11.5px] font-medium text-ink-muted">
+            <dt className="text-[0.71875rem] font-medium text-ink-muted">
               {t(locale, 'mcp.simulatedCount')}
             </dt>
             <dd className="mt-0.5 text-base font-bold text-brand-dark tabular-nums">

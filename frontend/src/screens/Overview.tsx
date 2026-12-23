@@ -310,7 +310,7 @@ function renderCashflowTooltip(props: TooltipContentProps, locale: Locale) {
   const c = COPY[locale]
 
   return (
-    <div className="min-w-[196px] rounded-xl border border-[#e3ede8] bg-white px-3.5 py-2.5 text-[12px] shadow-[0_8px_24px_-6px_rgb(16_80_60/0.18)]">
+    <div className="min-w-[12.25rem] rounded-xl border border-[#e3ede8] bg-white px-3.5 py-2.5 text-[0.75rem] shadow-[0_8px_24px_-6px_rgb(16_80_60/0.18)]">
       <div className="mb-1.5 font-semibold text-[#12231d] tabular-nums">
         {point.tooltipLabel}
       </div>
@@ -598,7 +598,7 @@ export function Overview({
   )
 
   return (
-    <div className="space-y-[14px]">
+    <div className="@container space-y-[0.875rem]">
       {/* Proactive Daily Summary & Zalo/Email Alerts */}
       <DailySummaryCard
         merchant={merchant}
@@ -611,7 +611,7 @@ export function Overview({
       {/* Row 1: 4 KPI cards */}
       <section
         aria-label={c.kpi.sectionAria}
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-[14px]"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 @[52rem]:grid-cols-4 xl:gap-[0.875rem]"
       >
         <article
           className={`${CARD_BASE} flex items-start gap-2.5 bg-white p-3.5 min-[1380px]:gap-3 min-[1380px]:p-4`}
@@ -620,19 +620,19 @@ export function Overview({
             className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#e3f6ee] text-[#0e7a5a]"
             aria-hidden="true"
           >
-            <Wallet className="size-[18px]" strokeWidth={1.9} />
+            <Wallet className="size-[1.125rem]" strokeWidth={1.9} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[13px] font-medium text-[#2c3e37]">
+            <h2 className="text-[0.8125rem] font-medium text-[#2c3e37]">
               {c.kpi.revenueTitle}
             </h2>
-            <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
+            <p className="mt-1 flex items-baseline gap-1 text-[1.375rem] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[1.5rem] min-[1380px]:text-[1.625rem]">
               <span>{revenueParts.main}</span>
-              <span className="text-[15px] font-normal text-[#12231d] xl:text-[16px] min-[1380px]:text-[18px]">
+              <span className="text-[0.9375rem] font-normal text-[#12231d] xl:text-[1rem] min-[1380px]:text-[1.125rem]">
                 {revenueParts.unit}
               </span>
             </p>
-            <p className="mt-1.5 text-[11.5px] leading-snug text-[#52635c] tabular-nums min-[1380px]:text-[12px]">
+            <p className="mt-1.5 text-[0.71875rem] leading-snug text-[#52635c] tabular-nums min-[1380px]:text-[0.75rem]">
               <span className="font-semibold text-[#0a664b]">
                 {intFormatter.format(totalChannelOrders)}
               </span>{' '}
@@ -648,19 +648,19 @@ export function Overview({
             className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#dcf4ea] text-[#0e7a5a]"
             aria-hidden="true"
           >
-            <CircleCheck className="size-[18px]" strokeWidth={1.9} />
+            <CircleCheck className="size-[1.125rem]" strokeWidth={1.9} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[13px] font-medium text-[#2c3e37]">
+            <h2 className="text-[0.8125rem] font-medium text-[#2c3e37]">
               {c.kpi.reconciledTitle}
             </h2>
-            <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
+            <p className="mt-1 flex items-baseline gap-1 text-[1.375rem] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[1.5rem] min-[1380px]:text-[1.625rem]">
               <span>{reconciledParts.main}</span>
-              <span className="text-[15px] font-normal text-[#12231d] xl:text-[16px] min-[1380px]:text-[18px]">
+              <span className="text-[0.9375rem] font-normal text-[#12231d] xl:text-[1rem] min-[1380px]:text-[1.125rem]">
                 {reconciledParts.unit}
               </span>
             </p>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[11.5px] leading-snug tabular-nums min-[1380px]:text-[12px]">
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[0.71875rem] leading-snug tabular-nums min-[1380px]:text-[0.75rem]">
               <span className="font-bold text-[#0a664b]">
                 {reconciledPctLabel}
               </span>
@@ -676,19 +676,19 @@ export function Overview({
             className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#fde6cf] text-[#c2620a]"
             aria-hidden="true"
           >
-            <Clock className="size-[18px]" strokeWidth={1.9} />
+            <Clock className="size-[1.125rem]" strokeWidth={1.9} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[13px] font-medium text-[#2c3e37]">
+            <h2 className="text-[0.8125rem] font-medium text-[#2c3e37]">
               {c.kpi.inTransitTitle}
             </h2>
-            <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
+            <p className="mt-1 flex items-baseline gap-1 text-[1.375rem] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[1.5rem] min-[1380px]:text-[1.625rem]">
               <span>{inTransitParts.main}</span>
-              <span className="text-[15px] font-normal text-[#12231d] xl:text-[16px] min-[1380px]:text-[18px]">
+              <span className="text-[0.9375rem] font-normal text-[#12231d] xl:text-[1rem] min-[1380px]:text-[1.125rem]">
                 {inTransitParts.unit}
               </span>
             </p>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[11.5px] leading-snug tabular-nums min-[1380px]:text-[12px]">
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[0.71875rem] leading-snug tabular-nums min-[1380px]:text-[0.75rem]">
               <span className="font-semibold text-[#9a4a0c]">
                 {inTransitPctLabel}
               </span>
@@ -699,7 +699,7 @@ export function Overview({
                 {c.kpi.shortOrdersUnit(inTransitOrders.length)}
               </span>
             </p>
-            <p className="mt-0.5 text-[11px] leading-snug text-[#5c6d67]">
+            <p className="mt-0.5 text-[0.6875rem] leading-snug text-[#5c6d67]">
               {c.kpi.inTransitNote}
             </p>
           </div>
@@ -712,19 +712,19 @@ export function Overview({
             className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#fcdede] text-[#b91c1c]"
             aria-hidden="true"
           >
-            <TriangleAlert className="size-[18px]" strokeWidth={1.9} />
+            <TriangleAlert className="size-[1.125rem]" strokeWidth={1.9} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[13px] font-medium text-[#2c3e37]">
+            <h2 className="text-[0.8125rem] font-medium text-[#2c3e37]">
               {c.kpi.actionNeededTitle}
             </h2>
-            <p className="mt-1 flex items-baseline gap-1 text-[22px] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[24px] min-[1380px]:text-[26px]">
+            <p className="mt-1 flex items-baseline gap-1 text-[1.375rem] leading-tight font-bold tracking-tight whitespace-nowrap text-[#12231d] tabular-nums xl:text-[1.5rem] min-[1380px]:text-[1.625rem]">
               <span>{actionNeededParts.main}</span>
-              <span className="text-[15px] font-normal text-[#12231d] xl:text-[16px] min-[1380px]:text-[18px]">
+              <span className="text-[0.9375rem] font-normal text-[#12231d] xl:text-[1rem] min-[1380px]:text-[1.125rem]">
                 {actionNeededParts.unit}
               </span>
             </p>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[11.5px] leading-snug tabular-nums min-[1380px]:text-[12px]">
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[0.71875rem] leading-snug tabular-nums min-[1380px]:text-[0.75rem]">
               <span className="font-semibold text-[#b91c1c]">
                 {actionNeededPctLabel}
               </span>
@@ -740,13 +740,13 @@ export function Overview({
       </section>
 
       {/* Row 2: Weekly Cashflow (2/3) + Reconciliation Rate Donut (1/3) */}
-      <div className="grid grid-cols-1 items-stretch gap-3 min-[1120px]:grid-cols-[minmax(0,1fr)_minmax(304px,33%)] xl:grid-cols-[minmax(0,1fr)_minmax(310px,34%)] xl:gap-[14px]">
+      <div className="grid grid-cols-1 items-stretch gap-3 @[52rem]:grid-cols-[minmax(0,1fr)_minmax(19rem,34%)] xl:gap-[0.875rem]">
         <section
           aria-label={c.cashflow.sectionAria}
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-[#12231d]">
+            <h2 className="text-[0.9375rem] font-semibold text-[#12231d]">
               {c.cashflow.title}
             </h2>
             <div
@@ -762,7 +762,7 @@ export function Overview({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setRange(rangeId)}
-                    className={`rounded-full px-3 py-1 text-[12px] transition-colors ${
+                    className={`rounded-full px-3 py-1 text-[0.75rem] transition-colors ${
                       isActive
                         ? 'bg-[#0e7a5a] font-semibold text-white'
                         : 'font-medium text-[#52635c] hover:text-[#12231d]'
@@ -775,7 +775,7 @@ export function Overview({
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[12px] text-[#52635c]">
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[0.75rem] text-[#52635c]">
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="size-2 rounded-full bg-[#0e7a5a]"
@@ -800,12 +800,12 @@ export function Overview({
           </div>
 
           {weeklyCashflow.length === 0 ? (
-            <div className="mt-2 flex h-[176px] items-center justify-center text-sm text-[#6b7a74]">
+            <div className="mt-2 flex h-[11rem] items-center justify-center text-sm text-[#6b7a74]">
               {c.cashflow.empty}
             </div>
           ) : (
             <div
-              className="mt-1.5 h-[176px] w-full"
+              className="mt-1.5 h-[11rem] w-full"
               role="img"
               aria-label={c.cashflow.chartAria(
                 rangeLabel,
@@ -816,7 +816,7 @@ export function Overview({
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={weeklyCashflow}
-                  margin={{ top: 10, right: 12, left: -8, bottom: 0 }}
+                  margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
                 >
                   <defs>
                     <linearGradient
@@ -881,7 +881,7 @@ export function Overview({
                   />
                   <XAxis
                     dataKey="axisLabel"
-                    tick={{ fontSize: 11, fill: '#5c6d67' }}
+                    tick={{ fontSize: '0.6875rem', fill: '#5c6d67' }}
                     tickLine={false}
                     axisLine={{ stroke: '#e5eeea' }}
                     interval="preserveStartEnd"
@@ -892,10 +892,10 @@ export function Overview({
                     domain={[0, 'auto']}
                     tickCount={5}
                     tickFormatter={(value) => formatYAxisTick(value, locale)}
-                    tick={{ fontSize: 11, fill: '#5c6d67' }}
+                    tick={{ fontSize: '0.6875rem', fill: '#5c6d67' }}
                     tickLine={false}
                     axisLine={false}
-                    width={52}
+                    width="auto"
                   />
                   <Tooltip
                     content={(tooltipProps) =>
@@ -964,13 +964,13 @@ export function Overview({
           aria-label={c.donut.sectionAria}
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
-          <h2 className="text-[15px] font-semibold text-[#12231d]">
+          <h2 className="text-[0.9375rem] font-semibold text-[#12231d]">
             {c.donut.title}
           </h2>
 
           <div className="mt-2 flex flex-1 flex-wrap items-center justify-center gap-3 sm:flex-nowrap sm:justify-between xl:gap-4">
             <div
-              className="relative size-[130px] shrink-0"
+              className="relative size-[8.125rem] shrink-0"
               role="img"
               aria-label={c.donut.chartAria(
                 reconciledPctLabel,
@@ -990,8 +990,8 @@ export function Overview({
                     nameKey="label"
                     cx="50%"
                     cy="50%"
-                    innerRadius={46}
-                    outerRadius={62}
+                    innerRadius="71%"
+                    outerRadius="95%"
                     startAngle={90}
                     endAngle={-270}
                     minAngle={hasDonutData ? 3 : 0}
@@ -1013,16 +1013,16 @@ export function Overview({
                 className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center"
                 aria-hidden="true"
               >
-                <span className="text-[20px] leading-none font-bold tracking-tight text-[#12231d] tabular-nums">
+                <span className="text-[1.25rem] leading-none font-bold tracking-tight text-[#12231d] tabular-nums">
                   {reconciledPctLabel}
                 </span>
-                <span className="mt-1 text-[11px] font-medium whitespace-nowrap text-[#5c6d67]">
+                <span className="mt-1 text-[0.6875rem] font-medium whitespace-nowrap text-[#5c6d67]">
                   {c.donut.centerLabel}
                 </span>
               </div>
             </div>
 
-            <ul className="min-w-0 flex-1 space-y-2.5 text-[12px]">
+            <ul className="min-w-0 flex-1 space-y-2.5 text-[0.75rem]">
               {donutLegend.map((item) => (
                 <li
                   key={item.id}
@@ -1046,14 +1046,14 @@ export function Overview({
         </section>
       </div>
 
-      {/* Row 3: Pending Reconciliation Table + Revenue by Channel (2 columns only from 1360px) */}
-      <div className="grid grid-cols-1 items-stretch gap-3 min-[1360px]:grid-cols-[minmax(0,1fr)_minmax(320px,32%)] xl:gap-[14px]">
+      {/* Row 3: Pending Reconciliation Table + Revenue by Channel (2 columns only when the page has room) */}
+      <div className="grid grid-cols-1 items-stretch gap-3 @[66rem]:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)] xl:gap-[0.875rem]">
         <section
           aria-label={c.table.sectionAria}
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-[#12231d]">
+            <h2 className="text-[0.9375rem] font-semibold text-[#12231d]">
               {c.table.title}{' '}
               <span className="font-semibold tabular-nums">
                 ({intFormatter.format(openOrders.length)})
@@ -1062,7 +1062,7 @@ export function Overview({
             <button
               type="button"
               onClick={() => onNavigate('orders')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#bfe3d4] bg-[#f4fbf8] px-3 py-1 text-[12px] font-semibold text-[#0a664b] transition-colors hover:bg-[#e5f5ee]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#bfe3d4] bg-[#f4fbf8] px-3 py-1 text-[0.75rem] font-semibold text-[#0a664b] transition-colors hover:bg-[#e5f5ee]"
             >
               {c.table.viewAll}
               <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -1082,7 +1082,7 @@ export function Overview({
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => setTxFilter(filter.id)}
-                  className={`rounded-full px-3 py-1 text-[12px] transition-colors tabular-nums ${
+                  className={`rounded-full px-3 py-1 text-[0.75rem] transition-colors tabular-nums ${
                     isActive
                       ? 'bg-[#0e7a5a] font-semibold text-white'
                       : 'bg-[#f2f5f4] font-medium text-[#455650] hover:bg-[#e7efec]'
@@ -1103,9 +1103,9 @@ export function Overview({
                 {c.table.empty}
               </p>
             ) : (
-              <table className="w-full min-w-[600px] border-collapse text-left text-[12px]">
+              <table className="w-full min-w-[37.5rem] border-collapse text-left text-[0.75rem]">
                 <thead>
-                  <tr className="bg-[#f4f7f6] text-[12px] font-semibold text-[#52635c]">
+                  <tr className="bg-[#f4f7f6] text-[0.75rem] font-semibold text-[#52635c]">
                     <th
                       scope="col"
                       className="rounded-l-lg py-2 pr-2 pl-2.5 whitespace-nowrap"
@@ -1150,7 +1150,7 @@ export function Overview({
                         key={order.order_id}
                         className="transition-colors hover:bg-[#f8fcfb]"
                       >
-                        <td className="py-2.5 pr-2 pl-2.5 font-mono text-[12px] font-semibold whitespace-nowrap text-[#12231d] tabular-nums">
+                        <td className="py-2.5 pr-2 pl-2.5 font-mono text-[0.75rem] font-semibold whitespace-nowrap text-[#12231d] tabular-nums">
                           {order.order_id}
                         </td>
                         <td className="px-2 py-2.5 whitespace-nowrap text-[#12231d]">
@@ -1168,7 +1168,7 @@ export function Overview({
                         <td className="px-2 py-2.5 text-[#455650]">
                           <span
                             title={reason}
-                            className="block max-w-[260px] truncate min-[1360px]:max-w-[170px] min-[1440px]:max-w-[210px] min-[1600px]:max-w-[270px]"
+                            className="block max-w-[16.25rem] truncate @[66rem]:max-w-[10.625rem] @[72rem]:max-w-[13.125rem] @[80rem]:max-w-[16.875rem]"
                           >
                             {reason}
                           </span>
@@ -1178,7 +1178,7 @@ export function Overview({
                             type="button"
                             onClick={() => onOpenOrder(order.order_id)}
                             aria-label={c.table.actionAria(actionLabel, order.order_id)}
-                            className="inline-flex h-7 min-w-[58px] items-center justify-center rounded-full bg-[#e4f5ee] px-3 text-[12px] font-semibold whitespace-nowrap text-[#0a5a43] transition-colors hover:bg-[#d2efe2]"
+                            className="inline-flex h-7 min-w-[3.625rem] items-center justify-center rounded-full bg-[#e4f5ee] px-3 text-[0.75rem] font-semibold whitespace-nowrap text-[#0a5a43] transition-colors hover:bg-[#d2efe2]"
                           >
                             {actionLabel}
                           </button>
@@ -1197,13 +1197,13 @@ export function Overview({
           className={`${CARD_BASE} flex flex-col bg-white p-4`}
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold text-[#12231d]">
+            <h2 className="text-[0.9375rem] font-semibold text-[#12231d]">
               {c.channels.title}
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('reports')}
-              className="inline-flex items-center gap-1 text-[12px] font-semibold whitespace-nowrap text-[#0a664b] hover:underline"
+              className="inline-flex items-center gap-1 text-[0.75rem] font-semibold whitespace-nowrap text-[#0a664b] hover:underline"
             >
               {c.channels.viewDetails}
               <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -1215,7 +1215,7 @@ export function Overview({
               {c.channels.empty}
             </p>
           ) : (
-            <ul className="mt-3.5 flex flex-col gap-[14px]">
+            <ul className="mt-3.5 flex flex-col gap-[0.875rem]">
               {sortedChannels.map((channel, index) => {
                 const percent =
                   totalRevenue > 0
@@ -1231,20 +1231,20 @@ export function Overview({
                     key={channel.channel_code}
                     className="flex items-center gap-2"
                   >
-                    <span className="flex min-w-[96px] shrink-0 items-center gap-2">
+                    <span className="flex min-w-[6rem] shrink-0 items-center gap-2">
                       <ChannelBadge channelCode={channel.channel_code} />
-                      <span className="text-[13px] font-medium whitespace-nowrap text-[#12231d]">
+                      <span className="text-[0.8125rem] font-medium whitespace-nowrap text-[#12231d]">
                         {channelDisplayName(channel.channel_code)}
                       </span>
                     </span>
-                    <span className="w-[78px] shrink-0 text-right text-[12px] font-semibold whitespace-nowrap text-[#12231d] tabular-nums">
+                    <span className="w-[4.875rem] shrink-0 text-right text-[0.75rem] font-semibold whitespace-nowrap text-[#12231d] tabular-nums">
                       {formatCompactVnd(channel.gross_vnd, locale)}
                     </span>
-                    <span className="w-[42px] shrink-0 text-right text-[12px] font-normal whitespace-nowrap text-[#5c6d67] tabular-nums">
+                    <span className="w-[2.625rem] shrink-0 text-right text-[0.75rem] font-normal whitespace-nowrap text-[#5c6d67] tabular-nums">
                       {formatPercent(percent, channel.gross_vnd)}
                     </span>
                     <div
-                      className="h-[6px] min-w-[48px] flex-1 overflow-hidden rounded-full bg-[#e6f3ed]"
+                      className="h-[0.375rem] min-w-[3rem] flex-1 overflow-hidden rounded-full bg-[#e6f3ed]"
                       aria-hidden="true"
                     >
                       <div

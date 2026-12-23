@@ -910,7 +910,7 @@ export function CashflowHealth({
                 </strong>
                 .
               </p>
-              <p className="text-[11px] text-[#6b7a74]">{c.cs2Thresholds}</p>
+              <p className="text-[0.6875rem] text-[#6b7a74]">{c.cs2Thresholds}</p>
             </article>
 
             {/* CS3a */}
@@ -944,7 +944,7 @@ export function CashflowHealth({
                 </strong>
                 .
               </p>
-              <p className="text-[11px] text-[#6b7a74]">{c.cs3aThresholds}</p>
+              <p className="text-[0.6875rem] text-[#6b7a74]">{c.cs3aThresholds}</p>
             </article>
 
             {/* CS3b */}
@@ -973,7 +973,7 @@ export function CashflowHealth({
                 </strong>
                 .
               </p>
-              <p className="text-[11px] text-[#6b7a74]">{c.cs3bThresholds}</p>
+              <p className="text-[0.6875rem] text-[#6b7a74]">{c.cs3bThresholds}</p>
             </article>
 
             {/* CS5 */}
@@ -1002,7 +1002,7 @@ export function CashflowHealth({
                 <span className="font-mono">IN_TRANSIT</span>
                 {c.cs5AfterCode}
               </p>
-              <p className="text-[11px] text-[#6b7a74]">
+              <p className="text-[0.6875rem] text-[#6b7a74]">
                 {c.cs5Additional(
                   formatVnd(cs1MatchedVnd),
                   topChannelCode,
@@ -1193,7 +1193,7 @@ export function CashflowHealth({
               )}
 
               {/* Simulated AI 3-point summary inside preview */}
-              <div className="space-y-2.5 rounded-[12px] border border-[#dceae3] bg-[#f8fcfa] p-3.5">
+              <div className="space-y-2.5 rounded-[0.75rem] border border-[#dceae3] bg-[#f8fcfa] p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#12231d]">
                     <Sparkles

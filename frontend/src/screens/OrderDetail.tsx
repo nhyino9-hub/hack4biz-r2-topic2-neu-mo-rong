@@ -326,11 +326,11 @@ export function OrderDetail({
                       {order.evidence.map((item) => (
                         <li
                           key={`${item.source}-${item.record_id}`}
-                          className="relative pb-3 pl-9 before:absolute before:top-4 before:-bottom-1 before:left-[13px] before:w-px before:bg-border last:pb-0 last:before:hidden"
+                          className="relative pb-3 pl-9 before:absolute before:top-4 before:-bottom-1 before:left-[0.8125rem] before:w-px before:bg-border last:pb-0 last:before:hidden"
                         >
                           <span
                             aria-hidden="true"
-                            className={`absolute top-4 left-[9px] size-2.5 rounded-full ${item.mismatch ? 'bg-destructive' : 'bg-[#b8b3a9]'}`}
+                            className={`absolute top-4 left-[0.5625rem] size-2.5 rounded-full ${item.mismatch ? 'bg-destructive' : 'bg-[#b8b3a9]'}`}
                           />
                           <div className={`rounded-lg border p-3 ${item.mismatch ? 'border-destructive/50 bg-[#fdf3f2]' : 'border-border'}`}>
                             <div className="flex flex-wrap items-baseline justify-between gap-x-3">

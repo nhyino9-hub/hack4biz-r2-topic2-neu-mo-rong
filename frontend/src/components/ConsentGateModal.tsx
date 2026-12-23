@@ -122,13 +122,13 @@ export function ConsentGateModal({
       aria-modal="true"
       aria-labelledby="dosana-consent-gate-title"
     >
-      <div className="dosana-card w-full max-w-lg overflow-hidden rounded-[22px] border border-surface-border bg-card shadow-xl">
+      <div className="dosana-card w-full max-w-lg overflow-hidden rounded-[1.375rem] border border-surface-border bg-card shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-surface-border-subtle bg-surface-tint px-5 py-3.5">
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-dark">
             <ShieldCheck className="size-4 text-brand" aria-hidden="true" />
             <span>{t(locale, 'consentModal.badge')}</span>
-            <span className="rounded-full bg-card px-2 py-0.5 font-mono text-[10.5px] font-semibold text-ink-secondary">
+            <span className="rounded-full bg-card px-2 py-0.5 font-mono text-[0.65625rem] font-semibold text-ink-secondary">
               {purpose}
             </span>
           </span>
@@ -148,11 +148,11 @@ export function ConsentGateModal({
           <div className="space-y-1.5">
             <h2
               id="dosana-consent-gate-title"
-              className="text-[16px] font-bold tracking-tight text-ink"
+              className="text-[1rem] font-bold tracking-tight text-ink"
             >
               {t(locale, keys.titleKey)}
             </h2>
-            <p className="text-[13.5px] leading-relaxed text-ink-secondary">
+            <p className="text-[0.84375rem] leading-relaxed text-ink-secondary">
               {t(locale, keys.descKey, {
                 merchant: `${merchant.trade_name} (${merchant.merchant_id})`,
               })}

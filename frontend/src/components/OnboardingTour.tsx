@@ -294,9 +294,9 @@ export function OnboardingTour({
               event.preventDefault()
               onSkip()
             }}
-            className="dosana-popover z-50 w-[min(360px,calc(100vw-24px))] rounded-[18px] outline-none print:hidden"
+            className="dosana-popover z-50 w-[min(22.5rem,calc(100vw-1.5rem))] rounded-[1.125rem] outline-none print:hidden"
           >
-            <div className="max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-[18px] bg-card">
+            <div className="max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-[1.125rem] bg-card">
               {/* Header */}
               <div className="flex items-center justify-between gap-2 border-b border-surface-border-subtle bg-card px-3.5 py-2.5">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-dark tabular-nums">
@@ -333,13 +333,13 @@ export function OnboardingTour({
                   <div className="min-w-0 space-y-1" aria-live="polite">
                     <h2
                       id={TITLE_ID}
-                      className="text-[14.5px] leading-snug font-bold tracking-tight text-ink"
+                      className="text-[0.90625rem] leading-snug font-bold tracking-tight text-ink"
                     >
                       {t(locale, step.titleKey)}
                     </h2>
                     <p
                       id={BODY_ID}
-                      className="text-[12.5px] leading-relaxed text-ink-secondary"
+                      className="text-[0.78125rem] leading-relaxed text-ink-secondary"
                     >
                       {t(locale, step.bodyKey)}
                     </p>

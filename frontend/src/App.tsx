@@ -826,7 +826,7 @@ function App() {
           aria-label={
             locale === 'en' ? 'DOSANA navigation' : 'Thanh điều hướng DOSANA'
           }
-          className="dosana-sidebar relative overflow-hidden rounded-[20px] text-white print:hidden lg:flex lg:w-[196px] lg:shrink-0 lg:flex-col lg:self-stretch"
+          className="dosana-sidebar relative overflow-hidden rounded-[1.25rem] text-white print:hidden lg:flex lg:w-[12.25rem] lg:shrink-0 lg:flex-col lg:self-stretch"
         >
           {/* Decorative soft lighter-green concentric arcs + radial glow */}
           <div
@@ -835,20 +835,20 @@ function App() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-[60px] -left-[150px] hidden size-[380px] rounded-full bg-brand-accent/55 ring-1 ring-white/20 lg:block"
+            className="pointer-events-none absolute -bottom-[3.75rem] -left-[9.375rem] hidden size-[23.75rem] rounded-full bg-brand-accent/55 ring-1 ring-white/20 lg:block"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-[110px] -left-[40px] hidden size-[300px] rounded-full bg-white/[0.10] ring-1 ring-white/20 lg:block"
+            className="pointer-events-none absolute -bottom-[6.875rem] -left-[2.5rem] hidden size-[18.75rem] rounded-full bg-white/[0.10] ring-1 ring-white/20 lg:block"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-[150px] left-[40px] hidden size-[240px] rounded-full bg-chart-3/40 ring-1 ring-white/15 lg:block"
+            className="pointer-events-none absolute -bottom-[9.375rem] left-[2.5rem] hidden size-[15rem] rounded-full bg-chart-3/40 ring-1 ring-white/15 lg:block"
           />
 
           {/* Brand Logo */}
           <div className="relative z-10 flex shrink-0 items-center px-4 pt-3.5 pb-2.5 lg:px-4 lg:pt-5 lg:pb-5">
-            <BrandLogo variant="dark" className="h-7 lg:h-[30px]" />
+            <BrandLogo variant="dark" className="h-7 lg:h-[1.875rem]" />
           </div>
 
           {/* Navigation Items (Role-filtered) */}
@@ -870,20 +870,20 @@ function App() {
                   data-tour={`nav-${item.id}`}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => handleNavigate(item.id)}
-                  className={`flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-2.5 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:w-full lg:text-[13.5px] ${
+                  className={`flex h-9 shrink-0 items-center gap-2 rounded-[0.625rem] px-2.5 text-[0.8125rem] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:w-full lg:text-[0.84375rem] ${
                     isActive
                       ? 'bg-white/15 font-semibold text-white'
                       : 'font-normal text-white/85 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <Icon
-                    className="size-[17px] shrink-0"
+                    className="size-[1.0625rem] shrink-0"
                     strokeWidth={isActive ? 2 : 1.75}
                     aria-hidden="true"
                   />
                   <span>{t(locale, item.labelKey)}</span>
                   {badgeCount !== null && (
-                    <span className="ml-1 inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-full bg-status-danger-solid px-1.5 text-[11px] leading-none font-semibold text-white tabular-nums lg:ml-auto">
+                    <span className="ml-1 inline-flex h-[1.125rem] min-w-[1.375rem] items-center justify-center rounded-full bg-status-danger-solid px-1.5 text-[0.6875rem] leading-none font-semibold text-white tabular-nums lg:ml-auto">
                       {badgeCount}
                     </span>
                   )}
@@ -905,22 +905,22 @@ function App() {
                   d="M2.5 3.5L8.2 13.5h2.2L4.7 3.5H2.5Zm6.2 0L12.6 10.4 16.5 3.5h-2.3l-1.6 3.1-1.6-3.1H8.7Z"
                 />
               </svg>
-              <span className="text-[15px] font-bold tracking-tight text-white">
+              <span className="text-[0.9375rem] font-bold tracking-tight text-white">
                 VPBank
               </span>
             </div>
-            <p className="mt-1.5 text-[11px] leading-snug text-white/90">
+            <p className="mt-1.5 text-[0.6875rem] leading-snug text-white/90">
               {t(locale, 'shell.vpbankTagline')}
             </p>
           </div>
         </aside>
 
         {/* Main White-to-Mint Rounded Panel */}
-        <div className="dosana-shell relative flex min-w-0 flex-1 flex-col self-stretch rounded-[24px] px-3.5 pt-3.5 pb-0 lg:h-full lg:min-h-0 print:h-auto print:overflow-visible print:rounded-none print:bg-white print:bg-none print:p-0 print:shadow-none xl:px-5 xl:pt-4">
+        <div className="dosana-shell relative flex min-w-0 flex-1 flex-col self-stretch rounded-[1.5rem] px-3.5 pt-3.5 pb-0 lg:h-full lg:min-h-0 print:h-auto print:overflow-visible print:rounded-none print:bg-white print:bg-none print:p-0 print:shadow-none xl:px-5 xl:pt-4">
           {/* Subtle diagonal mint light accent in top-right */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px] print:hidden"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[1.5rem] print:hidden"
           >
             <div className="absolute -top-12 right-20 hidden h-56 w-72 -skew-x-24 bg-gradient-to-b from-status-success-bg/60 to-transparent lg:block" />
           </div>
@@ -929,7 +929,7 @@ function App() {
           <header className="relative z-40 mb-3.5 flex shrink-0 flex-wrap items-start justify-between gap-3 print:hidden">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[22px] leading-tight font-bold tracking-tight text-ink sm:text-[24px]">
+                <h1 className="text-[1.375rem] leading-tight font-bold tracking-tight text-ink sm:text-[1.5rem]">
                   {selectedMerchant
                     ? t(locale, 'shell.greetingMerchant', {
                         name: selectedMerchant.trade_name,
@@ -938,18 +938,18 @@ function App() {
                 </h1>
                 <Badge
                   variant="outline"
-                  className="border-surface-border bg-status-success-bg text-[11px] font-semibold text-status-success-fg"
+                  className="border-surface-border bg-status-success-bg text-[0.6875rem] font-semibold text-status-success-fg"
                 >
                   {t(locale, roleBadgeKey(session))}
                 </Badge>
               </div>
-              <p className="mt-1 text-[13px] text-ink-muted">
+              <p className="mt-1 text-[0.8125rem] text-ink-muted">
                 {isRm
                   ? t(locale, 'shell.subtitleRm')
                   : t(locale, 'shell.subtitleMerchant')}
               </p>
               {effectiveNav === 'overview' && (
-                <div className="mt-0.5 [&_p]:text-[11px] [&_p]:text-ink-muted">
+                <div className="mt-0.5 [&_p]:text-[0.6875rem] [&_p]:text-ink-muted">
                   <MockNotice locale={locale} />
                 </div>
               )}
@@ -957,7 +957,7 @@ function App() {
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Dynamic Data Cut-off Label */}
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-subtle tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-ink-subtle tabular-nums">
                 <Calendar
                   className="size-3.5 shrink-0 text-ink-muted"
                   aria-hidden="true"
@@ -985,7 +985,7 @@ function App() {
                     type="button"
                     aria-pressed={locale === lang}
                     onClick={() => handleLocaleChange(lang)}
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase transition-colors ${
+                    className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold uppercase transition-colors ${
                       locale === lang
                         ? 'bg-brand text-white'
                         : 'text-ink-secondary hover:bg-surface-hover'
@@ -1001,7 +1001,7 @@ function App() {
                 type="button"
                 onClick={handleReplayTour}
                 aria-label={t(locale, 'shell.replayTourAria')}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[12px] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[0.75rem] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 <Compass className="size-3.5 text-brand" aria-hidden="true" />
                 <span>{t(locale, 'shell.replayTour')}</span>
@@ -1013,7 +1013,7 @@ function App() {
                 onClick={handleSignOut}
                 aria-label={t(locale, 'shell.signOut')}
                 title={t(locale, 'shell.signOut')}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[12px] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-surface-border bg-card px-2.5 text-[0.75rem] font-medium text-ink-secondary shadow-xs transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 <LogOut className="size-3.5 text-ink-muted" aria-hidden="true" />
                 <span>{t(locale, 'shell.signOut')}</span>
@@ -1068,7 +1068,7 @@ function App() {
                     >
                       <span
                         aria-hidden="true"
-                        className="inline-flex size-9 items-center justify-center rounded-full bg-brand-dark text-[13px] font-semibold tracking-wide text-white"
+                        className="inline-flex size-9 items-center justify-center rounded-full bg-brand-dark text-[0.8125rem] font-semibold tracking-wide text-white"
                       >
                         {getMerchantInitials(selectedMerchant.trade_name)}
                       </span>
@@ -1109,21 +1109,21 @@ function App() {
                 role="dialog"
                 tabIndex={-1}
                 aria-label={t(locale, 'shell.priorityAlerts')}
-                className="dosana-popover absolute top-full right-0 z-40 mt-2 max-h-[calc(100vh-5.5rem)] w-full max-w-[340px] overflow-y-auto rounded-2xl p-3 focus:outline-none"
+                className="dosana-popover absolute top-full right-0 z-40 mt-2 max-h-[calc(100vh-5.5rem)] w-full max-w-[21.25rem] overflow-y-auto rounded-2xl p-3 focus:outline-none"
               >
                 <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[13px] font-semibold text-ink">
+                  <h2 className="text-[0.8125rem] font-semibold text-ink">
                     {t(locale, 'shell.priorityAlerts')}
                   </h2>
                   {openOrders.length > 0 && (
-                    <span className="text-[11.5px] font-medium text-ink-muted tabular-nums">
+                    <span className="text-[0.71875rem] font-medium text-ink-muted tabular-nums">
                       Top {urgentOrders.length}/{openOrders.length}
                     </span>
                   )}
                 </div>
 
                 {urgentOrders.length === 0 ? (
-                  <p className="rounded-xl bg-surface-subtle px-3 py-4 text-center text-[12.5px] text-ink-muted">
+                  <p className="rounded-xl bg-surface-subtle px-3 py-4 text-center text-[0.78125rem] text-ink-muted">
                     {t(locale, 'shell.noAlerts')}
                   </p>
                 ) : (
@@ -1139,18 +1139,18 @@ function App() {
                             className="w-full rounded-xl border border-transparent bg-surface-subtle p-2.5 text-left transition-colors hover:border-surface-border-hover hover:bg-surface-hover"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[12px] font-semibold text-ink tabular-nums">
+                              <span className="font-mono text-[0.75rem] font-semibold text-ink tabular-nums">
                                 {order.order_id}
                                 <span className="ml-1.5 font-sans font-normal text-ink-muted">
                                   · {channelDisplayName(order.channel_code)}
                                 </span>
                               </span>
-                              <span className="shrink-0 text-[12px] font-semibold text-ink tabular-nums">
+                              <span className="shrink-0 text-[0.75rem] font-semibold text-ink tabular-nums">
                                 {formatVnd(amount)}
                               </span>
                             </div>
                             <div className="mt-1.5 flex items-center justify-between gap-2">
-                              <span className="min-w-0 truncate text-[11.5px] text-ink-secondary">
+                              <span className="min-w-0 truncate text-[0.71875rem] text-ink-secondary">
                                 {rootCauseName(order.root_cause_code, locale)}
                               </span>
                               <StatusPill kind={kind} locale={locale} />
@@ -1167,7 +1167,7 @@ function App() {
                     <button
                       type="button"
                       onClick={() => handleNavigate('orders')}
-                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[12px] font-semibold text-brand-dark transition-colors hover:bg-surface-hover"
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[0.75rem] font-semibold text-brand-dark transition-colors hover:bg-surface-hover"
                     >
                       {t(locale, 'shell.viewAllOrders')}
                       <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -1387,11 +1387,11 @@ function App() {
         >
           <img src="/brand/dosa-wave.png" alt="" aria-hidden="true" width={256} height={285} draggable={false} className="pointer-events-none -mt-5 mb-0.5 h-16 w-auto shrink-0 select-none self-end object-contain" />
           <span className="flex flex-col items-start leading-tight">
-            <span className="flex items-center gap-1 text-[13px] font-semibold tracking-tight">
+            <span className="flex items-center gap-1 text-[0.8125rem] font-semibold tracking-tight">
               <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
               {t(locale, 'shell.askAiTitle')}
             </span>
-            <span className="text-[10px] font-medium text-white/85">
+            <span className="text-[0.625rem] font-medium text-white/85">
               {t(locale, 'shell.askAiSubtitle')}
             </span>
           </span>
