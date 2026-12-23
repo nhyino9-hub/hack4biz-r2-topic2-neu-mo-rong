@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CircleAlert, X } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import { useRevenueRepository } from '@/di/context'
 import {
   isAnomalousOrder,
@@ -64,6 +64,19 @@ const PRIORITY_LABEL: Record<OrderPriority, string> = {
   NONE: 'Không',
 }
 
+const PRIORITY_LABEL_EN: Record<OrderPriority, string> = {
+  P1: 'P1',
+  P2: 'P2',
+  P3: 'P3',
+  NONE: 'None',
+}
+
+function priorityLabel(priority: OrderPriority, locale: Locale): string {
+  return locale === 'en'
+    ? (PRIORITY_LABEL_EN[priority] ?? priority)
+    : (PRIORITY_LABEL[priority] ?? priority)
+}
+
 const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
   NONE: 'Không cần duyệt',
   PROPOSED: 'Đã đề xuất',
@@ -71,6 +84,116 @@ const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
   APPROVED: 'Đã duyệt',
   REJECTED: 'Từ chối',
 }
+
+const APPROVAL_STATUS_LABEL_EN: Record<ApprovalStatus, string> = {
+  NONE: 'No approval required',
+  PROPOSED: 'Proposed',
+  PENDING_APPROVAL: 'Pending approval',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+}
+
+function approvalStatusLabel(status: ApprovalStatus, locale: Locale): string {
+  return locale === 'en'
+    ? (APPROVAL_STATUS_LABEL_EN[status] ?? status)
+    : (APPROVAL_STATUS_LABEL[status] ?? status)
+}
+
+const LOAD_ERROR_FALLBACK = 'Không thể tải danh sách đơn hàng.'
+
+const COPY = {
+  vi: {
+    loadError: LOAD_ERROR_FALLBACK,
+    onlyAnomalies: 'Chỉ đơn bất thường',
+    chipChannel: (channel: string) => `Kênh: ${channel}`,
+    chipRootCause: (name: string) => `Nguyên nhân: ${name}`,
+    chipPriority: (label: string) => `Ưu tiên: ${label}`,
+    chipApproval: (label: string) => `Duyệt: ${label}`,
+    chipPeriod: (range: string) => `Khoảng ngày: ${range}`,
+    chipSearch: (query: string) => `Mã đơn: "${query}"`,
+    loading: 'Đang tải danh sách đơn hàng...',
+    notFoundLive: 'Chưa có dữ liệu đơn hàng cho cửa hàng này.',
+    notFoundMock: 'Chưa có dữ liệu mock cho cửa hàng này',
+    retry: 'Thử lại',
+    filterSectionAria: 'Bộ lọc đơn hàng',
+    searchLabel: 'Tìm mã đơn hàng',
+    searchPlaceholder: 'Ví dụ: ORD-00047',
+    channelLabel: 'Kênh bán hàng',
+    allChannels: 'Tất cả kênh',
+    rootCauseLabel: 'Nguyên nhân',
+    allRootCauses: 'Tất cả nguyên nhân',
+    priorityLabel: 'Mức ưu tiên',
+    allPriorities: 'Tất cả mức ưu tiên',
+    approvalStatusLabel: 'Trạng thái duyệt',
+    allStatuses: 'Tất cả trạng thái',
+    showingCount: (filtered: number, total: number, merchantId: string) =>
+      `Hiển thị ${intFormatter.format(filtered)} / ${intFormatter.format(total)} đơn hàng của ${merchantId}`,
+    clearFilters: 'Xóa bộ lọc',
+    activeFiltersAria: 'Bộ lọc đang áp dụng',
+    listSectionAria: 'Danh sách đơn hàng',
+    queueTitle: 'Hàng đợi đơn hàng',
+    queueDesc:
+      'Nhấn vào một dòng để xem chi tiết đối soát và bằng chứng đơn hàng.',
+    emptyQueue: 'Cửa hàng này hiện chưa có đơn hàng nào trong hàng đợi.',
+    emptyFiltered: 'Không có đơn hàng nào khớp với điều kiện lọc hiện tại.',
+    colOrderId: 'Mã đơn',
+    colChannel: 'Kênh',
+    colOrderTime: 'Thời gian đặt',
+    colCustomerPayable: 'Khách phải trả',
+    colRootCause: 'Nguyên nhân',
+    colPriority: 'Ưu tiên',
+    colOpenExposure: 'Sai lệch mở',
+    colApprovalLevel: 'Cấp duyệt',
+    colApprovalStatus: 'Trạng thái duyệt',
+    inTransitHint: 'Không cần hành động — chờ hết hạn',
+    approvalLevel: (level: number) => `Cấp ${level}`,
+  },
+  en: {
+    loadError: 'Unable to load the order list.',
+    onlyAnomalies: 'Anomalous orders only',
+    chipChannel: (channel: string) => `Channel: ${channel}`,
+    chipRootCause: (name: string) => `Root cause: ${name}`,
+    chipPriority: (label: string) => `Priority: ${label}`,
+    chipApproval: (label: string) => `Approval: ${label}`,
+    chipPeriod: (range: string) => `Date range: ${range}`,
+    chipSearch: (query: string) => `Order ID: "${query}"`,
+    loading: 'Loading orders...',
+    notFoundLive: 'No order data for this shop yet.',
+    notFoundMock: 'No sample data for this shop yet',
+    retry: 'Retry',
+    filterSectionAria: 'Order filters',
+    searchLabel: 'Search order ID',
+    searchPlaceholder: 'e.g. ORD-00047',
+    channelLabel: 'Sales channel',
+    allChannels: 'All channels',
+    rootCauseLabel: 'Root cause',
+    allRootCauses: 'All root causes',
+    priorityLabel: 'Priority',
+    allPriorities: 'All priorities',
+    approvalStatusLabel: 'Approval status',
+    allStatuses: 'All statuses',
+    showingCount: (filtered: number, total: number, merchantId: string) =>
+      `Showing ${intFormatter.format(filtered)} of ${intFormatter.format(total)} ${total === 1 ? 'order' : 'orders'} for ${merchantId}`,
+    clearFilters: 'Clear filters',
+    activeFiltersAria: 'Active filters',
+    listSectionAria: 'Order list',
+    queueTitle: 'Order queue',
+    queueDesc: 'Click a row to view reconciliation details and order evidence.',
+    emptyQueue: 'This shop has no orders in the queue yet.',
+    emptyFiltered: 'No orders match the current filters.',
+    colOrderId: 'Order ID',
+    colChannel: 'Channel',
+    colOrderTime: 'Order time',
+    colCustomerPayable: 'Customer payable',
+    colRootCause: 'Root cause',
+    colPriority: 'Priority',
+    colOpenExposure: 'Open discrepancy',
+    colApprovalLevel: 'Approval level',
+    colApprovalStatus: 'Approval status',
+    inTransitHint: 'No action needed — awaiting payout window',
+    approvalLevel: (level: number) => `Level ${level}`,
+  },
+} as const
 
 export interface OrderOpenRequest {
   orderId: string
@@ -110,6 +233,7 @@ export function Orders({
   onOpenConsent,
 }: OrdersProps) {
   const revenueRepo = useRevenueRepository()
+  const c = COPY[locale]
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [loading, setLoading] = useState<boolean>(true)
   const [notFound, setNotFound] = useState<boolean>(false)
@@ -223,9 +347,7 @@ export function Orders({
         setOrders([])
         setNotFound(false)
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải danh sách đơn hàng.',
+          err instanceof Error ? err.message : LOAD_ERROR_FALLBACK,
         )
       })
       .finally(() => {
@@ -326,49 +448,53 @@ export function Orders({
   if (onlyAnomaliesFilter) {
     activeFilterChips.push({
       key: 'only_anomalies',
-      label: 'Chỉ đơn bất thường',
+      label: c.onlyAnomalies,
       onClear: () => setOnlyAnomaliesFilter(false),
     })
   }
   if (channelFilter) {
     activeFilterChips.push({
       key: 'channel',
-      label: `Kênh: ${channelFilter}`,
+      label: c.chipChannel(channelFilter),
       onClear: () => setChannelFilter(''),
     })
   }
   if (rootCauseFilter) {
     activeFilterChips.push({
       key: 'root_cause',
-      label: `Nguyên nhân: ${rootCauseName(rootCauseFilter)}`,
+      label: c.chipRootCause(rootCauseName(rootCauseFilter, locale)),
       onClear: () => setRootCauseFilter(''),
     })
   }
   if (priorityFilter) {
     activeFilterChips.push({
       key: 'priority',
-      label: `Ưu tiên: ${PRIORITY_LABEL[priorityFilter as OrderPriority] ?? priorityFilter}`,
+      label: c.chipPriority(
+        priorityLabel(priorityFilter as OrderPriority, locale),
+      ),
       onClear: () => setPriorityFilter(''),
     })
   }
   if (approvalStatusFilter) {
     activeFilterChips.push({
       key: 'approval',
-      label: `Duyệt: ${APPROVAL_STATUS_LABEL[approvalStatusFilter as ApprovalStatus] ?? approvalStatusFilter}`,
+      label: c.chipApproval(
+        approvalStatusLabel(approvalStatusFilter as ApprovalStatus, locale),
+      ),
       onClear: () => setApprovalStatusFilter(''),
     })
   }
   if (periodFilter) {
     activeFilterChips.push({
       key: 'period',
-      label: `Khoảng ngày: ${formatOrderDateRange(periodFilter)}`,
+      label: c.chipPeriod(formatOrderDateRange(periodFilter)),
       onClear: () => setPeriodFilter(null),
     })
   }
   if (normalizedQuery) {
     activeFilterChips.push({
       key: 'search',
-      label: `Mã đơn: "${searchQuery.trim()}"`,
+      label: c.chipSearch(searchQuery.trim()),
       onClear: () => setSearchQuery(''),
     })
   }
@@ -386,14 +512,20 @@ export function Orders({
     onClearOrderFilterRequest?.()
   }
 
+  const displayError = error
+    ? error === LOAD_ERROR_FALLBACK
+      ? c.loadError
+      : errorText(error, locale)
+    : null
+
   return (
     <div className="space-y-4">
-      <MockNotice />
+      <MockNotice locale={locale} />
 
       {loading && (
         <Card role="status" aria-live="polite">
           <CardContent className="text-sm text-muted-foreground">
-            Đang tải danh sách đơn hàng...
+            {c.loading}
           </CardContent>
         </Card>
       )}
@@ -401,21 +533,19 @@ export function Orders({
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {revenueRepo.isLiveMode()
-              ? 'Chưa có dữ liệu đơn hàng cho cửa hàng này.'
-              : 'Chưa có dữ liệu mock cho cửa hàng này'}
+            {revenueRepo.isLiveMode() ? c.notFoundLive : c.notFoundMock}
           </CardContent>
         </Card>
       )}
 
-      {!loading && error && (
+      {!loading && displayError && (
         <Alert
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
           <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>{error}</span>
+            <span>{displayError}</span>
             <Button
               type="button"
               variant="outline"
@@ -427,7 +557,7 @@ export function Orders({
                 setRetryCount((n) => n + 1)
               }}
             >
-              Thử lại
+              {c.retry}
             </Button>
           </AlertDescription>
         </Alert>
@@ -435,7 +565,7 @@ export function Orders({
 
       {!loading && !notFound && !error && (
         <>
-          <section aria-label="Bộ lọc đơn hàng">
+          <section aria-label={c.filterSectionAria}>
             <Card>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -444,13 +574,13 @@ export function Orders({
                       htmlFor="order-search"
                       className="text-xs font-semibold text-muted-foreground"
                     >
-                      Tìm mã đơn hàng
+                      {c.searchLabel}
                     </Label>
                     <Input
                       id="order-search"
                       type="search"
                       className="h-9 bg-card"
-                      placeholder="Ví dụ: ORD-00047"
+                      placeholder={c.searchPlaceholder}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                     />
@@ -461,7 +591,7 @@ export function Orders({
                       htmlFor="filter-channel"
                       className="text-xs font-semibold text-muted-foreground"
                     >
-                      Kênh bán hàng
+                      {c.channelLabel}
                     </Label>
                     <Select
                       value={channelFilter || ALL_FILTER_VALUE}
@@ -479,7 +609,7 @@ export function Orders({
                       </SelectTrigger>
                       <SelectContent position="popper" className="max-h-72">
                         <SelectItem value={ALL_FILTER_VALUE}>
-                          Tất cả kênh
+                          {c.allChannels}
                         </SelectItem>
                         {channelOptions
                           .filter((v) => v.length > 0 && v !== ALL_FILTER_VALUE)
@@ -497,7 +627,7 @@ export function Orders({
                       htmlFor="filter-root-cause"
                       className="text-xs font-semibold text-muted-foreground"
                     >
-                      Nguyên nhân
+                      {c.rootCauseLabel}
                     </Label>
                     <Select
                       value={rootCauseFilter || ALL_FILTER_VALUE}
@@ -515,13 +645,13 @@ export function Orders({
                       </SelectTrigger>
                       <SelectContent position="popper" className="max-h-72">
                         <SelectItem value={ALL_FILTER_VALUE}>
-                          Tất cả nguyên nhân
+                          {c.allRootCauses}
                         </SelectItem>
                         {rootCauseOptions
                           .filter((v) => v.length > 0 && v !== ALL_FILTER_VALUE)
                           .map((code) => (
                           <SelectItem key={code} value={code}>
-                            {rootCauseName(code)}
+                            {rootCauseName(code, locale)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -533,7 +663,7 @@ export function Orders({
                       htmlFor="filter-priority"
                       className="text-xs font-semibold text-muted-foreground"
                     >
-                      Mức ưu tiên
+                      {c.priorityLabel}
                     </Label>
                     <Select
                       value={priorityFilter || ALL_FILTER_VALUE}
@@ -551,11 +681,11 @@ export function Orders({
                       </SelectTrigger>
                       <SelectContent position="popper" className="max-h-72">
                         <SelectItem value={ALL_FILTER_VALUE}>
-                          Tất cả mức ưu tiên
+                          {c.allPriorities}
                         </SelectItem>
                         {priorityOptions.map((priority) => (
                           <SelectItem key={priority} value={priority}>
-                            {PRIORITY_LABEL[priority] ?? priority}
+                            {priorityLabel(priority, locale)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -567,7 +697,7 @@ export function Orders({
                       htmlFor="filter-approval-status"
                       className="text-xs font-semibold text-muted-foreground"
                     >
-                      Trạng thái duyệt
+                      {c.approvalStatusLabel}
                     </Label>
                     <Select
                       value={approvalStatusFilter || ALL_FILTER_VALUE}
@@ -585,7 +715,7 @@ export function Orders({
                       </SelectTrigger>
                       <SelectContent position="popper" className="max-h-72">
                         <SelectItem value={ALL_FILTER_VALUE}>
-                          Tất cả trạng thái
+                          {c.allStatuses}
                         </SelectItem>
                         {approvalStatusOptions
                           .filter(
@@ -595,7 +725,7 @@ export function Orders({
                           )
                           .map((status) => (
                           <SelectItem key={status} value={status}>
-                            {APPROVAL_STATUS_LABEL[status] ?? status} ({status})
+                            {approvalStatusLabel(status, locale)} ({status})
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -616,12 +746,14 @@ export function Orders({
                       }`}
                     >
                       <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span>Chỉ đơn bất thường</span>
+                      <span>{c.onlyAnomalies}</span>
                     </button>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      Hiển thị {intFormatter.format(filteredOrders.length)} /{' '}
-                      {intFormatter.format(orders.length)} đơn hàng của{' '}
-                      {merchant.merchant_id}
+                      {c.showingCount(
+                        filteredOrders.length,
+                        orders.length,
+                        merchant.merchant_id,
+                      )}
                     </span>
                   </div>
                   {hasActiveFilters && (
@@ -632,14 +764,14 @@ export function Orders({
                       onClick={resetAllFilters}
                     >
                       <X className="size-3.5" aria-hidden="true" />
-                      Xóa bộ lọc
+                      {c.clearFilters}
                     </Button>
                   )}
                 </div>
 
                 {activeFilterChips.length > 0 && (
                   <div
-                    aria-label="Bộ lọc đang áp dụng"
+                    aria-label={c.activeFiltersAria}
                     className="flex flex-wrap items-center gap-1.5"
                   >
                     {activeFilterChips.map((chip) => (
@@ -664,44 +796,41 @@ export function Orders({
             </Card>
           </section>
 
-          <section aria-label="Danh sách đơn hàng">
+          <section aria-label={c.listSectionAria}>
             <Card>
               <CardHeader>
                 <CardTitle>
-                  <h3 className="text-base font-semibold">Hàng đợi đơn hàng</h3>
+                  <h3 className="text-base font-semibold">{c.queueTitle}</h3>
                 </CardTitle>
-                <CardDescription>
-                  Nhấn vào một dòng để xem chi tiết đối soát và bằng chứng đơn
-                  hàng.
-                </CardDescription>
+                <CardDescription>{c.queueDesc}</CardDescription>
               </CardHeader>
 
               <CardContent>
                 {orders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    Cửa hàng này hiện chưa có đơn hàng nào trong hàng đợi.
+                    {c.emptyQueue}
                   </p>
                 ) : filteredOrders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    Không có đơn hàng nào khớp với điều kiện lọc hiện tại.
+                    {c.emptyFiltered}
                   </p>
                 ) : (
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead scope="col">Mã đơn</TableHead>
-                        <TableHead scope="col">Kênh</TableHead>
-                        <TableHead scope="col">Thời gian đặt</TableHead>
+                        <TableHead scope="col">{c.colOrderId}</TableHead>
+                        <TableHead scope="col">{c.colChannel}</TableHead>
+                        <TableHead scope="col">{c.colOrderTime}</TableHead>
                         <TableHead scope="col" className="text-right">
-                          Khách phải trả
+                          {c.colCustomerPayable}
                         </TableHead>
-                        <TableHead scope="col">Nguyên nhân</TableHead>
-                        <TableHead scope="col">Ưu tiên</TableHead>
+                        <TableHead scope="col">{c.colRootCause}</TableHead>
+                        <TableHead scope="col">{c.colPriority}</TableHead>
                         <TableHead scope="col" className="text-right">
-                          Sai lệch mở
+                          {c.colOpenExposure}
                         </TableHead>
-                        <TableHead scope="col">Cấp duyệt</TableHead>
-                        <TableHead scope="col">Trạng thái duyệt</TableHead>
+                        <TableHead scope="col">{c.colApprovalLevel}</TableHead>
+                        <TableHead scope="col">{c.colApprovalStatus}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -743,28 +872,27 @@ export function Orders({
                           <TableCell className="whitespace-normal">
                             <span className="font-mono text-xs">
                               <span className="block font-sans text-sm">
-                                {rootCauseName(order.root_cause_code)}
+                                {rootCauseName(order.root_cause_code, locale)}
                               </span>
                               {order.root_cause_code}
                             </span>
                             {order.root_cause_code === 'IN_TRANSIT' && (
                               <div className="mt-0.5 text-xs text-muted-foreground">
-                                Không cần hành động — chờ hết hạn
+                                {c.inTransitHint}
                               </div>
                             )}
                           </TableCell>
                           <TableCell>
-                            {PRIORITY_LABEL[order.priority] ?? order.priority}
+                            {priorityLabel(order.priority, locale)}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
                             {formatVnd(order.open_exposure_vnd)}
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
-                            Cấp {order.approval_level}
+                            {c.approvalLevel(order.approval_level)}
                           </TableCell>
                           <TableCell>
-                            {APPROVAL_STATUS_LABEL[order.approval_status] ??
-                              order.approval_status}
+                            {approvalStatusLabel(order.approval_status, locale)}
                           </TableCell>
                         </TableRow>
                       ))}

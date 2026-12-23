@@ -11,6 +11,7 @@ import {
   Sparkles,
   TriangleAlert,
 } from 'lucide-react'
+import { errorText } from '@/application/errors'
 import { useOperationsRepository } from '@/di/context'
 import { formatIsoDateToVn } from '@/domain/approval'
 import { t } from '@/domain/i18n'
@@ -30,10 +31,31 @@ import { Button } from '@/components/ui/button'
 export interface DailySummaryCardProps {
   merchant: Merchant
   orders: OrderSummary[]
-  locale: Locale
+  locale?: Locale
   onOpenOrder: (orderId: string) => void
   onAsOfDateChange?: (asOfDate: string) => void
 }
+
+const FALLBACK_LOAD_ERROR = 'Không thể tải tóm tắt đối soát chủ động.'
+const FALLBACK_ALERT_ERROR = 'Không thể gửi cảnh báo lúc này.'
+
+const COPY = {
+  vi: {
+    loadError: FALLBACK_LOAD_ERROR,
+    alertErrorFallback: FALLBACK_ALERT_ERROR,
+    ordersUnit: (count: number) => {
+      void count
+      return 'đơn'
+    },
+    alertFailed: 'Gửi cảnh báo thất bại — vui lòng thử lại.',
+  },
+  en: {
+    loadError: 'Unable to load the proactive daily summary.',
+    alertErrorFallback: 'Unable to send the alert right now.',
+    ordersUnit: (count: number) => (count === 1 ? 'order' : 'orders'),
+    alertFailed: 'Alert delivery failed — please retry.',
+  },
+} as const
 
 const pctFormatter = new Intl.NumberFormat('vi-VN', {
   minimumFractionDigits: 1,
@@ -43,10 +65,11 @@ const pctFormatter = new Intl.NumberFormat('vi-VN', {
 export function DailySummaryCard({
   merchant,
   orders,
-  locale,
+  locale = 'vi',
   onOpenOrder,
   onAsOfDateChange,
 }: DailySummaryCardProps) {
+  const c = COPY[locale]
   const opsRepo = useOperationsRepository()
   const [summary, setSummary] = useState<DailySummary | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
@@ -86,11 +109,7 @@ export function DailySummaryCard({
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Không thể tải tóm tắt đối soát chủ động.',
-        )
+        setError(err instanceof Error ? err.message : FALLBACK_LOAD_ERROR)
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -109,11 +128,7 @@ export function DailySummaryCard({
       const res = await opsRepo.dispatchAlert(merchant.merchant_id, { channel })
       setAlertResult(res)
     } catch (err: unknown) {
-      setAlertError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể gửi cảnh báo lúc này.',
-      )
+      setAlertError(err instanceof Error ? err.message : FALLBACK_ALERT_ERROR)
     } finally {
       setDispatchingChannel(null)
     }
@@ -137,7 +152,11 @@ export function DailySummaryCard({
       <Alert variant="destructive" className="border-destructive/40 bg-card">
         <CircleAlert aria-hidden="true" />
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-          <span>{error}</span>
+          <span>
+            {error === FALLBACK_LOAD_ERROR
+              ? c.loadError
+              : errorText(error, locale)}
+          </span>
           <Button
             type="button"
             variant="outline"
@@ -206,7 +225,9 @@ export function DailySummaryCard({
             )}
           </div>
           <p className="text-[12.5px] leading-relaxed text-ink-secondary">
-            {locale === 'en' ? summary.headline_en : summary.headline_vi}
+            {locale === 'en'
+              ? summary.headline_en || summary.headline_vi
+              : summary.headline_vi}
           </p>
         </div>
 
@@ -241,7 +262,7 @@ export function DailySummaryCard({
             {formatVnd(summary.p1_overpaid_vnd)}
           </p>
           <p className="text-[11.5px] text-status-danger-fg tabular-nums">
-            {summary.p1_overpaid_count} {t(locale, 'dailySummary.ordersUnit')}
+            {summary.p1_overpaid_count} {c.ordersUnit(summary.p1_overpaid_count)}
           </p>
         </div>
 
@@ -255,7 +276,7 @@ export function DailySummaryCard({
           </p>
           <p className="text-[11.5px] text-status-warning-fg tabular-nums">
             {summary.overdue_discrepancy_count}{' '}
-            {t(locale, 'dailySummary.ordersUnit')}
+            {c.ordersUnit(summary.overdue_discrepancy_count)}
           </p>
         </div>
 
@@ -268,8 +289,8 @@ export function DailySummaryCard({
             {formatVnd(summary.in_transit_vnd)}
           </p>
           <p className="text-[11.5px] text-status-info-fg tabular-nums">
-            {summary.in_transit_count} {t(locale, 'dailySummary.ordersUnit')} ·{' '}
-            {t(locale, 'dailySummary.inTransitSub')}
+            {summary.in_transit_count} {c.ordersUnit(summary.in_transit_count)}{' '}
+            · {t(locale, 'dailySummary.inTransitSub')}
           </p>
         </div>
       </div>
@@ -291,7 +312,7 @@ export function DailySummaryCard({
                 {item.order_id}
               </span>
               <span className="text-ink-muted">
-                {rootCauseName(item.root_cause_code)}
+                {rootCauseName(item.root_cause_code, locale)}
               </span>
               <span className="font-semibold tabular-nums">
                 {formatVnd(item.open_exposure_vnd)}
@@ -306,7 +327,11 @@ export function DailySummaryCard({
       {alertError && (
         <Alert variant="destructive" className="border-destructive/40 bg-card">
           <CircleAlert className="size-4" aria-hidden="true" />
-          <AlertDescription className="text-xs">{alertError}</AlertDescription>
+          <AlertDescription className="text-xs">
+            {alertError === FALLBACK_ALERT_ERROR
+              ? c.alertErrorFallback
+              : errorText(alertError, locale)}
+          </AlertDescription>
         </Alert>
       )}
       {alertResult && (
@@ -339,9 +364,7 @@ export function DailySummaryCard({
               }`}
             >
               {alertResult.status === 'FAILED'
-                ? locale === 'en'
-                  ? 'Alert delivery failed — please retry.'
-                  : 'Gửi cảnh báo thất bại — vui lòng thử lại.'
+                ? c.alertFailed
                 : alertResult.deduplicated
                   ? t(locale, 'dailySummary.alertDeduped')
                   : t(locale, 'dailySummary.alertSent', {

@@ -11,10 +11,11 @@ import {
   TriangleAlert,
   Wallet,
 } from 'lucide-react'
-import { ApiError } from '@/application/errors'
+import { ApiError, errorText } from '@/application/errors'
 import { useConsentStorage, useRevenueRepository } from '@/di/context'
 import type {
   ActorRole,
+  Locale,
   Merchant,
   MerchantConsent,
   MerchantDashboard,
@@ -50,6 +51,8 @@ import {
 const CARD_SURFACE =
   'dosana-card border border-surface-border bg-card print:border-border print:shadow-none'
 
+const FALLBACK_LOAD_ERROR = 'Không thể tải dữ liệu báo cáo đối soát theo kỳ.'
+
 const intFormatter = new Intl.NumberFormat('vi-VN')
 const percentFormatter = new Intl.NumberFormat('vi-VN', {
   style: 'percent',
@@ -57,13 +60,40 @@ const percentFormatter = new Intl.NumberFormat('vi-VN', {
   maximumFractionDigits: 1,
 })
 
+const orderWordEn = (n: number) => (n === 1 ? 'order' : 'orders')
+const discrepancyWordEn = (n: number) =>
+  n === 1 ? 'discrepancy' : 'discrepancies'
+
 type PeriodKey = '2026-09' | '2026-10' | '2026-11' | 'all'
 
-function buildPeriodOptions(asOfDate: string): readonly {
+function buildPeriodOptions(
+  asOfDate: string,
+  locale: Locale = 'vi',
+): readonly {
   value: PeriodKey
   label: string
   disabled?: boolean
 }[] {
+  if (locale === 'en') {
+    return [
+      { value: 'all', label: `All through ${formatIsoDateToVn(asOfDate)}` },
+      {
+        value: '2026-09',
+        label: 'Sep 2026 — Waiting for period data from backend',
+        disabled: true,
+      },
+      {
+        value: '2026-10',
+        label: 'Oct 2026 — Waiting for period data from backend',
+        disabled: true,
+      },
+      {
+        value: '2026-11',
+        label: 'Nov 2026 — Waiting for period data from backend',
+        disabled: true,
+      },
+    ]
+  }
   return [
     { value: 'all', label: `Toàn bộ đến ${formatIsoDateToVn(asOfDate)}` },
     {
@@ -84,17 +114,285 @@ function buildPeriodOptions(asOfDate: string): readonly {
   ]
 }
 
+const COPY = {
+  vi: {
+    fallbackLoadError: FALLBACK_LOAD_ERROR,
+    allThrough: (dateVn: string) => `Toàn bộ đến ${dateVn}`,
+    printHeader: 'DOSANA · Báo cáo đối soát theo kỳ (Dữ liệu mock)',
+    title: 'Báo cáo đối soát theo kỳ',
+    subtitlePrefix: 'Tổng hợp số liệu theo luật đối soát cho ',
+    periodLabel: 'Kỳ báo cáo',
+    printBtn: 'In / Lưu PDF',
+    loading: (merchantId: string) =>
+      `Đang tổng hợp báo cáo đối soát theo kỳ cho ${merchantId}...`,
+    notFoundLive: 'Chưa có dữ liệu báo cáo cho cửa hàng này.',
+    notFoundMock: 'Chưa có dữ liệu mock cho cửa hàng này',
+    retry: 'Thử lại',
+    rmBlocked: (tradeName: string) =>
+      `Chặn truy cập (Fail-closed): Cửa hàng ${tradeName} chưa bật quyền chia sẻ dòng tiền VPBank (vpbank_sharing).`,
+    emptyOrders: 'Cửa hàng này chưa có đơn hàng nào để lập báo cáo đối soát.',
+    kpiSectionAria: 'Chỉ số tổng hợp trong kỳ',
+    grossExpected: 'Tổng phải nhận',
+    ordersInPeriod: (n: number, periodLabel: string) =>
+      `${intFormatter.format(n)} đơn trong kỳ ${periodLabel}`,
+    matched: 'Đã khớp',
+    ofGrossExpected: (pct: string) => `${pct} tổng phải nhận`,
+    rmOpenTitle: 'Sai lệch mở (tổng hợp kênh)',
+    rmOpenSub: (n: number) => `${intFormatter.format(n)} đơn lệch mở theo kênh`,
+    rmScopeTitle: 'Phạm vi RM',
+    rmScopeValue: 'Chỉ số tổng hợp',
+    rmScopeSub:
+      'Chi tiết cấp đơn & phân tách thu thừa/đang về dành cho cửa hàng',
+    inTransitTitle: 'Đang về (trong hạn)',
+    inTransitSub: (n: number) =>
+      `${intFormatter.format(n)} đơn IN_TRANSIT · không phải tiền mất`,
+    resolvedTitle: 'Đã xử lý (Duyệt / Từ chối)',
+    resolvedValue: (n: number) => `${intFormatter.format(n)} đơn`,
+    resolvedSub: (approved: number, rejected: number, vnd: string) =>
+      `${intFormatter.format(approved)} đã duyệt · ${intFormatter.format(rejected)} từ chối (${vnd})`,
+    openSplitAria: 'Phân tách sai lệch còn tồn',
+    openWatchlistHeading: (n: number) =>
+      `Còn tồn cần xử lý trong danh sách theo dõi (${intFormatter.format(n)} đơn)`,
+    totalChannelOpen: (n: number) =>
+      `Tổng sai lệch mở theo kênh: ${intFormatter.format(n)} đơn`,
+    openExcludesNote:
+      'Loại trừ đơn đã duyệt, đã từ chối và đơn đang về trong hạn',
+    overpaidCardTitle: 'Thu thừa của khách (Hoàn khách)',
+    priority1Badge: 'Ưu tiên #1',
+    overpaidCardSub: (n: number) =>
+      `${intFormatter.format(n)} đơn có sai lệch âm (tiền thu thừa của người mua)`,
+    underpaidCardTitle: 'Chưa nhận đủ (Cần truy thu / đối soát)',
+    watchResolveBadge: 'Theo dõi & xử lý',
+    underpaidCardSub: (n: number) =>
+      `${intFormatter.format(n)} đơn có sai lệch dương chưa đóng hồ sơ`,
+    rootCauseSectionAria: 'Bảng vấn đề còn tồn theo nguyên nhân',
+    rootCauseHeading: 'Vấn đề còn tồn theo nguyên nhân',
+    overpaidFirstNote: 'Thu thừa luôn xếp đầu danh sách',
+    noOpenIssues: 'Không còn vấn đề sai lệch nào đang mở trong kỳ này.',
+    colRootCause: 'Nguyên nhân',
+    colCategory: 'Phân loại',
+    colOrders: 'Số đơn',
+    colOverpaid: 'Thu thừa',
+    colUnderpaid: 'Chưa nhận đủ',
+    pillOverpaid: 'Thu thừa · Ưu tiên #1',
+    pillUnderpaid: 'Chưa nhận đủ',
+    footerWatchlistTotal: 'Tổng vấn đề còn tồn trong danh sách theo dõi',
+    footerChannelOpen: (n: number) =>
+      `· Tổng sai lệch mở theo kênh: ${intFormatter.format(n)} đơn`,
+    aiSectionAria: 'Tóm tắt 3 ý mô phỏng AI',
+    aiHeading: 'Tóm tắt 3 ý',
+    simAiBadge: 'Mô phỏng AI',
+    aiConsentFailed:
+      'Không thể xác minh trạng thái đồng ý từ hệ thống — tóm tắt AI tạm khóa.',
+    aiConsentNeeded:
+      'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong Hồ sơ & chứng từ để xem tóm tắt AI.',
+    openConsentBtn: 'Mở Hồ sơ & chứng từ',
+    refNoteAria: 'Ghi chú đối chiếu từ tổng quan',
+    refOverviewPrefix: 'Đối chiếu tổng quan cửa hàng:',
+    refChannelsCount: (n: number) => `${intFormatter.format(n)} kênh bán`,
+    refNonRevPrefix:
+      '. Khoản báo có phi doanh thu toàn kỳ (tách riêng, không cộng vào tổng phải nhận):',
+    noBuyerPii: 'Không hiển thị thông tin cá nhân người mua',
+    rmSummary1: (
+      periodLabel: string,
+      totalOrders: number,
+      totalRevVnd: string,
+      matchedVnd: string,
+      matchedPct: string,
+    ) =>
+      `Tổng quan kỳ (${periodLabel}, góc nhìn tổng hợp RM): ghi nhận ${intFormatter.format(totalOrders)} đơn hàng với tổng phải nhận ${totalRevVnd}; đã khớp ${matchedVnd} (${matchedPct}).`,
+    rmSummary2Zero:
+      'Vấn đề còn tồn (tổng hợp kênh): hiện ghi nhận 0 đơn sai lệch mở trên các kênh.',
+    rmSummary2Open: (count: number, netVnd: string) =>
+      `Vấn đề còn tồn (tổng hợp kênh): hiện có ${intFormatter.format(count)} đơn sai lệch mở với sai lệch ròng ${netVnd} (chi tiết từng đơn được ẩn theo quyền hạn RM).`,
+    rmSummary3:
+      'Phạm vi RM: chỉ xem báo cáo tổng hợp đã đối soát khi cửa hàng bật vpbank_sharing; mọi xử lý hoàn tiền/khiếu nại do chủ cửa hàng phê duyệt.',
+    merchantSummary1: (
+      periodLabel: string,
+      totalOrders: number,
+      totalRevVnd: string,
+      matchedVnd: string,
+      matchedPct: string,
+      inTransitCount: number,
+      inTransitVnd: string,
+      resolvedCount: number,
+      approvedCount: number,
+      rejectedCount: number,
+    ) =>
+      `Tổng quan kỳ (${periodLabel}): ghi nhận ${intFormatter.format(totalOrders)} đơn hàng với tổng phải nhận ${totalRevVnd}; đã khớp ${matchedVnd} (${matchedPct}), ${intFormatter.format(inTransitCount)} đơn đang về trong hạn (${inTransitVnd}, không phải tiền mất) và ${intFormatter.format(resolvedCount)} đơn sai lệch đã xử lý (${intFormatter.format(approvedCount)} đã duyệt, ${intFormatter.format(rejectedCount)} từ chối).`,
+    merchantSummary2Zero:
+      'Vấn đề còn tồn: không còn đơn sai lệch nào đang mở trong danh sách theo dõi.',
+    merchantSummary2Open: (
+      openCount: number,
+      absVnd: string,
+      overpaidCount: number,
+      overpaidVnd: string,
+      underpaidCount: number,
+      underpaidVnd: string,
+      topName: string,
+      topVnd: string,
+    ) =>
+      `Vấn đề còn tồn: còn ${intFormatter.format(openCount)} đơn sai lệch đang mở (tổng giá trị tuyệt đối ${absVnd}), trong đó có ${intFormatter.format(overpaidCount)} đơn thu thừa của khách (${overpaidVnd}) và ${intFormatter.format(underpaidCount)} đơn chưa nhận đủ (${underpaidVnd}). Nhóm nổi bật nhất: "${topName}" (${topVnd}).`,
+    merchantSummary3Overpaid: (
+      overpaidVnd: string,
+      overpaidCount: number,
+      inTransitCount: number,
+    ) =>
+      `Ưu tiên xử lý: ưu tiên #1 là hoàn trả ${overpaidVnd} tiền thu thừa cho khách (${intFormatter.format(overpaidCount)} đơn) theo quy trình phê duyệt; sau đó xử lý các khoản chưa nhận đủ và giữ nguyên theo dõi với ${intFormatter.format(inTransitCount)} đơn đang về.`,
+    merchantSummary3Underpaid: (topName: string, topVnd: string) =>
+      `Ưu tiên xử lý: tập trung rà soát bằng chứng nhóm "${topName}" (${topVnd}) để trình duyệt theo cấp; không mở khiếu nại với các đơn đang trong hạn quyết toán (IN_TRANSIT).`,
+    merchantSummary3Default:
+      'Ưu tiên xử lý: tiếp tục theo dõi lịch tiền về cho các đơn đang trong hạn quyết toán (IN_TRANSIT) và lưu trữ báo cáo kỳ này.',
+  },
+  en: {
+    fallbackLoadError: 'Unable to load period reconciliation report data.',
+    allThrough: (dateVn: string) => `All through ${dateVn}`,
+    printHeader: 'DOSANA · Period reconciliation report (Sample data)',
+    title: 'Period reconciliation report',
+    subtitlePrefix: 'Reconciliation summary by rules for ',
+    periodLabel: 'Report period',
+    printBtn: 'Print / Save PDF',
+    loading: (merchantId: string) =>
+      `Preparing period reconciliation report for ${merchantId}...`,
+    notFoundLive: 'No report data for this shop yet.',
+    notFoundMock: 'No sample data for this shop yet.',
+    retry: 'Retry',
+    rmBlocked: (tradeName: string) =>
+      `Access blocked: ${tradeName} has not enabled VPBank cashflow sharing (vpbank_sharing).`,
+    emptyOrders:
+      'This shop has no orders yet to generate a reconciliation report.',
+    kpiSectionAria: 'Period summary metrics',
+    grossExpected: 'Gross expected',
+    ordersInPeriod: (n: number, periodLabel: string) =>
+      `${intFormatter.format(n)} ${orderWordEn(n)} in period ${periodLabel}`,
+    matched: 'Matched',
+    ofGrossExpected: (pct: string) => `${pct} of gross expected`,
+    rmOpenTitle: 'Open discrepancies (channel totals)',
+    rmOpenSub: (n: number) =>
+      `${intFormatter.format(n)} open ${discrepancyWordEn(n)} by channel`,
+    rmScopeTitle: 'RM scope',
+    rmScopeValue: 'Aggregate metrics',
+    rmScopeSub:
+      'Order-level details & overpaid/in-transit splits are for shop roles',
+    inTransitTitle: 'In transit (within SLA)',
+    inTransitSub: (n: number) =>
+      `${intFormatter.format(n)} IN_TRANSIT ${orderWordEn(n)} · not lost money`,
+    resolvedTitle: 'Resolved (Approved / Rejected)',
+    resolvedValue: (n: number) =>
+      `${intFormatter.format(n)} ${orderWordEn(n)}`,
+    resolvedSub: (approved: number, rejected: number, vnd: string) =>
+      `${intFormatter.format(approved)} approved · ${intFormatter.format(rejected)} rejected (${vnd})`,
+    openSplitAria: 'Open discrepancy breakdown',
+    openWatchlistHeading: (n: number) =>
+      `Open items needing action in watchlist (${intFormatter.format(n)} ${orderWordEn(n)})`,
+    totalChannelOpen: (n: number) =>
+      `Total open discrepancies by channel: ${intFormatter.format(n)} ${orderWordEn(n)}`,
+    openExcludesNote:
+      'Excludes approved, rejected, and in-transit orders within SLA',
+    overpaidCardTitle: 'Customer overpaid (Refund customer)',
+    priority1Badge: 'Priority #1',
+    overpaidCardSub: (n: number) =>
+      `${intFormatter.format(n)} ${orderWordEn(n)} with negative discrepancy (customer overpaid)`,
+    underpaidCardTitle: 'Not fully received (Recover / reconcile)',
+    watchResolveBadge: 'Watch & resolve',
+    underpaidCardSub: (n: number) =>
+      `${intFormatter.format(n)} open ${orderWordEn(n)} with positive discrepancy`,
+    rootCauseSectionAria: 'Open issues by root cause',
+    rootCauseHeading: 'Open issues by root cause',
+    overpaidFirstNote: 'Customer overpayments always listed first',
+    noOpenIssues: 'No open discrepancies remaining in this period.',
+    colRootCause: 'Root cause',
+    colCategory: 'Category',
+    colOrders: 'Orders',
+    colOverpaid: 'Overpaid',
+    colUnderpaid: 'Not fully received',
+    pillOverpaid: 'Overpaid · Priority #1',
+    pillUnderpaid: 'Not fully received',
+    footerWatchlistTotal: 'Total open issues in watchlist',
+    footerChannelOpen: (n: number) =>
+      `· Total open discrepancies by channel: ${intFormatter.format(n)} ${orderWordEn(n)}`,
+    aiSectionAria: 'Simulated AI 3-point summary',
+    aiHeading: '3-point summary',
+    simAiBadge: 'Simulated AI',
+    aiConsentFailed:
+      'Unable to verify consent status from the system — AI summary locked.',
+    aiConsentNeeded:
+      'Enable "AI explanation" consent in Consent & Privacy to view the AI summary.',
+    openConsentBtn: 'Open Consent & Privacy',
+    refNoteAria: 'Overview reference note',
+    refOverviewPrefix: 'Shop overview reference:',
+    refChannelsCount: (n: number) =>
+      `${intFormatter.format(n)} ${n === 1 ? 'sales channel' : 'sales channels'}`,
+    refNonRevPrefix:
+      '. Period non-revenue credits (excluded from gross expected):',
+    noBuyerPii: 'No buyer personal data displayed',
+    rmSummary1: (
+      periodLabel: string,
+      totalOrders: number,
+      totalRevVnd: string,
+      matchedVnd: string,
+      matchedPct: string,
+    ) =>
+      `Period overview (${periodLabel}, RM aggregate view): ${intFormatter.format(totalOrders)} ${orderWordEn(totalOrders)} totaling ${totalRevVnd} gross expected; ${matchedVnd} matched (${matchedPct}).`,
+    rmSummary2Zero:
+      'Open issues (channel totals): 0 open discrepancies across channels.',
+    rmSummary2Open: (count: number, netVnd: string) =>
+      `Open issues (channel totals): ${intFormatter.format(count)} open ${discrepancyWordEn(count)} with net exposure of ${netVnd} (order-level details hidden for RM role).`,
+    rmSummary3:
+      'RM scope: aggregate reconciled report only when the shop enables vpbank_sharing; all refunds and claims require shop owner approval.',
+    merchantSummary1: (
+      periodLabel: string,
+      totalOrders: number,
+      totalRevVnd: string,
+      matchedVnd: string,
+      matchedPct: string,
+      inTransitCount: number,
+      inTransitVnd: string,
+      resolvedCount: number,
+      approvedCount: number,
+      rejectedCount: number,
+    ) =>
+      `Period overview (${periodLabel}): ${intFormatter.format(totalOrders)} ${orderWordEn(totalOrders)} totaling ${totalRevVnd} gross expected; ${matchedVnd} matched (${matchedPct}), ${intFormatter.format(inTransitCount)} ${orderWordEn(inTransitCount)} in transit within SLA (${inTransitVnd}, not lost money), and ${intFormatter.format(resolvedCount)} resolved ${discrepancyWordEn(resolvedCount)} (${intFormatter.format(approvedCount)} approved, ${intFormatter.format(rejectedCount)} rejected).`,
+    merchantSummary2Zero:
+      'Open issues: no open discrepancies remaining in the watchlist.',
+    merchantSummary2Open: (
+      openCount: number,
+      absVnd: string,
+      overpaidCount: number,
+      overpaidVnd: string,
+      underpaidCount: number,
+      underpaidVnd: string,
+      topName: string,
+      topVnd: string,
+    ) =>
+      `Open issues: ${intFormatter.format(openCount)} open ${discrepancyWordEn(openCount)} (total absolute value ${absVnd}), including ${intFormatter.format(overpaidCount)} customer overpaid ${orderWordEn(overpaidCount)} (${overpaidVnd}) and ${intFormatter.format(underpaidCount)} not fully received ${orderWordEn(underpaidCount)} (${underpaidVnd}). Top group: "${topName}" (${topVnd}).`,
+    merchantSummary3Overpaid: (
+      overpaidVnd: string,
+      overpaidCount: number,
+      inTransitCount: number,
+    ) =>
+      `Priority actions: priority #1 is refunding ${overpaidVnd} in customer overpayments (${intFormatter.format(overpaidCount)} ${orderWordEn(overpaidCount)}) through the approval workflow; then resolve underpaid items and continue monitoring ${intFormatter.format(inTransitCount)} in-transit ${orderWordEn(inTransitCount)}.`,
+    merchantSummary3Underpaid: (topName: string, topVnd: string) =>
+      `Priority actions: review evidence for "${topName}" (${topVnd}) for tiered approval; do not open claims for orders still within settlement SLA (IN_TRANSIT).`,
+    merchantSummary3Default:
+      'Priority actions: continue tracking payout schedules for in-transit orders (IN_TRANSIT) and archive this period report.',
+  },
+} as const
+
 export function PeriodReport({
   merchant,
   actorRole = 'merchant_owner',
   asOfDate = '2026-12-02',
+  locale = 'vi',
   onOpenConsent,
 }: {
   merchant: Merchant
   actorRole?: ActorRole
   asOfDate?: string
+  locale?: Locale
   onOpenConsent?: () => void
 }) {
+  const c = COPY[locale]
   const revenueRepo = useRevenueRepository()
   const consentStorage = useConsentStorage()
   const [orders, setOrders] = useState<OrderSummary[]>([])
@@ -188,9 +486,7 @@ export function PeriodReport({
             const firstErr = rejected[0]
             setNotFound(false)
             setError(
-              firstErr instanceof Error
-                ? firstErr.message
-                : 'Không thể tải dữ liệu báo cáo đối soát theo kỳ.',
+              firstErr instanceof Error ? firstErr.message : FALLBACK_LOAD_ERROR,
             )
           }
         }
@@ -210,10 +506,10 @@ export function PeriodReport({
     )
   }, [consentStorage, merchant.merchant_id])
 
-  const periodOptions = buildPeriodOptions(asOfDate)
+  const periodOptions = buildPeriodOptions(asOfDate, locale)
   const periodLabel =
     periodOptions.find((opt) => opt.value === period)?.label ??
-    `Toàn bộ đến ${formatIsoDateToVn(asOfDate)}`
+    c.allThrough(formatIsoDateToVn(asOfDate))
 
   const channels = dashboard?.channels ?? []
   const totalRevenueVnd = channels.reduce((sum, ch) => sum + ch.gross_vnd, 0)
@@ -260,7 +556,7 @@ export function PeriodReport({
     underpaidOpenVnd,
     totalOpenAbsVnd,
     openIssuesByRootCause,
-  } = summarizePeriodOpenIssues(orders)
+  } = summarizePeriodOpenIssues(orders, locale)
 
   const topOpenCause = openIssuesByRootCause[0] ?? null
 
@@ -271,23 +567,66 @@ export function PeriodReport({
   // Template-driven 3-point simulated AI summary built strictly from computed numbers
   const summaryPoints: string[] = isRm
     ? [
-        `Tổng quan kỳ (${periodLabel}, góc nhìn tổng hợp RM): ghi nhận ${intFormatter.format(totalOrders)} đơn hàng với tổng phải nhận ${formatVnd(totalRevenueVnd)}; đã khớp ${formatVnd(matchedVnd)} (${percentFormatter.format(matchedRate)}).`,
+        c.rmSummary1(
+          periodLabel,
+          totalOrders,
+          formatVnd(totalRevenueVnd),
+          formatVnd(matchedVnd),
+          percentFormatter.format(matchedRate),
+        ),
         totalChannelOpenDiscrepancies === 0
-          ? 'Vấn đề còn tồn (tổng hợp kênh): hiện ghi nhận 0 đơn sai lệch mở trên các kênh.'
-          : `Vấn đề còn tồn (tổng hợp kênh): hiện có ${intFormatter.format(totalChannelOpenDiscrepancies)} đơn sai lệch mở với sai lệch ròng ${formatVnd(totalChannelOpenExposureVnd)} (chi tiết từng đơn được ẩn theo quyền hạn RM).`,
-        'Phạm vi RM: chỉ xem báo cáo tổng hợp đã đối soát khi cửa hàng bật vpbank_sharing; mọi xử lý hoàn tiền/khiếu nại do chủ cửa hàng phê duyệt.',
+          ? c.rmSummary2Zero
+          : c.rmSummary2Open(
+              totalChannelOpenDiscrepancies,
+              formatVnd(totalChannelOpenExposureVnd),
+            ),
+        c.rmSummary3,
       ]
     : [
-        `Tổng quan kỳ (${periodLabel}): ghi nhận ${intFormatter.format(totalOrders)} đơn hàng với tổng phải nhận ${formatVnd(totalRevenueVnd)}; đã khớp ${formatVnd(matchedVnd)} (${percentFormatter.format(matchedRate)}), ${intFormatter.format(inTransitOrders.length)} đơn đang về trong hạn (${formatVnd(inTransitVnd)}, không phải tiền mất) và ${intFormatter.format(resolvedOrders.length)} đơn sai lệch đã xử lý (${intFormatter.format(approvedOrders.length)} đã duyệt, ${intFormatter.format(rejectedOrders.length)} từ chối).`,
+        c.merchantSummary1(
+          periodLabel,
+          totalOrders,
+          formatVnd(totalRevenueVnd),
+          formatVnd(matchedVnd),
+          percentFormatter.format(matchedRate),
+          inTransitOrders.length,
+          formatVnd(inTransitVnd),
+          resolvedOrders.length,
+          approvedOrders.length,
+          rejectedOrders.length,
+        ),
         openOrders.length === 0
-          ? 'Vấn đề còn tồn: không còn đơn sai lệch nào đang mở trong danh sách theo dõi.'
-          : `Vấn đề còn tồn: còn ${intFormatter.format(openOrders.length)} đơn sai lệch đang mở (tổng giá trị tuyệt đối ${formatVnd(totalOpenAbsVnd)}), trong đó có ${intFormatter.format(overpaidOpenOrders.length)} đơn thu thừa của khách (${formatVnd(overpaidOpenVnd)}) và ${intFormatter.format(underpaidOpenOrders.length)} đơn chưa nhận đủ (${formatVnd(underpaidOpenVnd)}). Nhóm nổi bật nhất: "${topOpenCause?.name ?? ''}" (${formatVnd(topOpenCause?.absExposureVnd ?? 0)}).`,
+          ? c.merchantSummary2Zero
+          : c.merchantSummary2Open(
+              openOrders.length,
+              formatVnd(totalOpenAbsVnd),
+              overpaidOpenOrders.length,
+              formatVnd(overpaidOpenVnd),
+              underpaidOpenOrders.length,
+              formatVnd(underpaidOpenVnd),
+              topOpenCause?.name ?? '',
+              formatVnd(topOpenCause?.absExposureVnd ?? 0),
+            ),
         overpaidOpenOrders.length > 0
-          ? `Ưu tiên xử lý: ưu tiên #1 là hoàn trả ${formatVnd(overpaidOpenVnd)} tiền thu thừa cho khách (${intFormatter.format(overpaidOpenOrders.length)} đơn) theo quy trình phê duyệt; sau đó xử lý các khoản chưa nhận đủ và giữ nguyên theo dõi với ${intFormatter.format(inTransitOrders.length)} đơn đang về.`
+          ? c.merchantSummary3Overpaid(
+              formatVnd(overpaidOpenVnd),
+              overpaidOpenOrders.length,
+              inTransitOrders.length,
+            )
           : underpaidOpenOrders.length > 0
-            ? `Ưu tiên xử lý: tập trung rà soát bằng chứng nhóm "${topOpenCause?.name ?? ''}" (${formatVnd(topOpenCause?.absExposureVnd ?? 0)}) để trình duyệt theo cấp; không mở khiếu nại với các đơn đang trong hạn quyết toán (IN_TRANSIT).`
-            : 'Ưu tiên xử lý: tiếp tục theo dõi lịch tiền về cho các đơn đang trong hạn quyết toán (IN_TRANSIT) và lưu trữ báo cáo kỳ này.',
+            ? c.merchantSummary3Underpaid(
+                topOpenCause?.name ?? '',
+                formatVnd(topOpenCause?.absExposureVnd ?? 0),
+              )
+            : c.merchantSummary3Default,
       ]
+
+  const renderedError =
+    error === null
+      ? null
+      : error === FALLBACK_LOAD_ERROR
+        ? c.fallbackLoadError
+        : errorText(error, locale)
 
   const handleRetry = () => {
     setLoading(true)
@@ -301,7 +640,7 @@ export function PeriodReport({
       {/* Print-only document header */}
       <div className="hidden border-b border-[#cbd5d1] pb-3 print:block">
         <p className="text-xs font-semibold tracking-wide text-[#0a5a43] uppercase">
-          DOSANA · Báo cáo đối soát theo kỳ (Dữ liệu mock)
+          {c.printHeader}
         </p>
         <h2 className="mt-1 text-xl font-bold text-[#12231d]">
           {merchant.trade_name} ({merchant.merchant_id}) — {periodLabel}
@@ -312,14 +651,15 @@ export function PeriodReport({
       <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-[#12231d]">
-            Báo cáo đối soát theo kỳ
+            {c.title}
           </h2>
           <p className="mt-0.5 text-sm text-[#6b7a74]">
-            Tổng hợp số liệu theo luật đối soát cho {merchant.trade_name} (
+            {c.subtitlePrefix}
+            {merchant.trade_name} (
             <span className="font-mono">{merchant.merchant_id}</span>)
           </p>
           <div className="mt-1">
-            <MockNotice />
+            <MockNotice locale={locale} />
           </div>
         </div>
 
@@ -329,7 +669,7 @@ export function PeriodReport({
               htmlFor="report-period-select"
               className="text-xs font-semibold text-[#455650]"
             >
-              Kỳ báo cáo
+              {c.periodLabel}
             </Label>
             <Select
               value={period}
@@ -361,7 +701,7 @@ export function PeriodReport({
             className="h-9 rounded-full bg-[#0e7a5a] px-4 text-white hover:bg-[#0a5a43]"
           >
             <Printer className="size-4" aria-hidden="true" />
-            In / Lưu PDF
+            {c.printBtn}
           </Button>
         </div>
       </div>
@@ -369,7 +709,7 @@ export function PeriodReport({
       {loading && (
         <Card role="status" aria-live="polite">
           <CardContent className="text-sm text-muted-foreground">
-            Đang tổng hợp báo cáo đối soát theo kỳ cho {merchant.merchant_id}...
+            {c.loading(merchant.merchant_id)}
           </CardContent>
         </Card>
       )}
@@ -377,21 +717,19 @@ export function PeriodReport({
       {!loading && notFound && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            {revenueRepo.isLiveMode()
-              ? 'Chưa có dữ liệu báo cáo cho cửa hàng này.'
-              : 'Chưa có dữ liệu mock cho cửa hàng này'}
+            {revenueRepo.isLiveMode() ? c.notFoundLive : c.notFoundMock}
           </CardContent>
         </Card>
       )}
 
-      {!loading && error && (
+      {!loading && renderedError && (
         <Alert
           variant="destructive"
           className="border-destructive/40 bg-destructive/5"
         >
           <CircleAlert aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>{error}</span>
+            <span>{renderedError}</span>
             <Button
               type="button"
               variant="outline"
@@ -399,7 +737,7 @@ export function PeriodReport({
               className="print:hidden"
               onClick={handleRetry}
             >
-              Thử lại
+              {c.retry}
             </Button>
           </AlertDescription>
         </Alert>
@@ -409,7 +747,7 @@ export function PeriodReport({
         <Alert className="border-status-warning-fg/30 bg-status-warning-bg text-status-warning-fg">
           <Lock className="size-4 shrink-0" aria-hidden="true" />
           <AlertDescription className="text-sm font-medium">
-            Chặn truy cập (Fail-closed): Cửa hàng {merchant.trade_name} chưa bật quyền chia sẻ dòng tiền VPBank (vpbank_sharing).
+            {c.rmBlocked(merchant.trade_name)}
           </AlertDescription>
         </Alert>
       )}
@@ -417,7 +755,7 @@ export function PeriodReport({
       {!loading && !notFound && !error && !(isRm && (rmConsentDenied || !resolvedConsent.vpbank_sharing)) && (!dashboard || totalOrders === 0) && (
         <Card role="status">
           <CardContent className="text-sm text-muted-foreground">
-            Cửa hàng này chưa có đơn hàng nào để lập báo cáo đối soát.
+            {c.emptyOrders}
           </CardContent>
         </Card>
       )}
@@ -426,19 +764,19 @@ export function PeriodReport({
         <>
           {/* KPI Summary Grid */}
           <section
-            aria-label="Chỉ số tổng hợp trong kỳ"
+            aria-label={c.kpiSectionAria}
             className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
           >
             <article className={`${CARD_SURFACE} p-4`}>
               <div className="flex items-center gap-2 text-xs font-semibold text-[#52635c]">
                 <Wallet className="size-4 text-[#0e7a5a]" aria-hidden="true" />
-                Tổng phải nhận
+                {c.grossExpected}
               </div>
               <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
                 {formatVnd(totalRevenueVnd)}
               </p>
               <p className="mt-1 text-xs text-[#6b7a74] tabular-nums">
-                {intFormatter.format(totalOrders)} đơn trong kỳ {periodLabel}
+                {c.ordersInPeriod(totalOrders, periodLabel)}
               </p>
             </article>
 
@@ -448,13 +786,13 @@ export function PeriodReport({
                   className="size-4 text-[#0e7a5a]"
                   aria-hidden="true"
                 />
-                Đã khớp
+                {c.matched}
               </div>
               <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
                 {formatVnd(matchedVnd)}
               </p>
               <p className="mt-1 text-xs text-[#52635c] tabular-nums">
-                {percentFormatter.format(matchedRate)} tổng phải nhận
+                {c.ofGrossExpected(percentFormatter.format(matchedRate))}
               </p>
             </article>
 
@@ -466,13 +804,13 @@ export function PeriodReport({
                       className="size-4 text-status-warning-fg"
                       aria-hidden="true"
                     />
-                    Sai lệch mở (tổng hợp kênh)
+                    {c.rmOpenTitle}
                   </div>
                   <p className="mt-1.5 text-xl font-bold text-ink tabular-nums">
                     {formatVnd(totalChannelOpenExposureVnd)}
                   </p>
                   <p className="mt-1 text-xs text-ink-muted tabular-nums">
-                    {intFormatter.format(totalChannelOpenDiscrepancies)} đơn lệch mở theo kênh
+                    {c.rmOpenSub(totalChannelOpenDiscrepancies)}
                   </p>
                 </article>
 
@@ -482,14 +820,12 @@ export function PeriodReport({
                       className="size-4 text-brand"
                       aria-hidden="true"
                     />
-                    Phạm vi RM
+                    {c.rmScopeTitle}
                   </div>
                   <p className="mt-1.5 text-base font-bold text-ink">
-                    Chỉ số tổng hợp
+                    {c.rmScopeValue}
                   </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Chi tiết cấp đơn &amp; phân tách thu thừa/đang về dành cho cửa hàng
-                  </p>
+                  <p className="mt-1 text-xs text-ink-muted">{c.rmScopeSub}</p>
                 </article>
               </>
             ) : (
@@ -497,14 +833,13 @@ export function PeriodReport({
                 <article className={`${CARD_SURFACE} bg-[#fff8ef] p-4`}>
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#9a4a0c]">
                     <Clock className="size-4 text-[#c2620a]" aria-hidden="true" />
-                    Đang về (trong hạn)
+                    {c.inTransitTitle}
                   </div>
                   <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
                     {formatVnd(inTransitVnd)}
                   </p>
                   <p className="mt-1 text-xs text-[#6b7a74] tabular-nums">
-                    {intFormatter.format(inTransitOrders.length)} đơn IN_TRANSIT ·
-                    không phải tiền mất
+                    {c.inTransitSub(inTransitOrders.length)}
                   </p>
                 </article>
 
@@ -514,15 +849,17 @@ export function PeriodReport({
                       className="size-4 text-[#0e7a5a]"
                       aria-hidden="true"
                     />
-                    Đã xử lý (Duyệt / Từ chối)
+                    {c.resolvedTitle}
                   </div>
                   <p className="mt-1.5 text-xl font-bold text-[#12231d] tabular-nums">
-                    {intFormatter.format(resolvedOrders.length)} đơn
+                    {c.resolvedValue(resolvedOrders.length)}
                   </p>
                   <p className="mt-1 text-xs text-[#6b7a74] tabular-nums">
-                    {intFormatter.format(approvedOrders.length)} đã duyệt ·{' '}
-                    {intFormatter.format(rejectedOrders.length)} từ chối (
-                    {formatVnd(resolvedExposureVnd)})
+                    {c.resolvedSub(
+                      approvedOrders.length,
+                      rejectedOrders.length,
+                      formatVnd(resolvedExposureVnd),
+                    )}
                   </p>
                 </article>
               </>
@@ -533,22 +870,20 @@ export function PeriodReport({
           {!isRm && (
             <>
           <section
-            aria-label="Phân tách sai lệch còn tồn"
+            aria-label={c.openSplitAria}
             className={`${CARD_SURFACE} space-y-3 p-4 sm:p-5`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h3 className="text-base font-semibold text-[#12231d]">
-                  Còn tồn cần xử lý trong danh sách theo dõi (
-                  {intFormatter.format(openOrders.length)} đơn)
+                  {c.openWatchlistHeading(openOrders.length)}
                 </h3>
                 <span className="text-xs font-medium text-[#52635c] tabular-nums">
-                  Tổng sai lệch mở theo kênh:{' '}
-                  {intFormatter.format(totalChannelOpenDiscrepancies)} đơn
+                  {c.totalChannelOpen(totalChannelOpenDiscrepancies)}
                 </span>
               </div>
               <span className="text-xs text-[#6b7a74]">
-                Loại trừ đơn đã duyệt, đã từ chối và đơn đang về trong hạn
+                {c.openExcludesNote}
               </span>
             </div>
 
@@ -563,21 +898,20 @@ export function PeriodReport({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#b42318]">
                     <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-                    Thu thừa của khách (Hoàn khách)
+                    {c.overpaidCardTitle}
                   </span>
                   <Badge
                     variant="outline"
                     className="border-[#f2b8b5] bg-white text-[#b42318]"
                   >
-                    Ưu tiên #1
+                    {c.priority1Badge}
                   </Badge>
                 </div>
                 <p className="mt-2 text-2xl font-bold text-[#12231d] tabular-nums">
                   {formatVnd(overpaidOpenVnd)}
                 </p>
                 <p className="mt-1 text-xs text-[#52635c] tabular-nums">
-                  {intFormatter.format(overpaidOpenOrders.length)} đơn có sai
-                  lệch âm (tiền thu thừa của người mua)
+                  {c.overpaidCardSub(overpaidOpenOrders.length)}
                 </p>
               </div>
 
@@ -588,21 +922,20 @@ export function PeriodReport({
                       className="size-4 shrink-0"
                       aria-hidden="true"
                     />
-                    Chưa nhận đủ (Cần truy thu / đối soát)
+                    {c.underpaidCardTitle}
                   </span>
                   <Badge
                     variant="outline"
                     className="border-[#f3d19c] bg-white text-[#9a4a0c]"
                   >
-                    Theo dõi &amp; xử lý
+                    {c.watchResolveBadge}
                   </Badge>
                 </div>
                 <p className="mt-2 text-2xl font-bold text-[#12231d] tabular-nums">
                   {formatVnd(underpaidOpenVnd)}
                 </p>
                 <p className="mt-1 text-xs text-[#52635c] tabular-nums">
-                  {intFormatter.format(underpaidOpenOrders.length)} đơn có sai
-                  lệch dương chưa đóng hồ sơ
+                  {c.underpaidCardSub(underpaidOpenOrders.length)}
                 </p>
               </div>
             </div>
@@ -610,7 +943,7 @@ export function PeriodReport({
 
           {/* Table of Open Issues by Root Cause */}
           <section
-            aria-label="Bảng vấn đề còn tồn theo nguyên nhân"
+            aria-label={c.rootCauseSectionAria}
             className={`${CARD_SURFACE} space-y-3 p-4 sm:p-5`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -620,33 +953,33 @@ export function PeriodReport({
                   aria-hidden="true"
                 />
                 <h3 className="text-base font-semibold text-[#12231d]">
-                  Vấn đề còn tồn theo nguyên nhân
+                  {c.rootCauseHeading}
                 </h3>
               </div>
               <span className="text-xs text-[#6b7a74]">
-                Thu thừa luôn xếp đầu danh sách
+                {c.overpaidFirstNote}
               </span>
             </div>
 
             {openIssuesByRootCause.length === 0 ? (
               <div className="flex items-center gap-2 rounded-lg border border-[#ccebd9] bg-[#f2fbf7] px-3.5 py-3 text-sm text-[#0a5a43]">
                 <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
-                <span>Không còn vấn đề sai lệch nào đang mở trong kỳ này.</span>
+                <span>{c.noOpenIssues}</span>
               </div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead scope="col">Nguyên nhân</TableHead>
-                    <TableHead scope="col">Phân loại</TableHead>
+                    <TableHead scope="col">{c.colRootCause}</TableHead>
+                    <TableHead scope="col">{c.colCategory}</TableHead>
                     <TableHead scope="col" className="text-right">
-                      Số đơn
+                      {c.colOrders}
                     </TableHead>
                     <TableHead scope="col" className="text-right">
-                      Thu thừa
+                      {c.colOverpaid}
                     </TableHead>
                     <TableHead scope="col" className="text-right">
-                      Chưa nhận đủ
+                      {c.colUnderpaid}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -668,7 +1001,7 @@ export function PeriodReport({
                               className="size-3 shrink-0"
                               aria-hidden="true"
                             />
-                            Thu thừa · Ưu tiên #1
+                            {c.pillOverpaid}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#fff3e0] px-2.5 py-0.5 text-xs font-semibold text-[#9a4a0c]">
@@ -676,7 +1009,7 @@ export function PeriodReport({
                               className="size-3 shrink-0"
                               aria-hidden="true"
                             />
-                            Chưa nhận đủ
+                            {c.pillUnderpaid}
                           </span>
                         )}
                       </TableCell>
@@ -703,10 +1036,9 @@ export function PeriodReport({
                       colSpan={2}
                       className="p-2 text-left font-semibold text-[#12231d]"
                     >
-                      Tổng vấn đề còn tồn trong danh sách theo dõi{' '}
+                      {c.footerWatchlistTotal}{' '}
                       <span className="text-xs font-normal text-[#52635c] tabular-nums">
-                        · Tổng sai lệch mở theo kênh:{' '}
-                        {intFormatter.format(totalChannelOpenDiscrepancies)} đơn
+                        {c.footerChannelOpen(totalChannelOpenDiscrepancies)}
                       </span>
                     </th>
                     <TableCell className="text-right font-semibold tabular-nums">
@@ -728,7 +1060,7 @@ export function PeriodReport({
 
           {/* Simulated AI 3-Point Summary + AiBanner */}
           <section
-            aria-label="Tóm tắt 3 ý mô phỏng AI"
+            aria-label={c.aiSectionAria}
             className={`${CARD_SURFACE} space-y-3 p-4 sm:p-5`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -738,18 +1070,18 @@ export function PeriodReport({
                   aria-hidden="true"
                 />
                 <h3 className="text-base font-semibold text-[#12231d]">
-                  Tóm tắt 3 ý
+                  {c.aiHeading}
                 </h3>
               </div>
               <Badge
                 variant="outline"
                 className="border-[#bfe3d4] bg-[#f2fbf7] font-semibold text-[#0a5a43]"
               >
-                Mô phỏng AI
+                {c.simAiBadge}
               </Badge>
             </div>
 
-            <AiBanner />
+            <AiBanner locale={locale} />
 
             {aiConsentOn ? (
               <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#12231d]">
@@ -765,9 +1097,7 @@ export function PeriodReport({
                 <Lock className="text-amber-800" aria-hidden="true" />
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-amber-950">
                   <span>
-                    {consentLoadFailed
-                      ? 'Không thể xác minh trạng thái đồng ý từ hệ thống — tóm tắt AI tạm khóa.'
-                      : 'Cần bật đồng ý "Cho phép AI tóm tắt giải thích" trong Hồ sơ & chứng từ để xem tóm tắt AI.'}
+                    {consentLoadFailed ? c.aiConsentFailed : c.aiConsentNeeded}
                   </span>
                   {onOpenConsent && (
                     <Button
@@ -777,7 +1107,7 @@ export function PeriodReport({
                       onClick={onOpenConsent}
                       className="h-7 border-amber-400 bg-white text-xs text-amber-950 hover:bg-amber-100"
                     >
-                      Mở Hồ sơ &amp; chứng từ
+                      {c.openConsentBtn}
                     </Button>
                   )}
                 </AlertDescription>
@@ -787,24 +1117,21 @@ export function PeriodReport({
 
           {/* Dashboard Non-Revenue & Channel Reference Note */}
           <section
-            aria-label="Ghi chú đối chiếu từ tổng quan"
+            aria-label={c.refNoteAria}
             className={`${CARD_SURFACE} flex flex-wrap items-center justify-between gap-2 bg-[#f8fcfa] px-4 py-3 text-xs text-[#52635c]`}
           >
             <span>
-              Đối chiếu tổng quan cửa hàng:{' '}
+              {c.refOverviewPrefix}{' '}
               <strong className="text-[#12231d]">
-                {intFormatter.format(dashboard.channels.length)} kênh bán
+                {c.refChannelsCount(dashboard.channels.length)}
               </strong>
-              . Khoản báo có phi doanh thu toàn kỳ (tách riêng, không cộng vào
-              tổng phải nhận):{' '}
+              {c.refNonRevPrefix}{' '}
               <strong className="text-[#12231d] tabular-nums">
                 {formatVnd(nonRevenueTotalVnd)}
               </strong>
               .
             </span>
-            <span className="text-[#6b7a74]">
-              Không hiển thị thông tin cá nhân người mua
-            </span>
+            <span className="text-[#6b7a74]">{c.noBuyerPii}</span>
           </section>
         </>
       )}

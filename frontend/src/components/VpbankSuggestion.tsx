@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Bookmark, Check, CircleCheck, Landmark } from 'lucide-react'
 import { useAiAdvisor } from '@/di/context'
-import type { OrderDetail } from '@/domain/types'
+import type { Locale, OrderDetail } from '@/domain/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,21 +13,49 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 
+const COPY = {
+  vi: {
+    sectionAria: 'Gợi ý dịch vụ VPBank',
+    title: 'Gợi ý dịch vụ VPBank',
+    closestService: 'Dịch vụ gần nhất:',
+    feeSchedule: 'Biểu phí dịch vụ',
+    settlementSla: 'Thời gian tiền về (SLA)',
+    interestedBtn: 'Quan tâm dịch vụ này',
+    noAutoEnroll: 'Không tự đăng ký, không tự chuyển thông tin cho ngân hàng.',
+    notedStatus: 'Đã ghi nhận, chưa gửi cho VPBank',
+  },
+  en: {
+    sectionAria: 'VPBank service suggestion',
+    title: 'VPBank service suggestion',
+    closestService: 'Closest service:',
+    feeSchedule: 'Service fee schedule',
+    settlementSla: 'Settlement time (SLA)',
+    interestedBtn: 'Interested in this service',
+    noAutoEnroll: 'Does not auto-enroll or share information with the bank.',
+    notedStatus: 'Noted — not sent to VPBank',
+  },
+} as const
+
 export interface VpbankSuggestionProps {
   order: OrderDetail
+  locale?: Locale
 }
 
-export function VpbankSuggestion({ order }: VpbankSuggestionProps) {
+export function VpbankSuggestion({
+  order,
+  locale = 'vi',
+}: VpbankSuggestionProps) {
   const aiAdvisor = useAiAdvisor()
   const [interested, setInterested] = useState<boolean>(false)
+  const c = COPY[locale]
 
-  const suggestion = aiAdvisor.getVpbankSuggestion(order)
+  const suggestion = aiAdvisor.getVpbankSuggestion(order, locale)
   if (!suggestion) {
     return null
   }
 
   return (
-    <section aria-label="Gợi ý dịch vụ VPBank">
+    <section aria-label={c.sectionAria}>
       <Card className="dosana-card">
         <CardHeader className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -38,9 +66,7 @@ export function VpbankSuggestion({ order }: VpbankSuggestionProps) {
               >
                 <Landmark className="size-4" strokeWidth={2} />
               </span>
-              <h3 className="text-base font-semibold text-ink">
-                Gợi ý dịch vụ VPBank
-              </h3>
+              <h3 className="text-base font-semibold text-ink">{c.title}</h3>
             </CardTitle>
             <Badge
               variant="outline"
@@ -55,7 +81,7 @@ export function VpbankSuggestion({ order }: VpbankSuggestionProps) {
           <div className="rounded-xl border border-surface-border bg-surface-tint p-3.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-ink-subtle">
-                Dịch vụ gần nhất:
+                {c.closestService}
               </span>
               <span className="inline-flex items-center rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white">
                 {suggestion.service}
@@ -73,15 +99,13 @@ export function VpbankSuggestion({ order }: VpbankSuggestionProps) {
 
           <dl className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card px-3.5 py-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-ink-muted">Biểu phí dịch vụ</dt>
+              <dt className="text-xs text-ink-muted">{c.feeSchedule}</dt>
               <dd className="mt-0.5 font-semibold text-ink">
                 {suggestion.feeText}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-ink-muted">
-                Thời gian tiền về (SLA)
-              </dt>
+              <dt className="text-xs text-ink-muted">{c.settlementSla}</dt>
               <dd className="mt-0.5 font-semibold text-ink">
                 {suggestion.settlementTimeText}
               </dd>
@@ -104,18 +128,16 @@ export function VpbankSuggestion({ order }: VpbankSuggestionProps) {
                 {interested ? (
                   <>
                     <Check className="size-4" aria-hidden="true" />
-                    Quan tâm dịch vụ này
+                    {c.interestedBtn}
                   </>
                 ) : (
                   <>
                     <Bookmark className="size-4" aria-hidden="true" />
-                    Quan tâm dịch vụ này
+                    {c.interestedBtn}
                   </>
                 )}
               </Button>
-              <span className="text-xs text-ink-muted">
-                Không tự đăng ký, không tự chuyển thông tin cho ngân hàng.
-              </span>
+              <span className="text-xs text-ink-muted">{c.noAutoEnroll}</span>
             </div>
 
             <div aria-live="polite">
@@ -129,7 +151,7 @@ export function VpbankSuggestion({ order }: VpbankSuggestionProps) {
                     aria-hidden="true"
                   />
                   <AlertDescription className="text-sm font-medium text-emerald-950">
-                    Đã ghi nhận, chưa gửi cho VPBank
+                    {c.notedStatus}
                   </AlertDescription>
                 </Alert>
               )}

@@ -1,4 +1,4 @@
-import type { OrderSummary } from './types.ts'
+import type { Locale, OrderSummary } from './types.ts'
 
 export type CashflowRange = '8w' | '12w' | 'all'
 
@@ -132,6 +132,7 @@ function formatDayMonthUtc(dateUtc: Date): string {
 export function buildWeeklyCashflow(
   orders: readonly OrderSummary[],
   range: CashflowRange,
+  locale: Locale = 'vi',
 ): WeeklyCashflowPoint[] {
   if (orders.length === 0) return []
 
@@ -209,7 +210,10 @@ export function buildWeeklyCashflow(
     points.push({
       weekKey: `${year}-W${String(week).padStart(2, '0')}`,
       axisLabel: startLabel,
-      tooltipLabel: `Tuần ${week} (${startLabel} – ${endLabel})`,
+      tooltipLabel:
+        locale === 'en'
+          ? `Week ${week} (${startLabel} – ${endLabel})`
+          : `Tuần ${week} (${startLabel} – ${endLabel})`,
       revenue: totals.revenue,
       reconciled: totals.reconciled,
       pending: totals.pending,
