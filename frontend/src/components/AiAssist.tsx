@@ -359,7 +359,7 @@ export function AiAssist({
 
   return (
     <section aria-label={c.sectionAria}>
-      <Card className="rounded-[16px] shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)]">
+      <Card className="rounded-[1rem] shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(16_80_60/0.12)]">
         <CardHeader className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-[#12231d]">

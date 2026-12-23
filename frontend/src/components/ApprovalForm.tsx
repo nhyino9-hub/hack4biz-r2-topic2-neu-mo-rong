@@ -623,7 +623,7 @@ export function ApprovalForm({
           </span>
           <Badge
             variant="outline"
-            className="border-surface-border bg-card text-[11px] font-semibold text-brand-dark"
+            className="border-surface-border bg-card text-[0.6875rem] font-semibold text-brand-dark"
           >
             {effectivePolicy === 'SOLE_OWNER_2STEP'
               ? t(locale, 'ops.policySoleOwner')
@@ -755,7 +755,7 @@ export function ApprovalForm({
                     {safeApproverOptions.map((item) => (
                       <SelectItem key={item.id} value={item.display_name}>
                         <span>{item.display_name}</span>
-                        <span className="ml-1.5 text-[11px] text-ink-muted">
+                        <span className="ml-1.5 text-[0.6875rem] text-ink-muted">
                           ({formatApproverRoleLabel(item.role_label, locale)})
                         </span>
                       </SelectItem>
@@ -860,7 +860,7 @@ export function ApprovalForm({
                       {approver1Options.map((item) => (
                         <SelectItem key={item.id} value={item.display_name}>
                           <span>{item.display_name}</span>
-                          <span className="ml-1.5 text-[11px] text-ink-muted">
+                          <span className="ml-1.5 text-[0.6875rem] text-ink-muted">
                             ({formatApproverRoleLabel(item.role_label, locale)})
                           </span>
                         </SelectItem>
@@ -909,7 +909,7 @@ export function ApprovalForm({
                           .map((item) => (
                             <SelectItem key={item.id} value={item.display_name}>
                               <span>{item.display_name}</span>
-                              <span className="ml-1.5 text-[11px] text-ink-muted">
+                              <span className="ml-1.5 text-[0.6875rem] text-ink-muted">
                                 ({formatApproverRoleLabel(item.role_label, locale)})
                               </span>
                             </SelectItem>
@@ -974,7 +974,7 @@ export function ApprovalForm({
                     ) : null}
                   </p>
                 </div>
-                <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                <span className="font-mono text-[0.6875rem] text-ink-muted tabular-nums">
                   {record.created_at}
                 </span>
               </li>
@@ -998,7 +998,7 @@ export function ApprovalForm({
               className="space-y-2.5"
               onSubmit={(e) => void handleManualClose(e)}
             >
-              <p className="text-[11.5px] text-ink-muted">
+              <p className="text-[0.71875rem] text-ink-muted">
                 {t(locale, 'ops.manualCloseNotice')}
               </p>
               <div className="space-y-1">

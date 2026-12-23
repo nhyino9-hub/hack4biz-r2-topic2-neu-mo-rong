@@ -784,7 +784,7 @@ export function Orders({
                             onClearOrderFilterRequest?.()
                           }
                         }}
-                        className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[11.5px] font-medium text-brand-dark tabular-nums transition-colors hover:bg-status-success-bg"
+                        className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-status-success-bg/70 px-2.5 py-1 text-[0.71875rem] font-medium text-brand-dark tabular-nums transition-colors hover:bg-status-success-bg"
                       >
                         <span>{chip.label}</span>
                         <X className="size-3 shrink-0" aria-hidden="true" />

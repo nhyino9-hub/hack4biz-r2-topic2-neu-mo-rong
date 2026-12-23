@@ -677,7 +677,7 @@ export function PeriodReport({
             >
               <SelectTrigger
                 id="report-period-select"
-                className="h-9 min-w-[210px] rounded-full border-[#cfe0d8] bg-white px-3.5 text-[#12231d]"
+                className="h-9 min-w-[13.125rem] rounded-full border-[#cfe0d8] bg-white px-3.5 text-[#12231d]"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -889,7 +889,7 @@ export function PeriodReport({
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div
-                className={`rounded-[12px] border p-4 ${
+                className={`rounded-[0.75rem] border p-4 ${
                   overpaidOpenOrders.length > 0
                     ? 'border-[#f5bcbc] bg-[#fff2f2]'
                     : 'border-[#e3ede8] bg-[#f8fcfa]'
@@ -915,7 +915,7 @@ export function PeriodReport({
                 </p>
               </div>
 
-              <div className="rounded-[12px] border border-[#f5deb8] bg-[#fffaf0] p-4">
+              <div className="rounded-[0.75rem] border border-[#f5deb8] bg-[#fffaf0] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9a4a0c]">
                     <TriangleAlert

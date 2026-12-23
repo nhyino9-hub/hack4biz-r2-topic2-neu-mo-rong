@@ -530,7 +530,7 @@ export function Dashboard({ merchant, locale = 'vi' }: DashboardProps) {
                           />
                           <XAxis
                             dataKey="label"
-                            tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+                            tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                             tickLine={false}
                             axisLine={{ stroke: 'var(--border)' }}
                           />
@@ -538,10 +538,10 @@ export function Dashboard({ merchant, locale = 'vi' }: DashboardProps) {
                             tickFormatter={(value: unknown) =>
                               formatVndAxis(Number(value ?? 0), locale)
                             }
-                            tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+                            tick={{ fontSize: '0.75rem', fill: 'var(--muted-foreground)' }}
                             tickLine={false}
                             axisLine={false}
-                            width={76}
+                            width="auto"
                           />
                           <Tooltip
                             formatter={(value) => [
